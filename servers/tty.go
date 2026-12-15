@@ -48,28 +48,7 @@ func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps puffe
 		return err
 	}
 
-	var envVars = make(map[string]string)
-
-	for _, v := range os.Environ() {
-		key, value, valid := strings.Cut(v, "=")
-		if !valid {
-			continue
-		}
-		if config.IsPanelEnvVar(key) {
-			continue
-		}
-		envVars[key] = value
-	}
-	envVars["HOME"] = server.GetFileServer().Prefix()
-	envVars["TERM"] = "xterm-256color"
-	envVars["PUFFERPANEL_SERVER_COMMAND"] = steps.Command
-	for k, v := range steps.Environment {
-		envVars[k] = v
-	}
-
-	for k, v := range envVars {
-		pr.Env = append(pr.Env, fmt.Sprintf("%s=%s", k, v))
-	}
+	pr.Env = append(pr.Env, processEnvironment(os.Environ(), server.GetFileServer().Prefix(), steps.Command, steps.Environment)...)
 
 	t.mainProcess = pr
 	environment.DisplayToConsole(true, "Starting process: %s", steps.Command)
@@ -216,6 +195,36 @@ func (t *tty) IsRunningImpl(*pufferpanel.Environment) (isRunning bool, err error
 		}
 	}
 	return
+}
+
+// processEnvironment builds the environment of a server process from the panel's own environment (environ, as
+// returned by os.Environ). The panel's configuration variables (FUGU_*, PUFFER_*, which can hold secrets such as
+// database urls) are never passed on; the template's variables (extra) are applied last and may set anything.
+func processEnvironment(environ []string, home, command string, extra map[string]string) []string {
+	var envVars = make(map[string]string)
+
+	for _, v := range environ {
+		key, value, valid := strings.Cut(v, "=")
+		if !valid {
+			continue
+		}
+		if config.IsPanelEnvVar(key) {
+			continue
+		}
+		envVars[key] = value
+	}
+	envVars["HOME"] = home
+	envVars["TERM"] = "xterm-256color"
+	envVars["PUFFERPANEL_SERVER_COMMAND"] = command
+	for k, v := range extra {
+		envVars[k] = v
+	}
+
+	result := make([]string, 0, len(envVars))
+	for k, v := range envVars {
+		result = append(result, fmt.Sprintf("%s=%s", k, v))
+	}
+	return result
 }
 
 func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(exitCode int)) {
