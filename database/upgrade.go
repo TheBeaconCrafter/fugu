@@ -110,6 +110,52 @@ func saveToFile(filename string, data []byte) error {
 	return err
 }
 
+// backupServerIndex and clientServerIndex describe indexes added after the models were defined. They are created
+// by a migration rather than a model tag so existing databases get them exactly once and the models stay as upstream.
+type backupServerIndex struct {
+	ServerID string `gorm:"column:server_id;index:idx_backups_server_id"`
+}
+
+func (*backupServerIndex) TableName() string {
+	return "backups"
+}
+
+type clientServerIndex struct {
+	ServerId *string `gorm:"column:server_id;index:idx_clients_server_id"`
+}
+
+func (*clientServerIndex) TableName() string {
+	return "clients"
+}
+
+// addServerIdIndexes indexes the server columns that are filtered on when listing a server's backups and when
+// deleting a server. The columns are unbounded text, which MySQL and SQL Server cannot index without a prefix
+// length, so those databases are left as they are.
+func addServerIdIndexes(db *gorm.DB) error {
+	switch db.Dialector.Name() {
+	case "sqlite", "postgres":
+	default:
+		return nil
+	}
+
+	m := db.Migrator()
+	for _, v := range []struct {
+		model interface{}
+		name  string
+	}{
+		{model: &backupServerIndex{}, name: "idx_backups_server_id"},
+		{model: &clientServerIndex{}, name: "idx_clients_server_id"},
+	} {
+		if m.HasIndex(v.model, v.name) {
+			continue
+		}
+		if err := m.CreateIndex(v.model, v.name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 var migrations = [][]*gormigrate.Migration{
 	{
 		{
@@ -403,6 +449,10 @@ var migrations = [][]*gormigrate.Migration{
 
 				return nil
 			},
+		},
+		{
+			ID:      "fugu-1765800000-server-id-indexes",
+			Migrate: addServerIdIndexes,
 		},
 	},
 }

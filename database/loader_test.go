@@ -137,7 +137,10 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 
 	var count int64
 	assert.NoError(t, db.Table("migrations").Count(&count).Error)
-	assert.Equal(t, int64(5), count)
+	assert.Equal(t, int64(6), count)
+
+	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
+	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
 
 	assert.NoError(t, db.Model(&models.TemplateRepo{}).Count(&count).Error)
 	assert.Equal(t, int64(1), count, "community repo should only be created once")
@@ -177,6 +180,65 @@ func BenchmarkSqliteSessionInsert(b *testing.B) {
 				}).Error
 				if err != nil {
 					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestAddServerIdIndexes_ExistingDatabase(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "existing.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000"
+	db := openTestDb(t, dsn)
+	//a database created before the migration existed, with data in it
+	if !assert.NoError(t, db.AutoMigrate(&models.Backup{}, &models.Client{})) {
+		return
+	}
+	assert.NoError(t, db.Create(&models.Backup{Name: "a", FileName: "a.tar.gz", ServerID: "ABCDEF12"}).Error)
+	assert.False(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
+
+	assert.NoError(t, addServerIdIndexes(db))
+	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
+	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
+	//running it again is a no-op
+	assert.NoError(t, addServerIdIndexes(db))
+
+	//the model still works with the index in place, and AutoMigrate leaves it alone
+	assert.NoError(t, db.AutoMigrate(&models.Backup{}, &models.Client{}))
+	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
+	var backups []*models.Backup
+	assert.NoError(t, db.Where(&models.Backup{ServerID: "ABCDEF12"}).Find(&backups).Error)
+	assert.Len(t, backups, 1)
+}
+
+// BenchmarkBackupListForServer lists the backups of one server out of 500 servers with 20 backups each.
+func BenchmarkBackupListForServer(b *testing.B) {
+	for _, indexed := range []bool{false, true} {
+		b.Run(fmt.Sprintf("indexed=%t", indexed), func(b *testing.B) {
+			dsn := "file:" + filepath.Join(b.TempDir(), "backups.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL"
+			db := openTestDb(b, dsn)
+			if err := db.AutoMigrate(&models.Backup{}); err != nil {
+				b.Fatal(err)
+			}
+			backups := make([]*models.Backup, 0, 10000)
+			for i := 0; i < 10000; i++ {
+				backups = append(backups, &models.Backup{Name: "backup", FileName: "backup.tar.gz", ServerID: fmt.Sprintf("S%07d", i%500)})
+			}
+			if err := db.CreateInBatches(backups, 500).Error; err != nil {
+				b.Fatal(err)
+			}
+			if indexed {
+				if err := db.Migrator().CreateIndex(&backupServerIndex{}, "idx_backups_server_id"); err != nil {
+					b.Fatal(err)
+				}
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				var result []*models.Backup
+				if err := db.Where(&models.Backup{ServerID: "S0000250"}).Find(&result).Error; err != nil {
+					b.Fatal(err)
+				}
+				if len(result) != 20 {
+					b.Fatalf("expected 20 backups, got %d", len(result))
 				}
 			}
 		})
