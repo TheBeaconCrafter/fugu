@@ -15,6 +15,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,6 +110,9 @@ func GetDialect() string {
 	return dialect
 }
 
+// sqliteStmtCacheSize is how many prepared statements the sqlite driver keeps per connection.
+const sqliteStmtCacheSize = 64
+
 func GetConnectionString() string {
 	dialect := GetDialect()
 
@@ -132,6 +136,12 @@ func GetConnectionString() string {
 		connString = addConnectionSetting(connString, "_journal_mode=WAL")
 		connString = addConnectionSetting(connString, "_busy_timeout=5000")
 		connString = addConnectionSetting(connString, "_tx_lock=immediate")
+		// Keep the most recently used prepared statements of each connection, so the handful of queries every
+		// request runs (session, permissions, ...) are not compiled again each time. Set _stmt_cache_size=0 in the
+		// database url to turn this off.
+		if !hasConnectionSetting(connString, "_stmt_cache_size") {
+			connString = addConnectionSetting(connString, "_stmt_cache_size="+strconv.Itoa(sqliteStmtCacheSize))
+		}
 		// In WAL mode, synchronous=NORMAL cannot corrupt the database (a power loss may only roll back the most
 		// recently committed transactions) and avoids an fsync on every commit. Only apply it when we are in WAL
 		// mode and the admin has not chosen a synchronous mode themselves.

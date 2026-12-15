@@ -155,6 +155,13 @@ add a note saying so.
   `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
   Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
   package.
+- `scripts/install.sh` (`curl | sudo bash`) installs and upgrades the package
+  from a signed apt/dnf repository (`packaging/repo/build-repo.sh`, published
+  to GitHub Pages by `build.yml` on stable tags when `FUGU_GPG_PRIVATE_KEY` is
+  set) or from the GitHub release with `SHA256SUMS` verification;
+  `fugu version --check` (`updatecheck/`) asks GitHub for a newer release on
+  request only. `make test-install`; see `docs/install.md`. Merged into
+  `v3` on 2026-12-15.
 - CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
   builds binaries, both package formats and the image and publishes releases
   to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
@@ -203,6 +210,18 @@ add a note saying so.
   `Lstat` reports the correct file mode.
 - Fixes: console buffer panic on oversized writes, failure to reopen a cached
   download. Linux build constraints on kernel feature detection.
+- Sessions are validated without association preloads, sqlite connections
+  cache prepared statements, `RequiresPermission` checks the server and the
+  global permission set with one query, scopes are looked up in a map and the
+  server list does not load timestamps. Load test, benchmarks and profiles
+  against upstream are in [docs/performance.md](docs/performance.md), the
+  tools in `tools/loadtest/`; `go build -tags pprof ./cmd` adds a pprof
+  endpoint.
+- `web/tests` waits for conditions instead of sleeping, finds downloaded JDKs
+  on `PATH` and restarts a real server in the restart test.
+- The one-query permission check also covers routes that accept several
+  scopes and feeds the global set to the admin two-factor check
+  (`services.Permission.HasAnyPermission`). Merged into `v3` on 2026-12-15.
 
 ### Server and node identity
 

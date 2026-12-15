@@ -109,6 +109,10 @@ packages: client/frontend/dist/index.html ## Build the fugu .deb and .rpm for am
 	done; done
 	@ls -l out/*.deb out/*.rpm
 
+.PHONY: test-install
+test-install: client/frontend/dist/index.html ## Test scripts/install.sh in debian, ubuntu, fedora and rocky against a local release server and repo
+	bash scripts/tests/install.sh
+
 .PHONY: test-packages
 test-packages: client/frontend/dist/index.html ## Install/upgrade/remove the packages in debian, ubuntu, fedora and rocky containers
 	bash scripts/tests/packages.sh

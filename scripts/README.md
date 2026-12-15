@@ -1,5 +1,8 @@
 # Backup, restore and migrating from PufferPanel
 
+Installing and updating Fugu (`install.sh`, tested by `tests/install.sh` /
+`make test-install`) is described in [docs/install.md](../docs/install.md).
+
 ## Backups
 
 ```sh
