@@ -344,3 +344,6 @@ add a note saying so.
   overview, players (profile drawer), punishments, reports, whitelist, legal,
   anti-abuse, config files and logs; a setup screen while the proxy or database
   is missing; the settings live in Settings, Integrations (`#integrations`).
+  Hotkey `g v`. Frontend only. Merged into `v3` on 2026-12-15 (the
+  Integrations form from the admin-settings merge is kept; it now refreshes
+  the sidebar entry after saving).
