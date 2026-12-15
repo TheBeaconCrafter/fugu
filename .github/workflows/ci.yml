@@ -107,7 +107,7 @@ jobs:
       - name: Run shellcheck
         run: |
           shopt -s nullglob
-          files=(scripts/*.sh scripts/test/*.sh scripts/tests/*.sh systemd/scripts/*.sh systemd/fugu/scripts/*.sh)
+          files=(scripts/*.sh scripts/test/*.sh scripts/tests/*.sh scripts/tests/helpers/*.sh systemd/scripts/*.sh packaging/*.sh packaging/scripts/*.sh)
           if [ ${#files[@]} -eq 0 ]; then
             echo "no shell scripts found"
             exit 0
@@ -119,7 +119,8 @@ jobs:
   e2e-migration:
     name: e2e-migration
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # also runs scripts/tests/packages.sh (builds and installs the packages in 4 distros)
+    timeout-minutes: 60
     needs: [ shellcheck ]
 
     steps:
