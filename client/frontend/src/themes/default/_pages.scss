@@ -12,6 +12,7 @@
 @use "./pages/automations";
 @use "./pages/backups";
 @use "./pages/beaconlabs";
+@use "./pages/status";
 
 // Styles of the redesigned pages (src/views, src/components/server). All
 // colours, radii and spacing come from the tokens in _tokens.scss.

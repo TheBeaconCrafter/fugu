@@ -1,0 +1,241 @@
+@use '../mixins' as *;
+
+// Installation status page (views/Status.vue, docs/features/status.md).
+// Dense ops layout: a one-line summary of figures, then the node and server
+// tables. Figures are plain type; colour only marks a state that needs
+// attention.
+
+.status-page {
+  .text-error {
+    color: var(--error);
+  }
+  .text-warning {
+    color: var(--warning);
+  }
+}
+
+.status-findings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  .finding-NodesOffline, .finding-ServersCrashed {
+    color: var(--error);
+    font-weight: var(--weight-medium);
+  }
+  .finding-NodesLimited {
+    color: var(--warning);
+  }
+}
+
+.status-meta {
+  align-items: center;
+  .status-updated {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+  }
+  .status-panel-line {
+    color: var(--fg-subtle);
+  }
+}
+
+// figures in one row: label on top, value below; wraps to two or three
+// columns on narrow screens
+.status-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  @include breakpoint(md) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @include breakpoint(lg) {
+    grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr));
+  }
+  .summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  dt {
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    white-space: nowrap;
+  }
+  dd {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    margin: 0;
+    min-width: 0;
+  }
+  .summary-value {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    line-height: 1.6rem;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+    &.text-error {
+      color: var(--error);
+    }
+  }
+  .summary-of {
+    font-weight: var(--weight-regular);
+    color: var(--fg-subtle);
+  }
+  .summary-note {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.3em;
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+    > span {
+      white-space: nowrap;
+    }
+  }
+}
+
+.status-section {
+  margin: 0;
+}
+
+.status-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  .status-section-title {
+    margin: 0;
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
+  }
+  .status-section-count {
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  .status-toolbar {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+    @include breakpoint-only(xs) {
+      flex-basis: 100%;
+      justify-content: stretch;
+      .search-input {
+        flex-basis: 100% !important;
+      }
+    }
+    .search-input {
+      flex: 0 1 16rem;
+      height: var(--control-height-sm);
+    }
+    .segmented {
+      height: var(--control-height-sm);
+    }
+  }
+}
+
+.status-table {
+  // denser rows than the default 52px table: this page lists everything
+  td {
+    height: 2.75rem;
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
+  }
+  th, td {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+    &:first-child {
+      padding-left: var(--space-4);
+    }
+    &:last-child {
+      padding-right: var(--space-4);
+    }
+  }
+  .num {
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .name-cell {
+    max-width: 0;
+    width: 30%;
+    > a {
+      display: block;
+    }
+  }
+  .name-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    a {
+      min-width: 0;
+    }
+    .badge {
+      flex: none;
+    }
+  }
+  .cell-sub {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .state-cell {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .backup-mark {
+    margin-inline-start: var(--space-2);
+    font-size: var(--text-sm);
+    &::before {
+      color: var(--fg-subtle);
+    }
+  }
+  .node-cell {
+    display: block;
+    max-width: 12rem;
+  }
+  .usage {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    min-width: 5.5rem;
+    .meter {
+      width: 100%;
+      margin: 0;
+    }
+  }
+  .value .text-subtle {
+    font-size: inherit;
+  }
+  tr[data-state='offline'] td, tr[data-state='unknown'] td {
+    color: var(--fg-subtle);
+  }
+}
+
+.status-server-table {
+  th {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  // the shared .sort-button (pages/users.scss) pulls itself out by its padding;
+  // numeric columns keep their right edge
+  th.num .sort-button {
+    margin-inline-start: auto;
+    margin-inline-end: calc(var(--space-2) * -1);
+  }
+}

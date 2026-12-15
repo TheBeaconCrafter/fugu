@@ -1,0 +1,81 @@
+{
+  "Status": "Status",
+  "Updated": "Updated {time}",
+  "Refresh": "Refresh",
+  "Refreshing": "Refreshing",
+  "RefreshFailed": "Refresh failed, showing data from {time}",
+  "LoadFailed": "Could not load the status",
+  "Retry": "Retry",
+  "AllGood": "All nodes answer, no crashed servers",
+  "PanelLine": "Panel {version}, up {uptime}",
+  "findings": {
+    "NodesOffline": "{count} node offline | {count} nodes offline",
+    "ServersCrashed": "{count} server crashed | {count} servers crashed",
+    "NodesLimited": "{count} node without live data | {count} nodes without live data"
+  },
+  "totals": {
+    "Servers": "Servers",
+    "Running": "{count} running",
+    "Stopped": "{count} stopped",
+    "Installing": "{count} installing",
+    "Crashed": "{count} crashed",
+    "Unknown": "{count} unknown",
+    "Nodes": "Nodes online",
+    "Players": "Players online",
+    "PlayersUnknown": "No server reports players",
+    "Users": "Users",
+    "Backups": "Backups running",
+    "Automations": "Automation runs"
+  },
+  "nodes": {
+    "Title": "Nodes",
+    "Node": "Node",
+    "State": "State",
+    "CPU": "CPU",
+    "Memory": "Memory",
+    "Disk": "Disk",
+    "Servers": "Servers",
+    "Uptime": "Host uptime",
+    "Cores": "{count} core | {count} cores",
+    "Load": "load {load}",
+    "RunningOf": "{running} of {total} running",
+    "ResponseTime": "answered in {ms} ms",
+    "states": {
+      "online": "Online",
+      "limited": "Limited",
+      "offline": "Offline"
+    },
+    "LimitedHint": "This node runs a version without the status endpoint (e.g. upstream PufferPanel), so only its version is known.",
+    "NoNodes": "No nodes"
+  },
+  "servers": {
+    "Title": "Servers",
+    "Name": "Name",
+    "State": "State",
+    "Node": "Node",
+    "CPU": "CPU",
+    "Memory": "Memory",
+    "Players": "Players",
+    "Uptime": "Uptime",
+    "Search": "Filter servers",
+    "Count": "{shown} of {total}",
+    "SortBy": "Sort by {column}",
+    "NoServers": "No servers yet",
+    "NoMatch": "No server matches the filter",
+    "filters": {
+      "all": "All",
+      "running": "Running",
+      "stopped": "Stopped",
+      "problems": "Needs attention"
+    },
+    "states": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "installing": "Installing",
+      "crashed": "Crashed",
+      "unknown": "Unknown"
+    },
+    "UnknownHint": "The node of this server did not report it",
+    "BackingUp": "Backup running"
+  }
+}
