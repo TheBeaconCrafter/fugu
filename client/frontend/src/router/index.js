@@ -11,6 +11,10 @@ export default function(api) {
       if (savedPosition) {
         return savedPosition
       }
+      // switching a tab (or a sidebar section) only changes the hash
+      if (to.path === from.path && to.hash !== from.hash) {
+        return false
+      }
       if (to.hash) {
         return { selector: to.hash }
       }

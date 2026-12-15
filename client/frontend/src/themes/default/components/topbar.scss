@@ -289,9 +289,7 @@
     &:focus-visible {
       @include focus-ring;
     }
-    .avatar {
-      width: 2rem;
-      height: 2rem;
+    .user-avatar {
       margin: 0;
       border: 0;
       box-shadow: 0 0 0 1px var(--border-strong);

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, inject, provide, watch, onMounted, onUnmounted, onUpdated } from 'vue'
+import { ref, reactive, computed, inject, provide, watch, onMounted, onUnmounted, onUpdated } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
@@ -8,6 +8,7 @@ import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
 import Topbar from '@/components/ui/Topbar.vue'
 import Sidebar from '@/components/ui/Sidebar.vue'
+import { sidebarContextFor } from '@/utils/contextNav'
 
 const api = inject('api')
 const toast = inject('toast')
@@ -31,13 +32,24 @@ const sidebarMini = ref(localStorage.getItem('sidebar.mini') === 'true')
 // (e.g. inject('pageTitle').value = server.name), it resets on navigation
 const pageTitle = ref('')
 provide('pageTitle', pageTitle)
+// the server that is open (ServerView sets it) and its run state, read by
+// the contextual sidebar
+const shellServer = reactive({ server: null, status: null })
+provide('shellServer', shellServer)
+const preferences = inject('preferences')
+// contextual sidebar: account and server pages swap the main navigation for
+// their own sections; "classic" keeps the main navigation everywhere
+const sidebarContext = computed(() => sidebarContextFor(route, preferences.state.sidebarMode))
+// "Back" on the account navigation returns to the last page outside of it
+const lastMainRoute = ref('/')
 let lastWidth = window.innerWidth
 
 const rootClasses = computed(() => [
   ...themeClasses.value,
   allowSidebar.value ? 'shell-has-sidebar' : 'shell-no-sidebar',
   allowSidebar.value && sidebarMini.value ? 'shell-sidebar-mini' : '',
-  allowSidebar.value && !sidebarClosed.value ? 'shell-sidebar-open' : ''
+  allowSidebar.value && !sidebarClosed.value ? 'shell-sidebar-open' : '',
+  allowSidebar.value ? 'shell-ctx-' + sidebarContext.value : ''
 ])
 
 function toggleMini() {
@@ -168,9 +180,18 @@ onUnmounted(() => {
 })
 
 watch(
-  () => route.fullPath,
-  () => { pageTitle.value = '' }
+  () => route.path,
+  (path, oldPath) => {
+    // a hash change (switching a tab) keeps the page title
+    if (path !== oldPath) pageTitle.value = ''
+  }
 )
+
+router.afterEach((to, from) => {
+  if (from.name && from.name !== 'Self' && !from.meta.noAuth && to.name === 'Self') {
+    lastMainRoute.value = from.fullPath
+  }
+})
 
 watch(
   () => route.meta,
@@ -258,7 +279,16 @@ function handleConfirm(title, ok, cancel) {
       @toggleSidebar="sidebarClosed = !sidebarClosed"
       @showHotkeys="showHotkeys = true"
     />
-    <sidebar v-if="allowSidebar" :closed="sidebarClosed" :right="!ltr" :mini="sidebarMini" @toggleMini="toggleMini()" />
+    <sidebar
+      v-if="allowSidebar"
+      :closed="sidebarClosed"
+      :right="!ltr"
+      :mini="sidebarMini"
+      :context="sidebarContext"
+      :user="user"
+      :back-to="lastMainRoute"
+      @toggleMini="toggleMini()"
+    />
     <div class="sidebar-scrim" aria-hidden="true" @click="sidebarClosed = true" />
     <main class="main" @click="maybeCloseSidebar()">
       <router-view />

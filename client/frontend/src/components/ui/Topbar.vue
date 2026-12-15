@@ -2,7 +2,7 @@
 import { ref, computed, inject, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import md5 from 'js-md5'
+import Avatar from './Avatar.vue'
 import Icon from './Icon.vue'
 import BrandMark from './BrandMark.vue'
 import PanelSearch from './PanelSearch.vue'
@@ -29,6 +29,8 @@ const router = useRouter()
 const name = config.branding.name
 const brandName = config.branding.isDefault ? undefined : name
 const menuOpen = ref(false)
+const preferences = inject('preferences', null)
+const shownName = computed(() => (preferences && preferences.state.displayName) || (props.user && props.user.username) || '')
 
 const crumbs = computed(() => {
   if (!props.user) return []
@@ -42,10 +44,6 @@ watch(crumbs, c => {
 }, { immediate: true })
 
 watch(() => route.fullPath, () => { menuOpen.value = false })
-
-function getAvatarLink() {
-  return 'https://www.gravatar.com/avatar/' + md5(props.user.email.trim().toLowerCase()) + '?d=mp'
-}
 
 function closeMenu() {
   menuOpen.value = false
@@ -105,13 +103,13 @@ async function logout() {
         @click="menuOpen = !menuOpen"
         @hotkey="goToAccount()"
       >
-        <img class="avatar" :src="getAvatarLink()" alt="" />
-        <span class="user-menu-name" v-text="props.user.username" />
+        <avatar :user="props.user" :size="32" />
+        <span class="user-menu-name" v-text="shownName" />
         <icon name="down" class="user-menu-chevron" />
       </button>
       <div v-show="menuOpen" class="user-menu-popover" role="menu">
         <div class="user-menu-header">
-          <div class="user-menu-username" v-text="props.user.username" />
+          <div class="user-menu-username" v-text="shownName" />
           <div class="user-menu-email" v-text="props.user.email" />
         </div>
         <router-link :to="{ name: 'Self' }" class="user-menu-item" role="menuitem" @click="closeMenu()">

@@ -15,14 +15,15 @@ import {
 describe('initialsFor', () => {
   it.each([
     ['Ada Lovelace', 'AL'],
-    ['admin', 'AD'],
+    ['admin', 'A'],
     ['jean-luc picard', 'JP'],
-    ['first.last', 'FL'],
+    ['first.last', 'F'],
     ['x', 'X'],
     ['  ', '?'],
     [undefined, '?'],
     ['élodie durand', 'ÉD'],
-    ['🐡 fugu', '🐡F']
+    ['🐡 fugu', '🐡F'],
+    ['  Grace   Brewster Hopper ', 'GH']
   ])('%j -> %j', (name, expected) => {
     expect(initialsFor(name)).toBe(expected)
   })
@@ -37,6 +38,8 @@ describe('avatarHue', () => {
       expect(h).toBeLessThan(360)
     }
     expect(avatarHue('admin')).not.toBe(avatarHue('alice'))
+    // same formula as UserAvatar.vue: ((h * 31 + c) >>> 0) * 137 % 360
+    expect(avatarHue('ab')).toBe(((97 * 31 + 98) * 137) % 360)
   })
 })
 

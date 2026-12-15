@@ -1,9 +1,11 @@
 <script setup>
-import { shallowRef, inject, onMounted, onUnmounted } from 'vue'
+import { shallowRef, inject, markRaw, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import Loader from '@/components/ui/Loader.vue'
 
 const api = inject('api')
+// shared with the contextual sidebar (App.vue)
+const shellServer = inject('shellServer', null)
 const route = useRoute()
 
 const server = shallowRef(null)
@@ -18,6 +20,10 @@ onMounted(async () => {
     return
   }
   server.value = s
+  if (shellServer) {
+    shellServer.status = null
+    shellServer.server = markRaw(s)
+  }
   try {
     serverComponent.value = (await import(`../components/serverTypes/${s.type}.vue`)).default
   } catch {
@@ -27,6 +33,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unmounted = true
+  if (shellServer && shellServer.server === server.value) {
+    shellServer.server = null
+    shellServer.status = null
+  }
   if (server.value) server.value.closeSocket()
 })
 </script>

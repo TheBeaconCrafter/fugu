@@ -5,23 +5,24 @@
 import md5 from 'js-md5'
 import { MAX_VALUE_LENGTH } from './preferences'
 
-// "Ada Lovelace" -> "AL", "admin" -> "AD", "jean-luc" -> "JL"
+// "Ada Lovelace" -> "AL", "admin" -> "A" (like the users list), "jean-luc picard" -> "JP"
 export function initialsFor(name) {
   const clean = typeof name === 'string' ? name.trim() : ''
   if (!clean) return '?'
-  const words = clean.split(/[\s._-]+/).filter(Boolean)
+  const words = clean.split(/\s+/).filter(Boolean)
   const letters = words.length > 1
     ? [Array.from(words[0])[0], Array.from(words[words.length - 1])[0]]
-    : Array.from(words[0] || clean).slice(0, 2)
+    : [Array.from(clean)[0]]
   return letters.join('').toUpperCase()
 }
 
-// stable hue (0-359) per person, so the same user always gets the same tint
+// stable hue (0-359) per person, the same formula as components/user/UserAvatar.vue
+// so someone has the same tint in the users list and on their own account
 export function avatarHue(seed) {
   const s = typeof seed === 'string' ? seed : ''
   let h = 0
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
-  return h % 360
+  return (h * 137) % 360
 }
 
 // d=404 so a missing gravatar fails and the initials are shown instead

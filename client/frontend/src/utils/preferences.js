@@ -28,6 +28,11 @@ export const PREF_KEYS = {
 
 export const LOCAL_PREFIX = 'fugu.pref.'
 
+// Preferences that are also kept in localStorage. Personal data (display
+// name, picture) and notifications stay on the backend only, so the next
+// person using the same browser doesn't see them.
+export const LOCAL_PREFS = ['sidebarMode', 'locale', 'timezone', 'dateFormat', 'timeFormat', 'console']
+
 // the backend stores values in a VARCHAR(4000)
 export const MAX_VALUE_LENGTH = 4000
 export const MAX_DISPLAY_NAME = 64
@@ -143,7 +148,7 @@ export function resolvePrefs(remote, local) {
   const out = {}
   for (const name of Object.keys(PREF_KEYS)) {
     let raw = r[PREF_KEYS[name]]
-    if (raw === undefined && local && typeof local.getItem === 'function') {
+    if (raw === undefined && LOCAL_PREFS.indexOf(name) !== -1 && local && typeof local.getItem === 'function') {
       const stored = local.getItem(LOCAL_PREFIX + name)
       if (stored !== null) raw = stored
     }
@@ -153,7 +158,7 @@ export function resolvePrefs(remote, local) {
 }
 
 // Options for Intl.DateTimeFormat from the date and time format settings.
-export function dateTimeOptions({ timezone, dateFormat, timeFormat } = {}) {
+export function dateTimeOptions({ timezone, timeFormat } = {}) {
   const opts = {}
   if (isValidTimeZone(timezone)) opts.timeZone = timezone
   if (timeFormat === '24h') opts.hourCycle = 'h23'
@@ -217,4 +222,15 @@ export function browserTimeZone() {
   } catch {
     return 'UTC'
   }
+}
+
+// Which notification (if any) a status change of the open server triggers:
+// 'stopped' when it went from online to offline, 'installed' when an install
+// ended. `prev` / `next` are 'online' | 'offline' | 'installing' | null.
+export function notificationFor(prev, next, notifications) {
+  const n = notifications || {}
+  if (!prev || !next || prev === next) return null
+  if (prev === 'installing' && next !== 'installing') return n.installFinished ? 'installed' : null
+  if (prev === 'online' && next === 'offline') return n.serverStopped ? 'stopped' : null
+  return null
 }

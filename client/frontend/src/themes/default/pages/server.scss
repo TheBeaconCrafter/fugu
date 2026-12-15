@@ -431,6 +431,24 @@ html[dir="rtl"] .power-menu-list {
   overflow: hidden;
 }
 
+// console preferences (account > console): text size and line wrapping
+.console-card.console-size-sm .console-output {
+  font-size: 0.75rem;
+}
+.console-card.console-size-lg .console-output {
+  font-size: 0.9375rem;
+  @include breakpoint-only(xs) {
+    font-size: 0.875rem;
+  }
+}
+.console-card.console-nowrap .console-output {
+  overflow-x: auto;
+  .console-line {
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+}
+
 .console-output {
   height: clamp(18rem, calc(var(--inner-height, 100vh) - 29rem), 52rem);
   overflow-y: auto;

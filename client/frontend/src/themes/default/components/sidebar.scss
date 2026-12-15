@@ -88,12 +88,24 @@
     }
   }
 
+  // holds the swappable navigation (main / server / account)
+  .sidebar-content-wrapper {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .sidebar-content-top {
+    flex: 1 1 auto;
     overflow-x: hidden;
     overflow-y: auto;
-    margin-bottom: auto;
     padding: var(--space-3);
     scrollbar-width: thin;
+    &:focus-visible {
+      outline: none;
+    }
   }
 
   .sidebar-content-bottom {
@@ -188,6 +200,127 @@
     }
   }
 
+  // --- contextual navigation (server / account) ---------------------------
+
+  .sidebar-back {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 2rem;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-md);
+    color: var(--fg-muted);
+    white-space: nowrap;
+    @include interactive-transition(background-color, color);
+    .icon {
+      display: flex;
+      font-size: 1.125rem;
+      line-height: 1;
+      &::before {
+        color: var(--fg-subtle);
+        @include interactive-transition(color);
+      }
+    }
+    .sidebar-back-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    &:hover {
+      background-color: var(--surface-hover);
+      color: var(--fg);
+      .icon::before {
+        color: var(--fg);
+      }
+    }
+    &:focus-visible {
+      @include focus-ring(true);
+    }
+  }
+
+  .sidebar-context-header {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+    margin: var(--space-2) 0 var(--space-3);
+    padding: 0 var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-context-thumb {
+    flex: none;
+    width: 3rem;
+    height: 2rem;
+    border-radius: var(--radius-xs);
+  }
+
+  .sidebar-context-avatar {
+    flex: none;
+  }
+
+  .sidebar-context-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .sidebar-context-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-semibold);
+    line-height: 1.25rem;
+    color: var(--fg);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sidebar-context-sub {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular, 400);
+    line-height: 1rem;
+    color: var(--fg-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--fg-subtle);
+    &.is-online {
+      background-color: var(--success);
+    }
+    &.is-installing {
+      background-color: var(--warning);
+    }
+    &.is-loading {
+      background-color: var(--border-strong);
+    }
+  }
+
+  .sidebar-context .sidebar-group {
+    margin-top: var(--space-2);
+  }
+
+  .sidebar-skeleton {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    .skeleton {
+      height: 1.5rem;
+    }
+  }
+
   .sidebar-logout:hover {
     .icon::before {
       color: var(--error) !important;
@@ -205,8 +338,52 @@
   border-left: 1px solid var(--border);
 }
 
+// swapping between the main and a contextual navigation: a short fade with
+// a small slide (the global reduced motion rule turns it into a cut)
+.sidebar-swap-enter-active, .sidebar-swap-leave-active {
+  transition: opacity 120ms var(--ease-standard), transform 120ms var(--ease-out);
+}
+.sidebar-swap-enter-from {
+  opacity: 0;
+  transform: translateX(0.5rem);
+}
+.sidebar-swap-leave-to {
+  opacity: 0;
+  transform: translateX(-0.5rem);
+}
+.sidebar-ctx-main .sidebar-swap-enter-from {
+  transform: translateX(-0.5rem);
+}
+html[dir="rtl"] {
+  .sidebar-swap-enter-from {
+    transform: translateX(-0.5rem);
+  }
+  .sidebar-swap-leave-to, .sidebar-ctx-main .sidebar-swap-enter-from {
+    transform: translateX(0.5rem);
+  }
+}
+
 // collapsed to icons (desktop)
 @include breakpoint(lg) {
+  .sidebar.mini {
+    .sidebar-back {
+      justify-content: center;
+      padding: 0;
+      gap: 0;
+    }
+    .sidebar-back-label, .sidebar-context-text {
+      display: none;
+    }
+    .sidebar-context-header {
+      justify-content: center;
+      padding: 0 0 var(--space-3);
+    }
+    .sidebar-context-thumb {
+      width: 2.5rem;
+      height: 1.75rem;
+    }
+  }
+
   .sidebar.mini {
     width: var(--sidebar-width-mini);
     .sidebar-header {
@@ -300,6 +477,30 @@
   .shell-sidebar-open .sidebar-scrim {
     opacity: 1;
     pointer-events: auto;
+  }
+}
+
+// --- contextual mode: the in-page section lists move into the sidebar -------
+// Only on desktop; on phones and tablets the sidebar is a drawer, so the
+// pages keep their own tab bar and the drawer shows the same sections.
+
+@include breakpoint(lg) {
+  .shell-ctx-server .server-page .server-tabs {
+    > .tab-buttons, > .scroll-left, > .scroll-right {
+      display: none;
+    }
+  }
+
+  // the cards take the width the section list had, so their right edge
+  // stays where it is in the classic layout
+  .shell-ctx-account .self-tabs.tabs {
+    grid-template-columns: minmax(0, calc(var(--self-nav-width) + var(--space-6) + var(--self-form-width)));
+    > .tab-buttons {
+      display: none;
+    }
+    > .tab {
+      grid-column: 1;
+    }
   }
 }
 

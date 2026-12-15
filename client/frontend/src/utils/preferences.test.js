@@ -10,6 +10,7 @@ import {
   normalizeDisplayName,
   normalizeNotifications,
   normalizePref,
+  notificationFor,
   PREF_KEYS,
   resolvePrefs,
   serializePref
@@ -150,6 +151,17 @@ describe('resolvePrefs', () => {
     expect(prefs.sidebarMode).toBe('classic')
   })
 
+  it('never reads personal data from localStorage', () => {
+    const prefs = resolvePrefs({}, fakeStorage({
+      [LOCAL_PREFIX + 'displayName']: 'Previous User',
+      [LOCAL_PREFIX + 'avatar']: 'data:image/png;base64,iVBORw0KGgo=',
+      [LOCAL_PREFIX + 'notifications']: '{"serverStopped":true}'
+    }))
+    expect(prefs.displayName).toBe('')
+    expect(prefs.avatar).toBe('')
+    expect(prefs.notifications.serverStopped).toBe(false)
+  })
+
   it('normalizes broken stored values', () => {
     const prefs = resolvePrefs({ [PREF_KEYS.dateFormat]: 'garbage', [PREF_KEYS.avatar]: 'javascript:alert(1)' }, null)
     expect(prefs.dateFormat).toBe('auto')
@@ -186,5 +198,23 @@ describe('formatDateTimeWith', () => {
 
   it('returns an empty string for invalid dates', () => {
     expect(formatDateTimeWith('nope', 'en', {})).toBe('')
+  })
+})
+
+describe('notificationFor', () => {
+  const all = { serverStopped: true, installFinished: true }
+  it.each([
+    ['online', 'offline', all, 'stopped'],
+    ['online', 'offline', { serverStopped: false }, null],
+    ['installing', 'offline', all, 'installed'],
+    ['installing', 'online', all, 'installed'],
+    ['installing', 'offline', { serverStopped: true }, null],
+    ['offline', 'online', all, null],
+    ['online', 'online', all, null],
+    [null, 'offline', all, null],
+    ['online', null, all, null],
+    ['online', 'offline', undefined, null]
+  ])('%s -> %s', (prev, next, prefs, expected) => {
+    expect(notificationFor(prev, next, prefs)).toBe(expected)
   })
 })

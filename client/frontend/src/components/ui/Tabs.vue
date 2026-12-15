@@ -1,5 +1,6 @@
 <script>
-import { ref, onMounted, onUnmounted, provide, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, provide, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 
 export default {
@@ -19,11 +20,17 @@ export default {
     const activeKey = ref('')
     provide('activeKey', activeKey)
 
-    function setActive(key) {
+    // anchored tabs are driven by the route hash, so other parts of the app
+    // (the contextual sidebar) can switch them with a plain router link
+    const route = props.anchors ? useRoute() : null
+    const router = props.anchors ? useRouter() : null
+    const ownPath = route ? route.path : null
+
+    function setActive(key, fromRoute = false) {
       activeKey.value = key
 
-      if (props.anchors) {
-        history.replaceState(history.state, '', '#' + key)
+      if (props.anchors && !fromRoute && route.hash !== '#' + key) {
+        router.replace({ path: route.path, query: route.query, hash: '#' + key })
       }
 
       // deferring emit to next tick to ensure the tab content has changed
@@ -43,6 +50,14 @@ export default {
       tabButtons.value.scrollTo({
         behavior: 'smooth',
         left: tabButtons.value.scrollLeft + (dir === 'right' ? dist : dist * -1)
+      })
+    }
+
+    if (route) {
+      watch(() => route.hash, hash => {
+        if (route.path !== ownPath || !hash) return
+        const tab = tabs.value.find(e => e.key === hash.substring(1))
+        if (tab && tab.key !== activeKey.value) setActive(tab.key, true)
       })
     }
 
