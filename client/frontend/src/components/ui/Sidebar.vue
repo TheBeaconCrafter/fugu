@@ -24,6 +24,8 @@ const props = defineProps({
   backTo: { type: [Object, String], default: () => '/' }
 })
 
+defineEmits(['toggleMini'])
+
 const api = inject('api')
 const config = inject('config')
 const preferences = inject('preferences', null)
@@ -39,6 +41,8 @@ const groups = computed(() => groupNavRoutes(navRoutes.filter(r => isFeatureVisi
 onMounted(() => refreshFeatureFlags(api))
 const brandName = computed(() => config.branding.isDefault ? undefined : config.branding.name)
 const content = ref(null)
+const toggleLabel = computed(() => t(props.mini ? 'common.shell.OpenSidebar' : 'common.shell.CloseSidebar'))
+const tipDismissed = ref(false)
 
 const server = computed(() => shellServer && shellServer.server)
 const serverName = computed(() => pageTitle.value || (server.value && server.value.name) || '')
@@ -97,9 +101,27 @@ function label(r) {
     :aria-label="t('common.shell.Navigation')"
   >
     <div class="sidebar-header">
-      <router-link to="/" class="sidebar-brand" :title="mini ? (brandName || 'Fugu') : undefined">
-        <brand-mark :name="brandName" :wordmark="!mini" />
+      <router-link to="/" class="sidebar-brand">
+        <brand-mark :name="brandName" />
       </router-link>
+      <button
+        type="button"
+        class="sidebar-resize"
+        :aria-label="toggleLabel"
+        :aria-expanded="!mini"
+        @mouseenter="tipDismissed = false"
+        @focus="tipDismissed = false"
+        @keydown.esc="tipDismissed = true"
+        @click="tipDismissed = true; $emit('toggleMini')"
+      >
+        <brand-mark v-if="mini" :wordmark="false" aria-hidden="true" />
+        <svg class="sidebar-glyph" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="2.5" y="3" width="15" height="14" rx="3" />
+          <path d="M7.5 3v14" />
+          <path v-if="mini" d="m11.5 8 2 2-2 2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span v-if="!tipDismissed" class="sidebar-resize-tip" aria-hidden="true" v-text="toggleLabel" />
+      </button>
     </div>
     <div ref="content" class="sidebar-content-wrapper">
       <transition name="sidebar-swap" mode="out-in" @after-enter="onSwapped">

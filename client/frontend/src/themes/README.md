@@ -150,14 +150,15 @@ DOM: `#root > header.topbar + nav.sidebar + .sidebar-scrim + main.main`.
 * State classes on `#root`: `shell-has-sidebar` / `shell-no-sidebar`,
   `shell-sidebar-mini` (collapsed to icons, persisted in
   `localStorage['sidebar.mini']`), `shell-sidebar-open` (drawer open below lg).
-* Sidebar: `.sidebar-header` (brand), `.sidebar-group` with a sentence-case
+* Sidebar: `.sidebar-header` (brand and desktop collapse button, which
+  replaces the mark on hover or focus in the collapsed rail), `.sidebar-group` with a sentence-case
   `.sidebar-group-title` and a `.list` (32px rows, active item = neutral
   `--nav-active` pill, no accent, no edge bar). Nav entries come from routes with `meta.icon` + `meta.permission`
   (same rules as upstream); they are grouped by `utils/shell.js`:
   `meta.group: 'main' | 'operations' | 'admin'`, default `main` for `permission: true`,
   otherwise `admin`. Active state also matches sub pages
   (`/servers/view/1` highlights Servers).
-* Topbar: `.sidebar-resize` (desktop), `.sidebar-toggle` (below lg), `.topbar-brand` (when there is no
+* Topbar: `.sidebar-toggle` (below lg), `.topbar-brand` (when there is no
   desktop sidebar), `.breadcrumbs` (nested pages), `.global-search` (`/` hotkey), `.user-menu`
   (account, keyboard shortcuts, logout; `g a` still opens the account page).
 * **Breadcrumb title:** a view can name the current page in the breadcrumb and

@@ -53,10 +53,6 @@
     }
   }
 
-  .sidebar-resize {
-    display: none;
-  }
-
   .topbar-brand {
     display: flex;
     align-items: center;
@@ -423,15 +419,6 @@
   }
   .topbar .topbar-brand.with-sidebar + .breadcrumbs .breadcrumb:first-child::before {
     content: none;
-  }
-
-  .topbar .sidebar-resize {
-    display: inline-flex;
-    margin-inline-start: calc(-1 * var(--space-2));
-    font-size: 1.25rem;
-    [dir="rtl"] & .icon {
-      transform: scaleX(-1);
-    }
   }
 
   .topbar .sidebar-toggle {

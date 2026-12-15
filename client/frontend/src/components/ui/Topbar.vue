@@ -12,11 +12,10 @@ const props = defineProps({
   user: { type: Object, default: () => undefined },
   // whether the sidebar is rendered (false on login/registration pages)
   hasSidebar: { type: Boolean, default: () => false },
-  sidebarMini: { type: Boolean, default: false },
   sidebarClosed: { type: Boolean, default: () => false }
 })
 
-const emit = defineEmits(['toggleSidebar', 'toggleMini', 'showHotkeys'])
+const emit = defineEmits(['toggleSidebar', 'showHotkeys'])
 
 const api = inject('api')
 const events = inject('events')
@@ -79,17 +78,6 @@ async function logout() {
       @click="$emit('toggleSidebar')"
     >
       <icon name="nav-menu" />
-    </button>
-    <button
-      v-if="hasSidebar"
-      type="button"
-      class="topbar-icon-button sidebar-resize"
-      :aria-label="t(sidebarMini ? 'common.Expand' : 'common.Collapse')"
-      :title="t(sidebarMini ? 'common.Expand' : 'common.Collapse')"
-      :aria-expanded="!sidebarMini"
-      @click="$emit('toggleMini')"
-    >
-      <icon name="sidebar-layout" />
     </button>
     <router-link :to="'/'" :class="['topbar-brand', hasSidebar ? 'with-sidebar' : '']" :data-name="name">
       <brand-mark :name="brandName" />

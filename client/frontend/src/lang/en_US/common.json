@@ -68,6 +68,8 @@
     "Breadcrumb": "Breadcrumb",
     "Home": "Home",
     "ToggleNavigation": "Toggle navigation",
+    "OpenSidebar": "Open sidebar",
+    "CloseSidebar": "Close sidebar",
     "UserMenu": "User menu",
     "Search": "Search panel",
     "SearchFailed": "Search failed. Try again.",

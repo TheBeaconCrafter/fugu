@@ -95,7 +95,7 @@ add a note saying so.
   `docs/features/account-preferences.md`. Merged into `v3` on 2026-12-15.
 
 - Grouped the sidebar by Overview, Operations and Administration. Desktop
-  collapse is in the top bar and logout is in the account menu. Compact
+  collapse is in the sidebar header and logout is in the account menu. Compact
   server tiles show usage when available. Panel search supports keyboard
   selection and ignores stale results. Server list failures offer a retry.
 
