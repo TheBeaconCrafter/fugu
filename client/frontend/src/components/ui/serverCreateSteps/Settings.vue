@@ -12,7 +12,8 @@ const emit = defineEmits(['back', 'confirm'])
 const props = defineProps({
   data: { type: Object, default: () => { return {} } },
   groups: { type: Array, default: undefined },
-  env: { type: Object, required: true }
+  env: { type: Object, required: true },
+  templateName: { type: String, default: '' }
 })
 
 const settings = ref({})
@@ -56,13 +57,16 @@ function confirm() {
 </script>
 
 <template>
-  <div class="settings">
+  <div class="card create-card settings">
+    <h2 v-if="templateName" class="create-card-title" v-text="templateName" />
     <variables :model-value="{ data: settings, groups }" @update:modelValue="updateSettings" />
-    <div v-if="Object.keys(settings).length === 0" v-text="t('servers.NoSettings')" />
+    <p v-if="Object.keys(settings).length === 0" class="create-empty" v-text="t('servers.NoSettings')" />
     <collapse :title="t('servers.AdvancedSettings')">
       <environment-config v-if="environment" v-model="environment" />
     </collapse>
-    <btn color="error" @click="emit('back')"><icon name="back" />{{ t('common.Back') }}</btn>
-    <btn color="primary" :disabled="!canSubmit()" @click="confirm()"><icon name="save" />{{ t('servers.Create') }}</btn>
+    <div class="create-actions">
+      <btn @click="emit('back')"><icon name="back" />{{ t('common.Back') }}</btn>
+      <btn color="primary" :disabled="!canSubmit()" @click="confirm()"><icon name="save" />{{ t('servers.Create') }}</btn>
+    </div>
   </div>
 </template>

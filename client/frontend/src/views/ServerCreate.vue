@@ -14,6 +14,18 @@ const step = ref('environment')
 const environment = ref({})
 const users = ref([])
 const template = ref({})
+const steps = ['environment', 'template', 'settings']
+const stepLabels = {
+  environment: 'servers.StepServer',
+  template: 'servers.StepTemplate',
+  settings: 'servers.StepSettings'
+}
+
+function stepState(name) {
+  const at = steps.indexOf(step.value)
+  const i = steps.indexOf(name)
+  return i < at ? 'done' : i === at ? 'current' : 'next'
+}
 
 function envConfirmed(name, nodeId, nodeOs, nodeArch, env, u) {
   users.value = u
@@ -67,7 +79,7 @@ async function settingsConfirmed(settings, envSettings) {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page server-create-page">
     <router-link class="page-back" :to="{ name: 'ServerList' }"><icon name="back" />{{ t('servers.Servers') }}</router-link>
     <div class="page-header">
       <div class="page-heading">
@@ -75,13 +87,21 @@ async function settingsConfirmed(settings, envSettings) {
         <p class="page-description" v-text="t('servers.CreateDescription')" />
       </div>
     </div>
-    <div class="servercreate">
-    <div v-if="$api.auth.hasScope('nodes.view') && $api.auth.hasScope('templates.view')">
-      <div :class="['progress', 'on-step-' + step]">
-        <div :class="['step', 'step-environment', step === 'environment' ? 'step-current' : '']" />
-        <div :class="['step', 'step-template', step === 'template' ? 'step-current' : '']" />
-        <div :class="['step', 'step-settings', step === 'settings' ? 'step-current' : '']" />
-      </div>
+    <template v-if="$api.auth.hasScope('nodes.view') && $api.auth.hasScope('templates.view')">
+      <ol class="create-steps" :aria-label="t('servers.Create')">
+        <li
+          v-for="name in steps"
+          :key="name"
+          :class="['create-step', 'is-' + stepState(name)]"
+          :aria-current="stepState(name) === 'current' ? 'step' : undefined"
+        >
+          <span class="create-step-bar" />
+          <span class="create-step-label">
+            <icon v-if="stepState(name) === 'done'" name="check" />
+            {{ t(stepLabels[name]) }}
+          </span>
+        </li>
+      </ol>
       <Environment v-if="step === 'environment'" :nouser="!$api.auth.hasScope('users.info.search')" @confirm="envConfirmed" />
       <select-template
         v-if="step === 'template'"
@@ -95,15 +115,15 @@ async function settingsConfirmed(settings, envSettings) {
         v-if="step === 'settings'"
         :data="template.data"
         :groups="template.groups"
+        :template-name="template.display"
         :env="template.supportedEnvironments.filter(e => e.type === environment.env)[0]"
         @back="settingsBack()"
         @confirm="settingsConfirmed"
       />
-    </div>
-    <div v-else class="empty-state">
+    </template>
+    <div v-else class="card empty-state">
       <icon name="lock" />
       <p v-text="t('servers.CreateMissingPermissions')" />
-    </div>
     </div>
   </div>
 </template>

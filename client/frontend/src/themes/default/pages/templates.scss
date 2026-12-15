@@ -121,7 +121,7 @@
 
 .template-row-type {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min(5rem, 30%); // never a lone letter
   text-align: end;
   overflow: hidden;
   white-space: nowrap;

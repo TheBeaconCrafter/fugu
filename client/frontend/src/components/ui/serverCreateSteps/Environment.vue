@@ -129,7 +129,7 @@ function confirm() {
 </script>
 
 <template>
-  <div class="environment">
+  <form class="card create-card environment" @submit.prevent="confirm()">
     <text-field v-model="name" :label="t('servers.Name')" :error="nameError" autofocus @blur="nameBlur()" @change="nameError = undefined" />
     <div class="dropdown-wrapper">
       <div :class="['dropdown', !validateUsers() ? 'error' : '']">
@@ -138,7 +138,7 @@ function confirm() {
           ref="msUsers"
           v-model="users"
           mode="tags"
-          placeholder="t('server.SearchUsers')"
+          :placeholder="t('servers.SearchUsers')"
           :close-on-select="false"
           :can-clear="false"
           :filter-results="false"
@@ -153,8 +153,12 @@ function confirm() {
       </div>
       <span v-if="!validateUsers()" class="error" v-text="t('servers.AtLeastOneUserRequired')" />
     </div>
-    <dropdown v-model="node" :options="nodes" :label="t('nodes.Node')" @change="nodeChanged()" />
-    <dropdown ref="msEnv" v-model="selectedEnv" :options="availableEnvs" :label="t('servers.Environment')" :error="envError" />
-    <btn color="primary" :disabled="!canSubmit()" @click="confirm()"><icon name="check" />{{ t('common.Next') }}</btn>
-  </div>
+    <div class="create-field-row">
+      <dropdown v-model="node" :options="nodes" :label="t('nodes.Node')" @change="nodeChanged()" />
+      <dropdown ref="msEnv" v-model="selectedEnv" :options="availableEnvs" :label="t('servers.Environment')" :error="envError" />
+    </div>
+    <div class="create-actions">
+      <btn color="primary" :disabled="!canSubmit()" @click="confirm()">{{ t('common.Next') }}<icon name="chevron-right" /></btn>
+    </div>
+  </form>
 </template>

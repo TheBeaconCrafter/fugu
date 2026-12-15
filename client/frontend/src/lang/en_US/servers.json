@@ -96,5 +96,12 @@
   "DefinitionDescription": "Edit variables, install steps, run configuration and environment of this server.",
   "DangerZone": "Danger zone",
   "DeleteDescription": "Deleting a server removes it and all of its files. Force delete also removes it from the panel when its node is unreachable.",
-  "CreateDescription": "Pick a node, a template and configure your new server"
+  "CreateDescription": "Pick a node, a template and configure your new server",
+  "StepServer": "Server",
+  "StepTemplate": "Template",
+  "StepSettings": "Settings",
+  "SearchUsers": "Search users",
+  "CannotFetchNodeEnvironments": "Could not reach this node to read its environments",
+  "NoSupportedEnvironmentOnSelectedNode": "This node offers no environment servers can run in",
+  "AtLeastOneUserRequired": "Add at least one user"
 }

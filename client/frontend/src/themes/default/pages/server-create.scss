@@ -1,0 +1,265 @@
+@use '../mixins' as *;
+
+// Create server (views/ServerCreate.vue, components/ui/serverCreateSteps/**)
+//
+// Three steps under a thin progress bar with their names. Each step is one
+// card: the basics form is narrow, the template picker uses the same
+// directory rows as the template list, the settings form keeps a readable
+// width.
+
+.server-create-page {
+  max-width: 52rem;
+}
+
+.create-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.create-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-subtle);
+  .create-step-bar {
+    height: 3px;
+    border-radius: var(--radius-full);
+    background-color: var(--nav-active);
+  }
+  .create-step-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    .icon::before {
+      font-size: 0.875rem;
+      color: var(--fg-muted);
+    }
+  }
+  &.is-done {
+    color: var(--fg-muted);
+    .create-step-bar {
+      background-color: var(--accent);
+    }
+  }
+  &.is-current {
+    color: var(--fg);
+    font-weight: var(--weight-medium);
+    .create-step-bar {
+      background-color: var(--accent);
+    }
+  }
+}
+
+.create-card {
+  margin: 0;
+}
+
+.create-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  .create-card-title {
+    flex: 1 1 auto;
+    margin: 0;
+  }
+  .search-input {
+    flex: 0 1 20rem;
+    min-width: 12rem;
+  }
+}
+
+.create-card-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--fg);
+}
+
+.create-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+  @include breakpoint(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  > * {
+    min-width: 0;
+  }
+}
+
+.create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  .button {
+    width: auto;
+    margin: 0;
+  }
+  .button.primary {
+    margin-inline-start: auto;
+  }
+}
+
+.create-empty {
+  margin: 0;
+  padding: var(--space-4) 0;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+// template picker: repositories as small headings over directory rows
+.create-repo + .create-repo {
+  margin-top: var(--space-3);
+}
+
+.create-repo-name {
+  margin: 0 0 var(--space-1);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--fg-subtle);
+}
+
+.select-template {
+  .template-rows {
+    padding: 0;
+  }
+  button.template-row {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .template-row.is-disabled {
+    color: var(--fg-subtle);
+    cursor: default;
+    .template-row-name {
+      color: var(--fg-muted);
+    }
+    &:hover {
+      background: transparent;
+    }
+    .template-game-icon img {
+      opacity: 0.5;
+      filter: grayscale(1);
+    }
+  }
+}
+
+.create-incompatible {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.create-incompatible-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  cursor: pointer;
+  &:hover {
+    background-color: var(--surface-hover);
+    color: var(--fg);
+  }
+  &:focus-visible {
+    @include focus-ring(true);
+  }
+  .icon::before {
+    color: var(--fg-subtle);
+  }
+}
+
+.create-incompatible-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
+.create-incompatible-desc {
+  margin: var(--space-1) 0 var(--space-3);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.create-incompatible-reason {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  color: var(--fg-subtle);
+}
+
+.template-readme-overlay {
+  .readme {
+    max-height: 50vh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    h1, h2, h3, h4 {
+      margin: var(--space-3) 0 var(--space-1);
+      font-size: var(--text-base);
+      font-weight: var(--weight-semibold);
+      line-height: var(--leading-tight);
+    }
+    > :first-child {
+      margin-top: 0;
+    }
+    p {
+      margin: 0 0 var(--space-2);
+    }
+  }
+  .form-actions {
+    justify-content: flex-end;
+  }
+}
+
+// settings step: variable groups as small headings, required marker
+.create-card.settings {
+  .group-header {
+    margin: var(--space-4) 0 var(--space-2);
+    h3 {
+      margin: 0;
+      font-size: var(--text-sm);
+      font-weight: var(--weight-semibold);
+      color: var(--fg);
+    }
+    .hint {
+      font-size: var(--text-xs);
+      color: var(--fg-subtle);
+    }
+  }
+  > div:first-of-type > div:first-child .group-header {
+    margin-top: 0;
+  }
+  .setting-input-wrapper.required .input-field-wrapper label::after {
+    content: ' *';
+    color: var(--error);
+  }
+  .collapse {
+    margin-top: var(--space-2);
+  }
+}
