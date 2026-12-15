@@ -243,9 +243,9 @@ func TestMigrateRefusesUnrelatedTarget(t *testing.T) {
 		t.Fatal("state file left behind after refusing")
 	}
 	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "someone-elses.txt")), "x")
-	// a backup was still taken first
-	if countFiles(t, e.opts.BackupDir) != 1 {
-		t.Fatal("expected the pre-migration backup")
+	// refused before anything was written
+	if countFiles(t, e.opts.BackupDir) != 0 {
+		t.Fatal("no backup expected when the target is refused up front")
 	}
 }
 

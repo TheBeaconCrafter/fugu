@@ -358,6 +358,14 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		return rep, nil
 	}
 
+	// Refuse an unrelated, non-empty target before anything is written. The in-progress
+	// state below turns the next run into a resume that replaces the target without a
+	// safety backup, so it must never exist for a target that was not cleared for use.
+	if len(preview.Conflicts) > 0 && !restoreOpts.Force {
+		return rep, fmt.Errorf("%w: %s\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (a safety backup is written to %s first)",
+			ErrTargetNotEmpty, strings.Join(preview.Conflicts, ", "), o.BackupDir)
+	}
+
 	// always back up first
 	if err := os.MkdirAll(o.BackupDir, 0700); err != nil {
 		return rep, err
