@@ -119,7 +119,7 @@ func blSetup(t *testing.T) *beaconlabstest.FakeGateway {
 	}
 	gw := beaconlabstest.NewFakeGateway()
 	gw.Files[ownedServer+":plugins/BeaconLabsVelocity/config.yml"] = []byte(blConfigYml)
-	gw.Files[ownedServer+":plugins/BeaconLabsVelocity/badwords.yml"] = []byte("words:\n  - badword\n")
+	gw.Files[ownedServer+":plugins/BeaconLabsVelocity/badwords.yml"] = []byte("badwords:\n  - \"badword\"\n")
 	gw.ConsoleData = []byte("[12:00:00 INFO] [beaconlabsvelocity]: Player Alice was banned\n[12:00:01 INFO]: unrelated line\n")
 
 	m := beaconlabs.DefaultManager
@@ -430,7 +430,11 @@ func TestContractBeaconLabs(t *testing.T) {
 
 		res = call(t, http.MethodGet, "/api/beaconlabs/badwords", nil, adminUser.Token)
 		expectStatus(t, res, http.StatusOK)
-		assertShape(t, "$", expectObject(t, res), shape{"words": "array"})
+		bw := expectObject(t, res)
+		assertShape(t, "$", bw, shape{"words": "array"})
+		if words := asArray(t, "$.words", bw["words"]); len(words) != 1 || words[0] != "badword" {
+			t.Errorf("badwords: %v", words)
+		}
 	})
 
 	t.Run("Logs", func(t *testing.T) {
