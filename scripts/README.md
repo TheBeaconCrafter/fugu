@@ -88,3 +88,17 @@ must roll back) and a migration with `--keep-pufferpanel-running`.
   must keep working on its own
 
 `E2E_KEEP=1` keeps the containers and the build folder for debugging.
+
+### Compatibility with upstream PufferPanel
+
+```sh
+scripts/test/run-upstream-compat.sh                        # against the fork point (296930ac)
+UPSTREAM_REF=<ref> WITH_POSTGRES=1 scripts/test/run-upstream-compat.sh
+```
+
+Builds the upstream ref and the current tree and mixes them: a database created by upstream
+is upgraded by Fugu and rolled back to upstream (and the other way round), a panel of one
+manages a remote node of the other (server lifecycle, file manager, SFTP, console/status/stats
+websocket) and `PUFFER_*`/`FUGU_*` variables are checked. The golden tests in
+`web/testdata/routes.golden` (routes and required scopes) and `testdata/contract.golden`
+(JSON and database field names) catch most incompatible changes without Docker.

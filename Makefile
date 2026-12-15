@@ -82,3 +82,7 @@ test-migration: client/frontend/dist/index.html ## End-to-end Debian migration t
 	docker run --rm -v "$(CURDIR)":/mnt:ro -w /mnt koalaman/shellcheck:stable -x \
 		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl systemd/fugu/scripts/*.sh test/e2e/migration/*.sh
 	test/e2e/migration/run.sh
+
+.PHONY: test-upstream-compat
+test-upstream-compat: client/frontend/dist/index.html ## Mix fugu with upstream PufferPanel (UPSTREAM_REF, WITH_POSTGRES=1) inside Docker
+	scripts/test/run-upstream-compat.sh
