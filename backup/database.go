@@ -3,6 +3,7 @@ package backup
 import (
 	"bufio"
 	"bytes"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/pufferpanel/pufferpanel/v3/database"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -33,7 +35,7 @@ func OpenDatabase(l *Layout) (*gorm.DB, error) {
 			return nil, errors.New("sqlite database is not file based")
 		}
 		_, _, query := splitSQLiteURL(l.DBURL)
-		conn := "file:" + l.SQLitePath + query
+		conn := "file:" + escapeSQLitePath(l.SQLitePath) + query
 		for _, s := range []string{"_loc=auto", "_foreign_keys=1", "_journal_mode=WAL", "_busy_timeout=5000", "_tx_lock=immediate"} {
 			conn = addSetting(conn, s)
 		}
@@ -65,6 +67,38 @@ func OpenDatabase(l *Layout) (*gorm.DB, error) {
 		}
 		sqlDB.SetMaxOpenConns(1)
 	}
+	return db, nil
+}
+
+// openDatabaseForInspection opens l only to look at it. For sqlite it never writes: the
+// regular connection switches the journal mode to WAL, and even a mode=ro connection
+// leaves -wal/-shm files behind (owned by whoever ran us, which can lock the panel
+// service out). Without a -wal file every committed row is in the main file, so it is
+// read as immutable; with one (the database is in use, or was not closed cleanly) a
+// read-only connection uses the existing side files.
+func openDatabaseForInspection(l *Layout) (*gorm.DB, error) {
+	if l.DBDialect != "sqlite3" {
+		return OpenDatabase(l)
+	}
+	if l.SQLitePath == "" {
+		return nil, errors.New("sqlite database is not file based")
+	}
+	if _, err := os.Stat(l.SQLitePath); err != nil {
+		return nil, err
+	}
+	conn := "file:" + escapeSQLitePath(l.SQLitePath) + "?mode=ro&_busy_timeout=5000"
+	if _, err := os.Lstat(l.SQLitePath + "-wal"); os.IsNotExist(err) {
+		conn += "&immutable=1"
+	}
+	db, err := gorm.Open(sqlite.Open(conn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		return nil, err
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(1)
 	return db, nil
 }
 
@@ -178,7 +212,7 @@ func planDatabase(opts *CreateOptions, l *Layout, m *Manifest, workDir string) (
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	if err := ExportJSONL(db, tables, dir); err != nil {
+	if err := exportSnapshot(db, tables, workDir, dir); err != nil {
 		return nil, err
 	}
 	return &walkPlan{
@@ -186,6 +220,36 @@ func planDatabase(opts *CreateOptions, l *Layout, m *Manifest, workDir string) (
 		root: dir,
 		temp: true,
 	}, nil
+}
+
+// exportSnapshot exports all tables as of one moment, so rows written by a running panel
+// meanwhile cannot leave the tables inconsistent with each other.
+func exportSnapshot(db *gorm.DB, tables []string, workDir, dir string) error {
+	switch db.Dialector.Name() {
+	case "sqlite":
+		// sqlite has no read-only snapshot transaction that does not block the panel's
+		// writers (connections use _tx_lock=immediate), so export a VACUUM INTO copy
+		snapDir := filepath.Join(workDir, "dbsnap")
+		if err := os.MkdirAll(snapDir, 0700); err != nil {
+			return err
+		}
+		snap := filepath.Join(snapDir, "snapshot.db")
+		if err := SnapshotSQLite(db, snap); err != nil {
+			return err
+		}
+		sdb, err := openDatabaseForInspection(&Layout{DBDialect: "sqlite3", SQLitePath: snap})
+		if err != nil {
+			return err
+		}
+		defer CloseDatabase(sdb)
+		return ExportJSONL(sdb, tables, dir)
+	case "postgres", "mysql":
+		return db.Transaction(func(tx *gorm.DB) error {
+			return ExportJSONL(tx, tables, dir)
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	default:
+		return ExportJSONL(db, tables, dir)
+	}
 }
 
 func appliedMigrations(db *gorm.DB) []string {
@@ -217,9 +281,14 @@ func SnapshotSQLite(db *gorm.DB, target string) error {
 
 const jsonlExt = ".jsonl"
 
+// beforeExportTable is called before each table is exported (tests use it to write
+// concurrently).
+var beforeExportTable = func(table string) {}
+
 // ExportJSONL writes one <table>.jsonl file per table into dir.
 func ExportJSONL(db *gorm.DB, tables []string, dir string) error {
 	for _, table := range tables {
+		beforeExportTable(table)
 		if err := exportTable(db, table, filepath.Join(dir, table+jsonlExt)); err != nil {
 			return fmt.Errorf("exporting table %s: %w", table, err)
 		}
@@ -356,6 +425,42 @@ func DatabaseHasData(db *gorm.DB) (bool, error) {
 	return false, nil
 }
 
+// importOrder sorts tables so that every table comes after the tables its foreign keys
+// reference: the order AutoMigrate creates the panel's tables in. Other tables follow
+// alphabetically. MySQL and PostgreSQL enforce the keys, so rows must be inserted in this
+// order and deleted in the reverse one.
+func importOrder(db *gorm.DB, tables []string) []string {
+	models := database.Models()
+	if r, ok := db.Migrator().(interface {
+		ReorderModels([]interface{}, bool) []interface{}
+	}); ok {
+		models = r.ReorderModels(models, true)
+	}
+	rank := map[string]int{}
+	for _, m := range models {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(m); err == nil {
+			if _, seen := rank[stmt.Schema.Table]; !seen {
+				rank[stmt.Schema.Table] = len(rank)
+			}
+		}
+	}
+	sorted := append([]string{}, tables...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		ri, iok := rank[sorted[i]]
+		rj, jok := rank[sorted[j]]
+		switch {
+		case iok && jok:
+			return ri < rj
+		case iok != jok:
+			return iok
+		default:
+			return sorted[i] < sorted[j]
+		}
+	})
+	return sorted
+}
+
 // ImportJSONL loads <table>.jsonl files from dir into db. The schema must already exist
 // (run database.Upgrade first). Existing rows of every imported table are deleted inside
 // the same transaction. Columns unknown to the target schema are dropped and reported.
@@ -367,14 +472,26 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 	if err != nil {
 		return err
 	}
-	sort.Strings(files)
 	return db.Transaction(func(tx *gorm.DB) error {
+		var tables []string
 		for _, file := range files {
 			table := strings.TrimSuffix(filepath.Base(file), jsonlExt)
 			if !tx.Migrator().HasTable(table) {
 				logf("warning: table %s does not exist in target schema, skipped", table)
 				continue
 			}
+			tables = append(tables, table)
+		}
+		tables = importOrder(tx, tables)
+		for i := len(tables) - 1; i >= 0; i-- {
+			if err := tx.Exec("DELETE FROM " + tx.Statement.Quote(tables[i])).Error; err != nil {
+				return err
+			}
+		}
+		var imported []string
+		for _, table := range tables {
+			file := filepath.Join(dir, table+jsonlExt)
+			imported = append(imported, file)
 			colTypes, err := tx.Migrator().ColumnTypes(table)
 			if err != nil {
 				return err
@@ -387,9 +504,6 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 					boolCols[c.Name()] = true
 				}
 			}
-			if err := tx.Exec("DELETE FROM " + tx.Statement.Quote(table)).Error; err != nil {
-				return err
-			}
 			n, err := importTable(tx, table, file, known, boolCols, logf)
 			if err != nil {
 				return fmt.Errorf("importing table %s: %w", table, err)
@@ -397,7 +511,7 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 			logf("imported %d rows into %s", n, table)
 		}
 		if tx.Dialector.Name() == "postgres" {
-			resetPostgresSequences(tx, files)
+			resetPostgresSequences(tx, imported)
 		}
 		return nil
 	})

@@ -1,0 +1,5 @@
+[21:03:59] [Server thread/INFO]: Starting Fugu demo server version 1.0.0
+[21:04:00] [Server thread/INFO]: Preparing level "unstable"
+[21:04:00] [Server thread/INFO]: Done! For help, type "help"
+[21:04:17] [Server thread/ERROR]: Encountered an unexpected exception
+[21:04:17] [Server thread/ERROR]: java.lang.OutOfMemoryError: the pufferfish inflated beyond the heap

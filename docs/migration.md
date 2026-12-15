@@ -129,7 +129,9 @@ with `--include-cache`. `--owner user[:group]` sets the owner of the copied
 files (default `auto`: `fugu:fugu` when running as root and that user exists).
 
 Running it again after a successful migration does nothing; after an
-interruption it resumes. `--force` migrates again, taking a safety backup
+interruption it resumes. A target holding unrelated data is refused before
+anything is written, and only one migration can run at a time (a lock in
+`--backup-dir`). `--force` migrates again, taking a safety backup
 first. The state is kept in `migrated-from-pufferpanel.json` next to the Fugu
 config.
 
@@ -157,9 +159,14 @@ the output file), `--json`. The installation is chosen with the global
 where it came from. To restore into another place, use `--target-config` and
 `--data-root` (plus `--logs-dir`, `--web-dir`); every path in `config.json` is
 rewritten. A non-empty target needs `--force`, which first writes a safety
-backup (`--safety-dir`). Other flags: `--dry-run`, `--owner user[:group]`,
-`--base-dir`, `--skip-db-import`. Stop the panel service before restoring over
-an existing install.
+backup (`--safety-dir`). If that safety backup has to replace a database, it
+is written next to it as `*-database.tar.gz`. Before clearing anything, the
+restore checks that the data fits on the target disks. Other flags: `--dry-run`,
+`--owner user[:group]`, `--base-dir`, `--skip-db-import`. When it runs as root
+without `--owner`, files get back the owners recorded in the archive (by user
+name, else by uid, like `tar`). `--owner` chowns only what the restore wrote,
+and never system folders. Stop the panel service before restoring over an
+existing install.
 
 ## Moving to a new machine
 
@@ -175,8 +182,10 @@ config.
 
 ```sh
 go test ./backup/ ./cmd/ ./config/     # Linux only: run in Docker on macOS
-scripts/test/run-migration-test.sh     # shellcheck + end-to-end test in debian:bookworm
+scripts/test/run-migration-test.sh     # shellcheck + quick test with a fake systemctl
+make test-migration                    # upstream PufferPanel .deb -> Fugu .deb -> rollback,
+                                       # real systemd, debian:bookworm and ubuntu:24.04
 ```
 
-See [`scripts/README.md`](../scripts/README.md) for what the end-to-end test
-covers.
+See [`scripts/README.md`](../scripts/README.md) for what the end-to-end tests
+cover.

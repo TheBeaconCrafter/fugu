@@ -10,8 +10,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,6 +58,12 @@ type CreateOptions struct {
 
 	// planOnly resolves components without reading the database or any data.
 	planOnly bool
+	// databaseOnly archives just config.json and the database (safety copies of a database
+	// that a restore replaces); the database is included even if the panel is disabled.
+	databaseOnly bool
+	// recordConfigPath, when set, is recorded as the config location instead of ConfigPath
+	// (which then is a temporary file holding the config of a restore target).
+	recordConfigPath string
 }
 
 // CreateResult is returned by Create.
@@ -184,6 +192,9 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 	if err := os.Rename(partial, out); err != nil {
 		return nil, err
 	}
+	if err := syncDir(filepath.Dir(out)); err != nil {
+		return nil, err
+	}
 	fi, err := os.Stat(out)
 	if err != nil {
 		return nil, err
@@ -272,7 +283,13 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 	if err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
 	}
+	if opts.databaseOnly {
+		l.PanelEnabled = true
+	}
 	m.ConfigPath = l.ConfigPath
+	if opts.recordConfigPath != "" {
+		m.ConfigPath = opts.recordConfigPath
+	}
 	m.BaseDir = l.BaseDir
 	m.DataRoot = l.DataRoot
 	m.Logs = l.Logs
@@ -296,7 +313,7 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 		return nil, err
 	}
 	plan = append(plan, walkPlan{
-		comp: Component{Name: RoleConfig, Role: RoleConfig, Kind: TypeFile, SourcePath: l.ConfigPath},
+		comp: Component{Name: RoleConfig, Role: RoleConfig, Kind: TypeFile, SourcePath: m.ConfigPath},
 		root: realCfg,
 	})
 
@@ -304,6 +321,12 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 	dbPlan, err := planDatabase(opts, l, m, workDir)
 	if err != nil {
 		return nil, err
+	}
+	if opts.databaseOnly {
+		if dbPlan == nil {
+			return nil, fmt.Errorf("no database to back up: %s", m.Database.Note)
+		}
+		return append(plan, *dbPlan), nil
 	}
 
 	// data root and the folders that may live inside or outside it
@@ -422,6 +445,45 @@ type archiveWriter struct {
 	m    *Manifest
 	opts *CreateOptions
 	skip []string
+	// ownerFrom, when set, supplies the owner recorded for the entries being written
+	// instead of the file itself (generated database snapshots get the live file's owner)
+	ownerFrom os.FileInfo
+	names     map[string]string
+}
+
+// setOwner records the numeric and symbolic owner of fi in hdr, so a restore running as
+// root can give files back to the user the panel service runs as.
+func (w *archiveWriter) setOwner(hdr *tar.Header, fi os.FileInfo) {
+	if w.ownerFrom != nil {
+		fi = w.ownerFrom
+	}
+	uid, gid, ok := fileOwner(fi)
+	if !ok {
+		return
+	}
+	hdr.Uid, hdr.Gid = uid, gid
+	hdr.Uname = w.lookupName("u", uid)
+	hdr.Gname = w.lookupName("g", gid)
+}
+
+func (w *archiveWriter) lookupName(kind string, id int) string {
+	key := kind + strconv.Itoa(id)
+	if n, ok := w.names[key]; ok {
+		return n
+	}
+	var name string
+	if kind == "u" {
+		if u, err := user.LookupId(strconv.Itoa(id)); err == nil {
+			name = u.Username
+		}
+	} else if g, err := user.LookupGroupId(strconv.Itoa(id)); err == nil {
+		name = g.Name
+	}
+	if w.names == nil {
+		w.names = map[string]string{}
+	}
+	w.names[key] = name
+	return name
 }
 
 func (w *archiveWriter) writeMarker() error {
@@ -463,6 +525,12 @@ func (w *archiveWriter) notice(p, reason string) {
 
 func (w *archiveWriter) writeComponent(p walkPlan) error {
 	w.opts.logf("archiving %s from %s", p.comp.Name, p.comp.SourcePath)
+	w.ownerFrom = nil
+	if p.temp && p.comp.Role == RoleDBSQLite {
+		if fi, err := os.Stat(p.comp.SourcePath); err == nil {
+			w.ownerFrom = fi
+		}
+	}
 	if p.comp.Kind == TypeFile {
 		fi, err := os.Lstat(p.root)
 		if err != nil {
@@ -541,6 +609,7 @@ func tarMode(fi os.FileInfo) int64 {
 func (w *archiveWriter) writeDir(name string, fi os.FileInfo) error {
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name + "/", Typeflag: tar.TypeDir, Mode: tarMode(fi), ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
@@ -551,6 +620,7 @@ func (w *archiveWriter) writeDir(name string, fi os.FileInfo) error {
 func (w *archiveWriter) writeSymlink(name, link string, fi os.FileInfo) error {
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name, Typeflag: tar.TypeSymlink, Linkname: link, Mode: 0777, ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
@@ -558,14 +628,46 @@ func (w *archiveWriter) writeSymlink(name, link string, fi os.FileInfo) error {
 	return nil
 }
 
+// errNotRegular is returned by openSource when a path no longer is a regular file.
+var errNotRegular = errors.New("not a regular file")
+
+// openSource opens a file that was found to be a regular file while walking. The data
+// folders belong to the service user (and game servers can write to them) while backups
+// usually run as root, so the file may have been swapped for a symlink to a file only root
+// can read, or for a named pipe that would block forever, after it was walked. Symlinks are
+// therefore never followed and anything that is not a regular file once opened is refused.
+func openSource(full string) (*os.File, error) {
+	f, err := os.OpenFile(full, os.O_RDONLY|openNoFollowFlags, 0)
+	if err != nil {
+		if isSymlinkLoop(err) {
+			return nil, &os.PathError{Op: "open", Path: full, Err: errNotRegular}
+		}
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, &os.PathError{Op: "open", Path: full, Err: errNotRegular}
+	}
+	return f, nil
+}
+
 func (w *archiveWriter) writeFile(full, name string, fi os.FileInfo) error {
-	src, err := os.Open(full)
+	src, err := openSource(full)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		if os.IsPermission(err) {
 			w.notice(full, "unreadable: "+err.Error())
+			return nil
+		}
+		if errors.Is(err, errNotRegular) {
+			w.notice(full, "skipped, it is no longer a regular file (replaced while archiving?)")
 			return nil
 		}
 		return err
@@ -575,6 +677,7 @@ func (w *archiveWriter) writeFile(full, name string, fi os.FileInfo) error {
 	size := fi.Size()
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: tarMode(fi), Size: size, ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}

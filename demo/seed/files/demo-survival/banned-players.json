@@ -1,0 +1,10 @@
+[
+  {
+    "uuid": "deadbeef-0000-4000-8000-00000000f00d",
+    "name": "Barracuda",
+    "created": "2026-12-01 19:42:00 +0000",
+    "source": "moderator",
+    "expires": "forever",
+    "reason": "Eating the other fish"
+  }
+]

@@ -1,19 +1,23 @@
-name: Build Core
+name: Build and release
+# Builds the fugu binaries, .deb and .rpm packages and Docker image on every push to v3 and on
+# version tags. Tags (v*) also publish a GitHub release. Pull requests are covered by
+# ci.yml, which is faster and runs the tests.
 on:
   push:
     branches:
       - v3
     tags:
-      - v3.*
+      - v*
     paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/workflows/ci.yml'
       - '.github/workflows/tester.yml'
       - '.github/workflows/run-template-tester.yml'
       - '.github/workflows/formatter.yml'
-  pull_request:
-    branches:
-      - v3
-    paths-ignore:
-      - 'client/frontend/src/lang/**.json'
+      - '.github/workflows/arch.yml'
+      - '.github/dependabot.yml'
+  workflow_dispatch:
 
 env:
   SWAG_VERSION: "1.16.4"
@@ -21,8 +25,11 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.event_name}}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,11 +38,24 @@ jobs:
     runs-on: ubuntu-latest
     if: "startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[skip]')"
 
-    timeout-minutes: 10
+    timeout-minutes: 15
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          # tags are needed for the package version (packaging/version.sh)
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        run: |
+          version=$(packaging/version.sh)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "### Version $version" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -56,13 +76,11 @@ jobs:
           path: |
             ~/go/bin
           key: ${{ runner.os }}-swag-${{ env.SWAG_VERSION }}
-          restore-keys: |
-            ${{ runner.os }}-swag-
 
       - name: Download Go Binaries
         if: steps.restore-go-bin.outputs.cache-hit != 'true'
         run: |
-          go install github.com/swaggo/swag/cmd/swag@latest
+          go install "github.com/swaggo/swag/cmd/swag@v${SWAG_VERSION}"
 
       - name: Download Go modules
         run: |
@@ -74,17 +92,17 @@ jobs:
 
       - name: yarn install, build
         run: |
-          npm install -g yarn
-          yarn install
-          env VITE_CHECK_ENV="true" yarn build
+          yarn install --frozen-lockfile
+          yarn build
         env:
           CI: true
+          VITE_CHECK_ENV: "true"
         working-directory: client
 
       - name: Upload Swagger docs
         uses: actions/upload-artifact@v4
         with:
-          name: pufferpanel_swagger
+          name: fugu_swagger
           path: |
             web/swagger/swagger.json
             web/swagger/swagger.yaml
@@ -99,418 +117,152 @@ jobs:
 
       - name: Generate folders and remove excess files
         run: |
-          rm -rf .git .github web/swagger/swagger.json web/swagger/swagger.yaml build-artifacts/client/frontend/dist/*.map
+          rm -rf .git .github client/node_modules client/*/node_modules web/swagger/swagger.json web/swagger/swagger.yaml
+          find client/frontend/dist -name '*.map' -delete
 
       - name: Generate job artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pufferpanel_build_artifact
+          name: fugu_build_artifact
           path: ${{ github.workspace }}
           if-no-files-found: error
           retention-days: 1
 
-  build-linux-amd64-binaries:
-    name: Build Binaries - Linux AMD64
+  build-linux-packages:
+    name: Build packages - Linux ${{ matrix.arch }}
     runs-on: ubuntu-latest
     needs: [ 'build-shared' ]
 
-    timeout-minutes: 10
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [ amd64, arm64 ]
+
+    # The binary is built in a Debian bookworm container (glibc 2.36, needing at most
+    # GLIBC_2.34) so it runs on Debian 12, Ubuntu 22.04+, RHEL/Rocky 9 and Fedora; the
+    # runner's newer glibc would not. Packages come from packaging/nfpm.yaml: one
+    # definition for .deb and .rpm. `make packages` runs the same steps locally.
     env:
-      VERSION:
+      VERSION: ${{ needs.build-shared.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      GO_IMAGE: golang:1.27-bookworm
+      NFPM_IMAGE: goreleaser/nfpm:v2.49.2
 
     steps:
-      - name: Get the version
-        run: echo "VERSION=0.0.${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-
-      - name: Get the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "VERSION=${GITHUB_REF/refs\/tags\/v/}" >> $GITHUB_ENV
-
-      - name: Download APT packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install --download-only -y rpm
-
-      - name: APT Install
-        run: |
-          sudo apt-get install -y rpm
-
       - uses: actions/download-artifact@v4
         with:
-          name: pufferpanel_build_artifact
+          name: fugu_build_artifact
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - name: Restore Go caches
+        uses: actions/cache@v4
         with:
-          go-version-file: 'go.mod'
+          path: |
+            ${{ runner.temp }}/gomod
+            ${{ runner.temp }}/gocache
+          key: ${{ runner.os }}-pkg-go-${{ matrix.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-pkg-go-${{ matrix.arch }}-
 
-      - name: Build Linux
+      - name: Build fugu
         run: |
-          go build -o build-artifacts/pufferpanel -ldflags "-X 'github.com/pufferpanel/pufferpanel/v3.Hash=${{ github.sha }}' -X 'github.com/pufferpanel/pufferpanel/v3.Version=${{ env.VERSION }}'" -v github.com/pufferpanel/pufferpanel/v3/cmd
-          go test -v ./...
-        env:
-          GOOS: linux
-          GOARCH: amd64
+          mkdir -p "$RUNNER_TEMP/gomod" "$RUNNER_TEMP/gocache"
+          docker run --rm -v "$PWD":/src -w /src \
+            -v "$RUNNER_TEMP/gomod":/go/pkg/mod -v "$RUNNER_TEMP/gocache":/root/.cache/go-build \
+            -e VERSION -e HASH="$GITHUB_SHA" -e ARCHES="$ARCH" \
+            "$GO_IMAGE" sh packaging/build-binaries.sh
+          # the container runs as root; hand the files back for caching and upload
+          sudo chown -R "$(id -u):$(id -g)" out "$RUNNER_TEMP/gomod" "$RUNNER_TEMP/gocache"
+          file "out/build/linux_$ARCH/fugu"
 
-      - name: Set up build folder
+      - name: Build packages
         run: |
-          mkdir -p DEBBUILD/usr/sbin DEBBUILD/var/www/pufferpanel RPMBUILD/var/www/pufferpanel
-          mkdir -p DEBBUILD/var/log/pufferpanel RPMBUILD/var/log/pufferpanel
-          mkdir -p DEBBUILD/etc/pufferpanel DEBBUILD/lib/systemd/system DEBBUILD/etc/apparmor.d/
-          mkdir -p DEBBUILD/var/lib/pufferpanel/binaries RPMBUILD/var/lib/pufferpanel
-          cp config.linux.json DEBBUILD/etc/pufferpanel/config.json
-          cp build-artifacts/pufferpanel DEBBUILD/usr/sbin/pufferpanel
-          cp systemd/servicefiles/pufferpanel.service DEBBUILD/lib/systemd/system/pufferpanel.service
-          cp systemd/servicefiles/apparmor.conf DEBBUILD/etc/apparmor.d/pufferpanel
+          for fmt in deb rpm; do
+            docker run --rm -v "$PWD":/src -w /src -u "$(id -u):$(id -g)" -e VERSION -e ARCH \
+              "$NFPM_IMAGE" pkg -f packaging/nfpm.yaml -p "$fmt" -t out/
+          done
+          cp "out/build/linux_$ARCH/fugu" "out/fugu_${VERSION}_linux_${ARCH}"
+          ls -l out
 
-      - name: Build Package DEB AMD64
-        id: debamd64
-        uses: pufferpanel/build-deb@master
-        with:
-          data-folder: DEBBUILD
-          package: pufferpanel
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: amd64
-          maintainer: PufferPanel <dev@pufferpanel.com>
-          homepage: https://pufferpanel.com
-          description: Game management server panel
-          before-install: systemd/scripts/preinstall.sh
-          after-install: systemd/scripts/postinstall.sh
-          before-upgrade: systemd/scripts/preupgrade.sh
-          after-upgrade: systemd/scripts/postupgrade.sh
-          before-remove: systemd/scripts/preremove.sh
-          after-remove: systemd/scripts/postremove.sh
-          after-purge: systemd/scripts/purge.sh
-          extra-dpkg-args: '-Zxz'
-          suggested-packages: |
-            lib32gcc1
-
-      - name: Set up fugu build folder
-        run: |
-          mkdir -p FUGUBUILD/usr/sbin FUGUBUILD/usr/share/fugu FUGUBUILD/etc/fugu FUGUBUILD/lib/systemd/system FUGUBUILD/etc/apparmor.d
-          mkdir -p FUGUBUILD/var/lib/fugu/binaries FUGUBUILD/var/log/fugu FUGUBUILD/var/www/fugu
-          cp systemd/fugu/config.fugu.json FUGUBUILD/etc/fugu/config.json
-          cp build-artifacts/pufferpanel FUGUBUILD/usr/sbin/fugu
-          cp systemd/servicefiles/fugu.service FUGUBUILD/lib/systemd/system/fugu.service
-          cp systemd/servicefiles/fugu-apparmor.conf FUGUBUILD/etc/apparmor.d/fugu
-          install -m 0755 scripts/migrate-from-pufferpanel.sh scripts/rollback-to-pufferpanel.sh FUGUBUILD/usr/share/fugu/
-
-      - name: Build Package DEB AMD64 (fugu)
-        id: fugudebamd64
-        uses: pufferpanel/build-deb@master
-        with:
-          data-folder: FUGUBUILD
-          package: fugu
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: amd64
-          maintainer: Fugu <fugu@localhost>
-          homepage: https://github.com/${{ github.repository }}
-          description: Game management server panel (personal fork of PufferPanel)
-          before-install: systemd/fugu/scripts/preinstall.sh
-          after-install: systemd/fugu/scripts/postinstall.sh
-          before-upgrade: systemd/fugu/scripts/preupgrade.sh
-          after-upgrade: systemd/fugu/scripts/postupgrade.sh
-          before-remove: systemd/fugu/scripts/preremove.sh
-          after-remove: systemd/fugu/scripts/postremove.sh
-          after-purge: systemd/fugu/scripts/purge.sh
-          extra-dpkg-args: '-Zxz'
-
-      - name: Build Package RPM AMD64
-        id: rpmamd64
-        uses: pufferpanel/build-rpm@master
-        with:
-          package: pufferpanel
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: x86_64
-          maintainer: PufferPanel <dev@pufferpanel.com>
-          website: https://pufferpanel.com
-          summary: Game management server panel
-          before-install: systemd/scripts/preinstall.sh
-          after-install: systemd/scripts/postinstall.sh
-          before-upgrade: systemd/scripts/preupgrade.sh
-          after-upgrade: systemd/scripts/postupgrade.sh
-          before-remove: systemd/scripts/preremove.sh
-          after-remove: systemd/scripts/postremove.sh
-          after-purge: systemd/scripts/purge.sh
-          user: pufferpanel
-          group: pufferpanel
-          files: |
-            build-artifacts/pufferpanel:/usr/sbin/pufferpanel
-            config.linux.json:/etc/pufferpanel/config.json
-            systemd/servicefiles/pufferpanel.service:/lib/systemd/system/pufferpanel.service
-            RPMBUILD/var/lib/pufferpanel:/var/lib/pufferpanel
-            RPMBUILD/var/log/pufferpanel:/var/log/pufferpanel
-            RPMBUILD/var/www/pufferpanel:/var/www/pufferpanel
-          config: |
-            /etc/pufferpanel/config.json:noreplace
-          suggested-packages: |
-            glibc.i686
-            libstdc++.i686
-
-      - name: Publish Artifacts
+      - name: Publish binary
         uses: actions/upload-artifact@v4
         with:
-          name: pufferpanel_${{ env.VERSION }}_linux_amd64
-          path: build-artifacts/
+          name: fugu_${{ env.VERSION }}_linux_${{ matrix.arch }}
+          path: out/fugu_${{ env.VERSION }}_linux_${{ matrix.arch }}
+          if-no-files-found: error
 
-      - name: Publish Artifacts
+      - name: Publish deb
         uses: actions/upload-artifact@v4
         with:
-          name: pufferpanel_${{ env.VERSION }}_amd64.deb
-          path: pufferpanel_${{ env.VERSION }}_amd64.deb
+          name: fugu_${{ env.VERSION }}_${{ matrix.arch }}.deb
+          path: out/*.deb
+          if-no-files-found: error
 
-      - name: Publish Artifacts
+      - name: Publish rpm
         uses: actions/upload-artifact@v4
         with:
-          name: pufferpanel-${{ env.VERSION }}-1.x86_64.rpm
-          path: ${{ steps.rpmamd64.outputs.file }}
-
-      - name: Publish Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: fugu_${{ env.VERSION }}_amd64.deb
-          path: fugu_${{ env.VERSION }}_amd64.deb
-
-  build-linux-arm64-binaries:
-    name: Build Binaries - Linux ARM64
-    runs-on: ubuntu-latest
-    needs: [ 'build-shared' ]
-
-    timeout-minutes: 10
-    env:
-      VERSION:
-
-    steps:
-      - name: Get the version
-        run: echo "VERSION=0.0.${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
-
-      - name: Get the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "VERSION=${GITHUB_REF/refs\/tags\/v/}" >> $GITHUB_ENV
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: pufferpanel_build_artifact
-
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version-file: 'go.mod'
-
-      - name: Download APT packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install --download-only -y gcc-aarch64-linux-gnu
-
-      - name: APT Install
-        run: |
-          sudo apt-get install -y gcc-aarch64-linux-gnu
-
-      - name: Build ARM64
-        run: |
-          go build -o build-artifacts/pufferpanel -ldflags "-X 'github.com/pufferpanel/pufferpanel/v3.Hash=${{ github.sha }}' -X 'github.com/pufferpanel/pufferpanel/v3.Version=${{ env.VERSION }}'" -v github.com/pufferpanel/pufferpanel/v3/cmd
-        env:
-          GOOS: linux
-          GOARCH: arm64
-          CC: aarch64-linux-gnu-gcc
-          CGO_ENABLED: 1
-
-      - name: Set up build folder
-        run: |
-          mkdir -p DEBBUILD/usr/sbin DEBBUILD/var/www/pufferpanel RPMBUILD/var/www/pufferpanel
-          mkdir -p DEBBUILD/var/log/pufferpanel RPMBUILD/var/log/pufferpanel
-          mkdir -p DEBBUILD/etc/pufferpanel DEBBUILD/lib/systemd/system/ DEBBUILD/etc/apparmor.d
-          mkdir -p DEBBUILD/var/lib/pufferpanel/binaries RPMBUILD/var/lib/pufferpanel
-          cp config.linux.json DEBBUILD/etc/pufferpanel/config.json
-          cp build-artifacts/pufferpanel DEBBUILD/usr/sbin/pufferpanel
-          cp systemd/servicefiles/pufferpanel.service DEBBUILD/lib/systemd/system/pufferpanel.service
-          cp systemd/servicefiles/apparmor.conf DEBBUILD/etc/apparmor.d/pufferpanel
-
-      - name: Build Package DEB ARM64
-        id: debarm64
-        uses: pufferpanel/build-deb@master
-        with:
-          data-folder: DEBBUILD
-          package: pufferpanel
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: arm64
-          maintainer: PufferPanel <dev@pufferpanel.com>
-          homepage: https://pufferpanel.com
-          description: Game management server panel
-          before-install: systemd/scripts/preinstall.sh
-          after-install: systemd/scripts/postinstall.sh
-          before-upgrade: systemd/scripts/preupgrade.sh
-          after-upgrade: systemd/scripts/postupgrade.sh
-          before-remove: systemd/scripts/preremove.sh
-          after-remove: systemd/scripts/postremove.sh
-          after-purge: systemd/scripts/purge.sh
-          extra-dpkg-args: '-Zxz'
-
-      - name: Set up fugu build folder
-        run: |
-          mkdir -p FUGUBUILD/usr/sbin FUGUBUILD/usr/share/fugu FUGUBUILD/etc/fugu FUGUBUILD/lib/systemd/system FUGUBUILD/etc/apparmor.d
-          mkdir -p FUGUBUILD/var/lib/fugu/binaries FUGUBUILD/var/log/fugu FUGUBUILD/var/www/fugu
-          cp systemd/fugu/config.fugu.json FUGUBUILD/etc/fugu/config.json
-          cp build-artifacts/pufferpanel FUGUBUILD/usr/sbin/fugu
-          cp systemd/servicefiles/fugu.service FUGUBUILD/lib/systemd/system/fugu.service
-          cp systemd/servicefiles/fugu-apparmor.conf FUGUBUILD/etc/apparmor.d/fugu
-          install -m 0755 scripts/migrate-from-pufferpanel.sh scripts/rollback-to-pufferpanel.sh FUGUBUILD/usr/share/fugu/
-
-      - name: Build Package DEB ARM64 (fugu)
-        id: fugudebarm64
-        uses: pufferpanel/build-deb@master
-        with:
-          data-folder: FUGUBUILD
-          package: fugu
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: arm64
-          maintainer: Fugu <fugu@localhost>
-          homepage: https://github.com/${{ github.repository }}
-          description: Game management server panel (personal fork of PufferPanel)
-          before-install: systemd/fugu/scripts/preinstall.sh
-          after-install: systemd/fugu/scripts/postinstall.sh
-          before-upgrade: systemd/fugu/scripts/preupgrade.sh
-          after-upgrade: systemd/fugu/scripts/postupgrade.sh
-          before-remove: systemd/fugu/scripts/preremove.sh
-          after-remove: systemd/fugu/scripts/postremove.sh
-          after-purge: systemd/fugu/scripts/purge.sh
-          extra-dpkg-args: '-Zxz'
-
-      - name: Build Package RPM ARM64
-        id: rpmarm64
-        uses: pufferpanel/build-rpm@master
-        with:
-          package: pufferpanel
-          version: ${{ env.VERSION }}
-          license: Apache 2.0
-          architecture: aarch64
-          maintainer: PufferPanel <dev@pufferpanel.com>
-          website: https://pufferpanel.com
-          summary: Game management server panel
-          before-install: systemd/scripts/preinstall.sh
-          after-install: systemd/scripts/postinstall.sh
-          before-upgrade: systemd/scripts/preupgrade.sh
-          after-upgrade: systemd/scripts/postupgrade.sh
-          before-remove: systemd/scripts/preremove.sh
-          after-remove: systemd/scripts/postremove.sh
-          after-purge: systemd/scripts/purge.sh
-          user: pufferpanel
-          group: pufferpanel
-          files: |
-            build-artifacts/pufferpanel:/usr/sbin/pufferpanel
-            config.linux.json:/etc/pufferpanel/config.json
-            systemd/servicefiles/pufferpanel.service:/lib/systemd/system/pufferpanel.service
-            RPMBUILD/var/lib/pufferpanel:/var/lib/pufferpanel
-            RPMBUILD/var/log/pufferpanel:/var/log/pufferpanel
-            RPMBUILD/var/www/pufferpanel:/var/www/pufferpanel
-          config: |
-            /etc/pufferpanel/config.json:noreplace
-
-      - name: Publish Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pufferpanel_${{ env.VERSION }}_linux_arm64
-          path: build-artifacts
-
-      - name: Publish Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pufferpanel_${{ env.VERSION }}_arm64.deb
-          path: pufferpanel_${{ env.VERSION }}_arm64.deb
-
-      - name: Publish Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: pufferpanel-${{ env.VERSION }}-1.aarch64.rpm
-          path: ${{ steps.rpmarm64.outputs.file }}
-
-      - name: Publish Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: fugu_${{ env.VERSION }}_arm64.deb
-          path: fugu_${{ env.VERSION }}_arm64.deb
-
-  cleanup:
-    runs-on: ubuntu-latest
-    name: "Cleanup"
-
-    needs: [ build-shared, build-docker-image-base, build-linux-amd64-binaries, build-linux-arm64-binaries, release ]
-
-    continue-on-error: true
-
-    steps:
-      - name: Delete artifacts
-        uses: geekyeggo/delete-artifact@v5
-        with:
-          name: pufferpanel_build_artifact
+          name: fugu_${{ env.VERSION }}_${{ matrix.arch }}.rpm
+          path: out/*.rpm
+          if-no-files-found: error
 
   build-docker-image-base:
     name: "Build Docker image"
-    if: "github.event_name != 'pull_request' && (startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[skip]'))"
+    if: "startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[skip]')"
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    environment: ${{ startsWith(github.ref, 'refs/tags/') && 'Release' || 'Development' }}
 
-    timeout-minutes: 15
+    timeout-minutes: 30
 
     env:
-      REGISTRY: ${{ vars.REGISTRY != 'docker.com' && vars.REGISTRY || '' }}
-      REGISTRY_USERNAME: ${{ vars.REGISTRY == 'ghcr.io' && github.actor || secrets.REGISTRY_USERNAME }}
-      REGISTRY_PASSWORD: ${{ vars.REGISTRY == 'ghcr.io' && secrets.GITHUB_TOKEN || secrets.REGISTRY_PASSWORD }}
       VERSION:
 
     steps:
       - name: Get the version
-        run: echo "VERSION=0.0.${GITHUB_RUN_NUMBER}" >> $GITHUB_ENV
+        run: echo "VERSION=0.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
 
       - name: Get the version
         if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "VERSION=${GITHUB_REF/refs\/tags\/v/}" >> $GITHUB_ENV
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_ENV"
 
-      - name: Ensure mask
-        id: values
-        run: |
-          echo "::add-mask::$REGISTRY_USERNAME"
-          echo "::add-mask::$REGISTRY_PASSWORD"
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Login to DockerHub
-        if: env.REGISTRY_USERNAME != '' && env.REGISTRY != ''
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
-          username: ${{ env.REGISTRY_USERNAME }}
-          password: ${{ env.REGISTRY_PASSWORD }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Login to DockerHub
-        if: env.REGISTRY_USERNAME != '' && env.REGISTRY == ''
-        uses: docker/login-action@v3
-        with:
-          username: ${{ env.REGISTRY_USERNAME }}
-          password: ${{ env.REGISTRY_PASSWORD }}
-
+      # The image is named after the repository (ghcr.io/<owner>/<repo>, lowercased by
+      # metadata-action) and carries "fugu" as its OCI title.
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: |
-            name=${{ vars.REGISTRY != 'docker.com' && format('{0}/', env.REGISTRY) || '' }}${{ env.IMAGE_NAME }},enable=${{ vars.REGISTRY != 'docker.com' }}
-            name=${{ env.IMAGE_NAME }},enable=${{ vars.REGISTRY == 'docker.com' }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
             type=ref,prefix=branch-,event=branch
             type=semver,pattern={{version}}
-
-      - name: Check out code into the Go module directory
-        uses: actions/checkout@v4
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+          labels: |
+            org.opencontainers.image.title=fugu
+            org.opencontainers.image.description=Fugu game server management panel (personal fork of PufferPanel)
+            org.opencontainers.image.licenses=Apache-2.0
+          annotations: |
+            org.opencontainers.image.title=fugu
+            org.opencontainers.image.description=Fugu game server management panel (personal fork of PufferPanel)
+            org.opencontainers.image.licenses=Apache-2.0
 
       - name: Build and push Docker image
         id: build-and-push
@@ -518,9 +270,10 @@ jobs:
         with:
           context: .
           file: Dockerfile
-          push: ${{ github.event_name != 'pull_request' && env.REGISTRY_USERNAME != '' }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -530,52 +283,52 @@ jobs:
           platforms: linux/amd64,linux/arm64
 
   release:
-    name: "Deployment"
+    name: "Release"
     runs-on: ubuntu-latest
     needs:
       - build-docker-image-base
-      - build-linux-amd64-binaries
-      - build-linux-arm64-binaries
+      - build-linux-packages
     permissions:
       contents: write
-    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'Release' || 'Development' }}
-    if: "github.event_name != 'pull_request'"
+    if: "startsWith(github.ref, 'refs/tags/v')"
 
     steps:
-      - uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: '3.3'
-
-      - name: Install gems
-        run: |
-          gem install --no-doc package_cloud
-
       - uses: actions/download-artifact@v4
         with:
-          pattern: pufferpanel_*
+          pattern: fugu_*
+          path: artifacts
+          merge-multiple: true
 
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: pufferpanel-*.rpm
-
-      - name: Push to repo
-        env:
-          PACKAGECLOUD_TOKEN: ${{ secrets.PACKAGECLOUD_TOKEN }}
+      - name: Assemble release files
         run: |
-          package_cloud push ${{ vars.PACKAGECLOUD_REPO }}/any/any */pufferpanel_*_amd64.deb 
-          package_cloud push ${{ vars.PACKAGECLOUD_REPO }}/any/any */pufferpanel_*_arm64.deb 
-          package_cloud push ${{ vars.PACKAGECLOUD_REPO }}/rpm_any/rpm_any */pufferpanel-*.x86_64.rpm 
+          mkdir -p dist
+          find artifacts -type f \( -name 'fugu_*_linux_*' -o -name '*.deb' -o -name '*.rpm' \) -exec cp {} dist/ \;
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          ls -l
+          cat SHA256SUMS
 
       - name: Create Release
-        id: create_release
-        if: "startsWith(github.ref, 'refs/tags/v')"
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           prerelease: ${{ contains(github.ref, '-rc') || contains(github.ref, '-beta') || contains(github.ref, '-alpha') }}
           files: |
-            pufferpanel_*_linux_amd64
-            pufferpanel_*_linux_arm64
-            pufferpanel_*_windows_amd64
-            */*.rpm
-            */*.deb
+            dist/*
+
+  cleanup:
+    runs-on: ubuntu-latest
+    name: "Cleanup"
+    if: always()
+    permissions:
+      actions: write
+
+    needs: [ build-shared, build-docker-image-base, build-linux-packages, release ]
+
+    continue-on-error: true
+
+    steps:
+      - name: Delete artifacts
+        uses: geekyeggo/delete-artifact@v5
+        with:
+          name: fugu_build_artifact
