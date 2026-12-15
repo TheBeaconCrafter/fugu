@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatDuration,
+  hasRunningJob,
+  policyChangeCount,
+  targetChoices,
+  weekdayChoices,
   policyForm,
   policyPayload,
   scheduleFromPolicy,
@@ -138,4 +142,43 @@ describe('formatDuration', () => {
   it.each([
     [450, '450ms'], [3200, '3.2s'], [42000, '42s'], [81234, '1m 21s'], [120000, '2m'], [3720000, '1h 2m'], [NaN, ''], [-1, '']
   ])('%d', (ms, want) => expect(formatDuration(ms)).toBe(want))
+})
+
+describe('policyChangeCount', () => {
+  const a = policyForm({ enabled: false, schedule: '0 4 * * *', keepLast: 7 })
+  it('counts nothing for an unchanged form', () => {
+    expect(policyChangeCount(a, { ...a })).toBe(0)
+  })
+  it('counts schedule and interval once', () => {
+    expect(policyChangeCount(a, { ...a, preset: 'every6h' })).toBe(1)
+    expect(policyChangeCount(a, { ...a, preset: 'every6h', enabled: true, keepLast: 3 })).toBe(3)
+  })
+})
+
+describe('weekdayChoices', () => {
+  it('starts on Sunday like cron', () => {
+    const days = weekdayChoices('en_US')
+    expect(days).toHaveLength(7)
+    expect(days[0]).toEqual({ value: 0, label: 'Sunday' })
+    expect(days[6].label).toBe('Saturday')
+  })
+  it('falls back to English for unknown locales', () => {
+    expect(weekdayChoices('not a locale!')[1].label).toBe('Monday')
+  })
+})
+
+describe('targetChoices', () => {
+  it('puts none first and sorts targets by name', () => {
+    expect(targetChoices([{ id: 2, name: 'NAS' }, { id: 1, name: 'Disk' }], 'Panel folder')).toEqual([
+      { value: '', label: 'Panel folder' }, { value: 1, label: 'Disk' }, { value: 2, label: 'NAS' }
+    ])
+  })
+})
+
+describe('hasRunningJob', () => {
+  it('finds running jobs', () => {
+    expect(hasRunningJob([{ status: 'success' }, { status: 'running' }])).toBe(true)
+    expect(hasRunningJob([{ status: 'failed' }])).toBe(false)
+    expect(hasRunningJob()).toBe(false)
+  })
 })

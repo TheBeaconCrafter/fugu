@@ -204,3 +204,32 @@ export function formatDuration(ms) {
   const h = Math.floor(m / 60)
   return `${h}h ${m - h * 60}m`
 }
+
+// Number of changed policy fields (schedule and interval count as one).
+export function policyChangeCount(initialForm, form) {
+  const keys = Object.keys(policyPayload(initialForm, form))
+  const sched = keys.includes('schedule') || keys.includes('intervalMinutes') ? 1 : 0
+  return keys.filter(k => k !== 'schedule' && k !== 'intervalMinutes').length + sched
+}
+
+// Weekday choices for the weekly preset, Sunday (0) first like cron.
+export function weekdayChoices(locale = 'en') {
+  let fmt
+  try {
+    fmt = new Intl.DateTimeFormat([String(locale).replace('_', '-'), 'en'], { weekday: 'long', timeZone: 'UTC' })
+  } catch {
+    fmt = new Intl.DateTimeFormat('en', { weekday: 'long', timeZone: 'UTC' })
+  }
+  // 2023-01-01 was a Sunday
+  return [0, 1, 2, 3, 4, 5, 6].map(value => ({ value, label: fmt.format(new Date(Date.UTC(2023, 0, 1 + value))) }))
+}
+
+// Target choices for a policy: "none" (empty string, the select cannot hold null) first, then the targets by name.
+export function targetChoices(targets = [], noneLabel = '') {
+  const list = [...targets].sort((a, b) => String(a.name).localeCompare(String(b.name)))
+  return [{ value: '', label: noneLabel }, ...list.map(t => ({ value: t.id, label: t.name }))]
+}
+
+export function hasRunningJob(jobs = []) {
+  return jobs.some(j => j && j.status === 'running')
+}
