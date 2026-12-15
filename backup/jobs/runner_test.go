@@ -62,13 +62,13 @@ func run(m *testing.M) int {
 
 // fakeNode is an in-memory daemon.
 type fakeNode struct {
-	mu       sync.Mutex
-	fugu     bool
-	running  bool
-	archives map[string][]byte
-	pending  map[string]int // polls until a backup/restore is done
-	calls    []string
-	block    chan struct{} // CreateBackup waits on it when set
+	mu          sync.Mutex
+	fugu        bool
+	running     bool
+	archives    map[string][]byte
+	pending     map[string]int // polls until a backup/restore is done
+	calls       []string
+	block       chan struct{} // CreateBackup waits on it when set
 	failRestore bool
 }
 

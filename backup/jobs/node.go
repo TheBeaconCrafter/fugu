@@ -146,32 +146,42 @@ func serverPath(serverId, rest string) string {
 }
 
 func (c *panelNodeClient) FuguBackups(ctx context.Context) bool {
+	fugu, _ := c.features(ctx)
+	return fugu
+}
+
+// NodeFeatures reports whether a node supports the Fugu backup extensions and whether it could
+// be asked at all (a node that is down reports false, false).
+func NodeFeatures(ctx context.Context, ns *services.Node, node *models.Node) (fugu bool, reachable bool) {
+	return (&panelNodeClient{ns: ns, node: node}).features(ctx)
+}
+
+func (c *panelNodeClient) features(ctx context.Context) (bool, bool) {
 	if c.node.IsLocal() {
-		return true // same binary
+		return true, true // same binary
 	}
 	featureCache.Lock()
 	e, ok := featureCache.m[c.node.ID]
 	featureCache.Unlock()
 	if ok && time.Since(e.at) < featureCacheTTL {
-		return e.fugu
+		return e.fugu, true
 	}
 	var f struct {
 		Features []string `json:"features"`
 	}
-	fugu := false
 	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := c.callJSON(tctx, http.MethodGet, "/daemon/features", nil, &f); err == nil {
-		for _, v := range f.Features {
-			fugu = fugu || v == FeatureFuguBackups
-		}
-	} else {
-		return false // do not cache failures
+	if err := c.callJSON(tctx, http.MethodGet, "/daemon/features", nil, &f); err != nil {
+		return false, false // do not cache failures
+	}
+	fugu := false
+	for _, v := range f.Features {
+		fugu = fugu || v == FeatureFuguBackups
 	}
 	featureCache.Lock()
 	featureCache.m[c.node.ID] = featureCacheEntry{fugu: fugu, at: time.Now()}
 	featureCache.Unlock()
-	return fugu
+	return fugu, true
 }
 
 func (c *panelNodeClient) Status(ctx context.Context, serverId string) (bool, error) {

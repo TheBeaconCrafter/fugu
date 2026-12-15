@@ -138,6 +138,16 @@ func (r *Runner) Start() error {
 	return nil
 }
 
+// StopDefault stops the runner installed with SetDefault, if any.
+func StopDefault() {
+	defaultRunnerMu.Lock()
+	r := defaultRunner
+	defaultRunnerMu.Unlock()
+	if r != nil {
+		r.Stop()
+	}
+}
+
 // Stop cancels running jobs and waits for them.
 func (r *Runner) Stop() {
 	r.cancel()
