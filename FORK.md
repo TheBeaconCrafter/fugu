@@ -139,6 +139,10 @@ add a note saying so.
   `server.identity.edit`, optional config key `panel.data.images`.
   `POST /api/nodes` now returns the created node view instead of `{}`.
   See `docs/features/identity.md` (`identity/`, `web/api/identity.go`).
+- The JS API client (`client/api/src`) gains `getBySlug`, `setSlug`,
+  `removeSlug`, `uploadImage`/`resetImage` and exposes `slug`, `bannerUrl`,
+  `iconUrl` and `defaultBannerUrl` on opened servers. Merged into `v3` on
+  2026-12-15.
 
 ### Local demo
 
