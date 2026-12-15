@@ -6,6 +6,7 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import CopyButton from '@/components/server/CopyButton.vue'
 import { normalizeQuery } from '@/utils/serverList'
+import { nodeDisplayName } from '@/utils/identity'
 
 const { t } = useI18n()
 const api = inject('api')
@@ -19,7 +20,7 @@ const firstEntry = ref(null)
 const filtered = computed(() => {
   const q = normalizeQuery(query.value)
   if (!q) return nodes.value
-  return nodes.value.filter(n => [n.name, n.publicHost, String(n.publicPort)].join(' ').toLowerCase().indexOf(q) !== -1)
+  return nodes.value.filter(n => [n.nickname, n.name, n.publicHost, String(n.publicPort)].join(' ').toLowerCase().indexOf(q) !== -1)
 })
 
 onMounted(async () => {
@@ -40,12 +41,16 @@ onMounted(async () => {
   })
 })
 
-// "Linux · ARM 64bit · Docker" once the node answered, '' otherwise
+// second line under the name: the technical name when a nickname hides it,
+// then "Linux · ARM 64bit · Docker" once the node answered
 function systemLine(node) {
+  const parts = []
+  if (node.nickname && node.name && node.name !== nodeDisplayName(node)) parts.push(node.name)
   const f = features[node.id]
-  if (!f || f.state !== 'online') return ''
-  const parts = [t('nodes.features.os.' + f.os), t('nodes.features.arch.' + f.arch)]
-  if (f.docker) parts.push(t('env.docker.name'))
+  if (f && f.state === 'online') {
+    parts.push(t('nodes.features.os.' + f.os), t('nodes.features.arch.' + f.arch))
+    if (f.docker) parts.push(t('env.docker.name'))
+  }
   return parts.join(' · ')
 }
 
@@ -118,7 +123,7 @@ function focusList() {
           <tr v-for="node in filtered" :key="node.id" class="node-row">
             <td class="node-name-cell">
               <div class="node-name-line">
-                <router-link :ref="setFirstEntry" class="node-name stretched-link" :to="{ name: 'NodeView', params: { id: node.id } }" :title="node.name">{{ node.name }}</router-link>
+                <router-link :ref="setFirstEntry" class="node-name stretched-link" :to="{ name: 'NodeView', params: { id: node.id } }" :title="nodeDisplayName(node)">{{ nodeDisplayName(node) }}</router-link>
                 <span v-if="node.isLocal" class="badge" v-text="t('nodes.Local')" />
               </div>
               <span class="node-system" :title="systemLine(node)">{{ systemLine(node) || '-' }}</span>
