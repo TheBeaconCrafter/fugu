@@ -152,7 +152,8 @@ add a note saying so.
   to GitHub Pages by `build.yml` on stable tags when `FUGU_GPG_PRIVATE_KEY` is
   set) or from the GitHub release with `SHA256SUMS` verification;
   `fugu version --check` (`updatecheck/`) asks GitHub for a newer release on
-  request only. `make test-install`; see `docs/install.md`.
+  request only. `make test-install`; see `docs/install.md`. Merged into
+  `v3` on 2026-12-15.
 - CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
   builds binaries, both package formats and the image and publishes releases
   to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
