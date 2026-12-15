@@ -20,11 +20,11 @@ type Automation struct {
 	// OwnerID is the user who last saved the automation. Scheduled and event runs act with their permissions.
 	OwnerID uint `gorm:"column:owner_id;not null;default:0"`
 
-	RawTriggers  string `gorm:"column:triggers;not null;size:65536;default:''"`
-	RawTargets   string `gorm:"column:targets;not null;size:65536;default:''"`
-	RawSteps     string `gorm:"column:steps;not null;size:65536;default:''"`
-	RawOptions   string `gorm:"column:options;not null;size:65536;default:''"`
-	RawVariables string `gorm:"column:variables;not null;size:65536;default:''"`
+	RawTriggers  string `gorm:"column:triggers;not null;size:65536"`
+	RawTargets   string `gorm:"column:targets;not null;size:65536"`
+	RawSteps     string `gorm:"column:steps;not null;size:65536"`
+	RawOptions   string `gorm:"column:options;not null;size:65536"`
+	RawVariables string `gorm:"column:variables;not null;size:65536"`
 
 	Triggers  []AutomationTrigger `gorm:"-"`
 	Targets   AutomationTargets   `gorm:"-"`
@@ -195,7 +195,7 @@ type AutomationRunStep struct {
 	Error      string `gorm:"column:error;not null;size:1000;default:''"`
 	// Continued is set when the step failed but its onError policy let the target continue.
 	Continued  bool       `gorm:"column:continued;not null;default:false"`
-	Logs       string     `gorm:"column:logs;not null;size:65536;default:''"`
+	Logs       string     `gorm:"column:logs;not null;size:65536"`
 	StartedAt  *time.Time `gorm:"column:started_at"`
 	FinishedAt *time.Time `gorm:"column:finished_at"`
 }
