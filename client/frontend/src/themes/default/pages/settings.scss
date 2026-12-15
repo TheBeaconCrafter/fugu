@@ -108,3 +108,23 @@
     right: calc(50% - 5px);
   }
 }
+
+// security: the two lockout numbers side by side from md up, the
+// retention field as wide as one of them
+.settings-number-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+  @include breakpoint(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  > * {
+    min-width: 0;
+  }
+}
+
+.settings-number {
+  @include breakpoint(md) {
+    max-width: calc(50% - var(--space-4) / 2);
+  }
+}
