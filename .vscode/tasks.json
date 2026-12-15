@@ -22,7 +22,7 @@
                 "cwd": "${workspaceFolder}/client"
             },
             "dependsOn": [
-                "npm-install-client"
+                "yarn-install-client"
             ]
         },
         {

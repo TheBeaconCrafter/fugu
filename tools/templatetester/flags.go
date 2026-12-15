@@ -20,7 +20,7 @@ func init() {
 	flag.StringVar(&CmdFlags.WorkingDir, "workDir", "", "")
 	flag.BoolVar(&CmdFlags.Reuse, "reuse", false, "")
 	flag.StringVar(&files, "files", "", "")
-	flag.StringVar(&CmdFlags.PufferpanelBinary, "binary", "pufferpanel", "")
+	flag.StringVar(&CmdFlags.PufferpanelBinary, "binary", "fugu", "path to the Fugu binary")
 	flag.StringVar(&CmdFlags.Host, "host", "http://127.0.0.1:8080", "")
 	flag.BoolVar(&CmdFlags.PrintTests, "print", false, "")
 	flag.Parse()

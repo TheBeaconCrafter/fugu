@@ -1,19 +1,23 @@
 {
-	"image": "mcr.microsoft.com/devcontainers/go:1-bookworm",
+	"name": "Fugu",
+	"image": "mcr.microsoft.com/devcontainers/go:1.27-bookworm",
 	"features": {
-		"ghcr.io/devcontainers/features/node:2": {},
+		"ghcr.io/devcontainers/features/node:2": {
+			"version": "22"
+		},
 		"ghcr.io/devcontainers/features/docker-in-docker": {},
 		"ghcr.io/devcontainers/features/git-lfs": {}
 	},
+	"forwardPorts": [8080],
 	"customizations": {
 		"vscode": {
 			"extensions": [
 				"golang.Go",
-				"GitHub.vscode-github-ations",
+				"github.vscode-github-actions",
 				"Vue.volar",
 				"dbaeumer.vscode-eslint"
 			]
 		}
 	},
-	"postCreateCommand": "go install github.com/go-delve/delve/cmd/dlv@latest"
+	"postCreateCommand": "go install github.com/go-delve/delve/cmd/dlv@latest && cd client && yarn install --frozen-lockfile"
 }
