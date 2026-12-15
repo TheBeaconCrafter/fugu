@@ -2,6 +2,13 @@
 
 .setting-input-wrapper {
   @include row;
+  // a wrapper holds one field: it fills its grid cell. The page width cap of
+  // `row` would center a full row switch (boolean variables) on wide screens.
+  & {
+    max-width: none;
+    margin-left: 0;
+    margin-right: 0;
+  }
 
   .setting-input {
     @include cols(12);
