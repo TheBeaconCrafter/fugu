@@ -1,0 +1,349 @@
+@use '../mixins' as *;
+
+// Backups (views/BackupAdmin.vue, components/server/Backup.vue,
+// components/backup/*). Shares the small labelled controls, pager and
+// inline-empty line with the automation pages (pages/automations.scss).
+
+.backup-admin-page, .server-backups, .backup-target-dialog, .backup-restore-dialog {
+  .hide-sm {
+    @include breakpoint-only(xs) {
+      display: none !important;
+    }
+  }
+  .show-sm-inline {
+    @include breakpoint(md) {
+      display: none !important;
+    }
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.backup-admin-page .list-toolbar {
+  margin-bottom: var(--space-3);
+}
+
+// two columns inside the server tab: backups + jobs, then the schedule
+.server-backups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  &.has-schedule {
+    @include breakpoint(lg) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+  }
+  > .card {
+    margin: 0;
+  }
+}
+
+.server-backups-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  > .card {
+    margin: 0;
+  }
+}
+
+.backup-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  @include breakpoint(lg) {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+  > .card {
+    margin: 0;
+  }
+}
+
+.job-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  > .button, > .job-filters {
+    margin-inline-start: auto;
+  }
+  .button {
+    width: auto;
+    height: var(--control-height-sm);
+    margin-top: 0;
+    margin-bottom: 0;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+  }
+}
+
+.job-filters {
+  display: flex;
+  gap: var(--space-2);
+  > .select-input {
+    flex: none;
+  }
+}
+
+.job-header > .card-title {
+  white-space: nowrap;
+}
+
+.backup-jobs .inline-empty, .backup-columns .inline-empty, .backup-admin-page > .card > .inline-empty {
+  padding: var(--space-3) var(--space-4);
+}
+
+// job tables sit in cards of very different widths (server tab, panel
+// column, full page), so they hide secondary columns by their own width
+.backup-jobs, .backup-columns .table-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .job-table .hide-md {
+    display: none;
+  }
+}
+
+.job-table {
+  table-layout: auto;
+  &.is-busy {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .status-cell {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .name-cell {
+    max-width: 0;
+    width: 40%;
+  }
+  .job-what {
+    display: block;
+    font-weight: var(--weight-medium);
+    color: var(--fg);
+  }
+  .job-sub, .job-warning {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .job-warning .icon::before {
+    color: var(--warning);
+  }
+  .job-error {
+    font-size: var(--text-xs);
+    color: var(--error);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+  }
+  .target-cell {
+    max-width: 0;
+    color: var(--fg);
+    > .truncate {
+      display: block;
+    }
+  }
+  .nowrap {
+    white-space: nowrap;
+  }
+  .num {
+    width: 1%;
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  td.num {
+    color: var(--fg);
+  }
+  .row-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-width: var(--control-height-sm);
+    .button.icon {
+      width: var(--control-height-sm);
+      min-width: var(--control-height-sm);
+      height: var(--control-height-sm);
+      margin: 0;
+    }
+  }
+}
+
+.backup-policy-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  .switch-wrapper {
+    margin: 0;
+  }
+  .form-actions {
+    margin-top: 0;
+  }
+}
+
+.schedule-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2) var(--space-3);
+  .span-2 {
+    grid-column: 1 / -1;
+  }
+  .num-input {
+    max-width: none;
+  }
+}
+
+.time-input {
+  font-variant-numeric: tabular-nums;
+}
+
+.commands-grid {
+  margin-top: var(--space-3);
+}
+
+.warn-note .icon::before {
+  color: var(--warning);
+}
+
+// targets
+.target-table {
+  .name-cell {
+    max-width: 0;
+    width: 45%;
+  }
+  .target-name {
+    display: block;
+    font-weight: var(--weight-semibold);
+    color: var(--fg);
+  }
+  .target-sub {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .type-cell {
+    max-width: 0;
+    color: var(--fg);
+    .type-line {
+      display: block;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+  .test-cell {
+    max-width: 0;
+    width: 22%;
+    .test-error {
+      display: block;
+      margin-top: 2px;
+      font-size: var(--text-xs);
+      color: var(--fg-subtle);
+    }
+  }
+  .row-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    .button.icon {
+      width: var(--control-height-sm);
+      min-width: var(--control-height-sm);
+      height: var(--control-height-sm);
+      margin: 0;
+    }
+    .danger .icon::before {
+      color: var(--error);
+    }
+  }
+}
+
+.backup-target-dialog, .backup-restore-dialog {
+  .overlay {
+    width: min(34rem, calc(100vw - 2rem));
+  }
+  .dialog-lead {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .form-actions {
+    margin-top: var(--space-4);
+    flex-wrap: wrap;
+    @include breakpoint-only(xs) {
+      > .button:first-child {
+        flex: 1 0 100%;
+      }
+    }
+  }
+  .switch-wrapper {
+    margin: var(--space-3) 0 0;
+  }
+}
+
+.target-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  .form-actions {
+    margin-top: var(--space-1);
+  }
+}
+
+.plain-check {
+  align-items: flex-start;
+  min-height: 0;
+  padding: 0;
+  input[type="checkbox"] {
+    margin-top: 2px;
+  }
+}
+
+.password-set {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  .link-button {
+    margin-inline-start: 0;
+  }
+}
+
+.test-result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  &.is-ok, &.is-ok .icon::before {
+    color: var(--success);
+  }
+  &.is-failed, &.is-failed .icon::before {
+    color: var(--error);
+  }
+}
+
+.restore-facts {
+  margin-bottom: var(--space-1);
+}

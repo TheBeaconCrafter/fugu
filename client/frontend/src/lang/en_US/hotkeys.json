@@ -9,7 +9,9 @@
     "g t": "Go to Templates",
     "g u": "Go to Users",
     "/": "Global Search",
-    "g l": "Go to Audit Log"
+    "g l": "Go to Audit Log",
+    "g w": "Go to Automations",
+    "g b": "Go to Backups"
   },
   "Self": {
     "Title": "Account",
@@ -76,5 +78,9 @@
     "t j": "Go to JSON tab",
     "t r": "Go to Run Configuration tab",
     "t v": "Go to Variables tab"
+  },
+  "AutomationList": {
+    "Title": "Automations",
+    "c": "Create a new automation"
   }
 }

@@ -7,7 +7,28 @@ upstream backup endpoints (`/api/servers/:id/backup...`) and the `backups`
 table work as before, and nodes running upstream PufferPanel keep working with
 fewer features (see [Upstream nodes](#upstream-nodes)).
 
-This page is the reference for the UI work. No views exist yet.
+## Web UI
+
+- **Server → Backup tab**: the upstream list (create, restore, download,
+  delete) stays as it was. With `server.backup.view` and a Fugu panel it adds
+  a *Backup jobs* table (status, error or warnings, target, size, start,
+  duration; restore for `restorable` jobs, polled while a job runs) with a
+  *Back up now* button (`server.backup.create`), and a *Schedule* card
+  (`server.backup.schedule` to edit): presets (hourly, every 6 h, daily,
+  weekly, custom cron) with the next run times, time zone, retention, target
+  picker, archive format, keep a copy on the node, stop the server, and
+  console commands. Fields the node's capabilities rule out are disabled
+  with a hint. Restores ask for confirmation and offer "stop the server
+  first" only with `server.stop` + `server.start`.
+- **`/backups`** (admin, sidebar entry with `backups.targets.view`): tabs
+  *Targets* (table, add/edit dialog per type, password shown as "set" with
+  a change button, test connection before or after saving, delete),
+  *Panel backups* (`backups.panel`: schedule form, *Back up panel now*,
+  recent panel backups with download) and *Job history* (all jobs, filter
+  by kind and status, paged).
+
+Components: `client/frontend/src/views/BackupAdmin.vue`,
+`src/components/backup/*`, helpers with tests in `src/utils/backups.js`.
 
 ## Concepts
 

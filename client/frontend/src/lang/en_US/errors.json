@@ -70,5 +70,10 @@
   "ErrInvalidBulkAction": "Unknown bulk action.",
   "ErrRoleExists": "A role with this name already exists.",
   "ErrUnknownScope": "Unknown permission: {scope}",
-  "ErrInvalidField": "Invalid value for {field}."
+  "ErrInvalidField": "Invalid value for {field}.",
+  "ErrAutomationInvalid": "Invalid automation: {field} {reason}",
+  "ErrAutomationTargetPermission": "You are missing {scope} on server {server}",
+  "ErrAutomationRunning": "This automation is already running",
+  "ErrAutomationEngineUnavailable": "The automation engine is not running",
+  "ErrRunNotActive": "This run has already finished"
 }

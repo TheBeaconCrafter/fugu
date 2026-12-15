@@ -9,6 +9,8 @@
 @use "./pages/server-create";
 @use "./pages/server";
 @use "./pages/identity";
+@use "./pages/automations";
+@use "./pages/backups";
 
 // Styles of the redesigned pages (src/views, src/components/server). All
 // colours, radii and spacing come from the tokens in _tokens.scss.

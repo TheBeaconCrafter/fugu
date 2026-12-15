@@ -134,6 +134,12 @@ add a note saying so.
   `fugu-backups` feature. Upstream nodes keep working with reduced features.
 - The JS API client gains `client/api/src/backups.js`. Merged into `v3` on
   2026-12-15.
+- Web UI: the server Backup tab adds the schedule and retention form
+  (presets or cron, time zone, target, format, keep-local, stop-server,
+  console commands; options the node cannot honour are disabled), "Back up
+  now" and a job history with restore. `/backups` (sidebar entry for
+  `backups.targets.view`) manages targets with a test-connection button,
+  the panel backup schedule with downloads, and the history of all jobs.
 
 ### Compatibility tests
 
@@ -297,6 +303,13 @@ add a note saying so.
   daemon endpoints, so upstream nodes keep working; the daemon's per-server
   schedules are unchanged. The JS API client gains `client/api/src/automations.js`.
   Merged into `v3` on 2026-12-15.
+- Web UI under `/automations` (sidebar entry for users with
+  `automations.view`): list with on/off switches and run history, a step
+  builder (palette from the schema endpoint, drag or arrow keys to reorder,
+  forms generated from each step's JSON schema, variable picker), trigger
+  editor with cron presets, a readable description and the next fire times,
+  target picker, "New from template" (e.g. "Restart with warning"), a run now
+  dialog and a live run view per target server with step status and logs.
 
 ### BeaconLabs integration
 
