@@ -239,6 +239,9 @@ func ResolveLayout(cfg ConfigMap, configPath, baseDir string) (*Layout, error) {
 		return nil, fmt.Errorf("base dir must be absolute: %s", baseDir)
 	}
 
+	if err := checkNoWindowsPaths(cfg); err != nil {
+		return nil, err
+	}
 	l := &Layout{ConfigPath: configPath, BaseDir: baseDir, Config: cfg}
 
 	l.PanelEnabled = true
@@ -276,6 +279,32 @@ func ResolveLayout(cfg ConfigMap, configPath, baseDir string) (*Layout, error) {
 		}
 	}
 	return l, nil
+}
+
+// pathKeys are the config keys holding a single filesystem path.
+var pathKeys = []string{KeyDataRoot, KeyServers, KeyCache, KeyBinaries, KeyBackups, KeySftpKey, KeyLogs, KeyWebFiles, KeyEmailTemplates}
+
+// isWindowsPath reports drive letter ("C:\x", "C:/x") and UNC ("\\host\share") paths.
+func isWindowsPath(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	return len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') &&
+		(p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z')
+}
+
+// checkNoWindowsPaths refuses configs written for Windows: on Linux such values are
+// relative paths, so a restore would create folders named "C:\..." below the config dir.
+func checkNoWindowsPaths(cfg ConfigMap) error {
+	for _, k := range pathKeys {
+		if v := cfg.GetString(k); isWindowsPath(v) {
+			return fmt.Errorf("%s is a Windows path (%q); only Linux installations are supported, fix config.json first", k, v)
+		}
+	}
+	if _, p, _ := splitSQLiteURL(cfg.GetString(KeyDBURL)); isWindowsPath(p) {
+		return fmt.Errorf("%s points at a Windows path (%q); only Linux installations are supported, fix config.json first", KeyDBURL, p)
+	}
+	return nil
 }
 
 func stringOr(cfg ConfigMap, key string) string {
