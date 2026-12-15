@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
@@ -10,6 +11,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/spf13/cast"
 	"net/http"
+	"sort"
 )
 
 func registerSettings(g *gin.RouterGroup) {
@@ -108,6 +110,9 @@ func setSetting(c *gin.Context) {
 		return
 	}
 
+	//only the keys are recorded: values may be secrets (e.g. the email password)
+	audit.Record(c, audit.Entry{Action: "settings.update", TargetType: audit.TargetSettings, TargetId: key, Details: map[string]interface{}{"keys": []string{key}}})
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -157,6 +162,13 @@ func setSettings(c *gin.Context) {
 
 	services.SyncNodeToConfig()
 
+	keys := make([]string, 0, len(*settings))
+	for key := range *settings {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	audit.Record(c, audit.Entry{Action: "settings.update", TargetType: audit.TargetSettings, Details: map[string]interface{}{"keys": keys}})
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -192,4 +204,8 @@ var editableStringEntries = []config.StringEntry{
 var editableBoolEntries = []config.BoolEntry{
 	config.RegistrationEnabled,
 }
-var editableIntEntries = []config.IntEntry{}
+var editableIntEntries = []config.IntEntry{
+	config.AuditRetentionDays,
+	config.LockoutAttempts,
+	config.LockoutMinutes,
+}

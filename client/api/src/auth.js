@@ -12,6 +12,7 @@ function b64Decode(value) {
 export class AuthApi {
   _api = null
   _sessionStore = null
+  _passwordChangeRequired = false
 
   constructor(api, sessionStore) {
     this._api = api
@@ -57,6 +58,7 @@ export class AuthApi {
 
   async login(email, password) {
     const res = await this._api.post('/auth/login', { email, password })
+    this._passwordChangeRequired = !!res.data.passwordChangeRequired
     if (res.data.webauthnChallenge) {
       res.data.webauthnChallenge = this._decodeWebauthnChallenge(res.data.webauthnChallenge)
     }
@@ -66,6 +68,7 @@ export class AuthApi {
 
   async loginOtp(token) {
     const res = await this._api.post('/auth/otp', { token })
+    this._passwordChangeRequired = !!res.data.passwordChangeRequired
     return this._handleLogin(res.data.scopes)
   }
 
@@ -76,6 +79,7 @@ export class AuthApi {
 
   async validatePasskeyLogin(data) {
     const res = await this._api.put('/auth/passkey', data)
+    this._passwordChangeRequired = !!res.data.passwordChangeRequired
     return this._handleLogin(res.data.scopes)
   }
 
@@ -110,6 +114,25 @@ export class AuthApi {
 
   getToken() {
     return this._sessionStore.getToken()
+  }
+
+  // Fugu: true after a login where an administrator requires a new password. Until it is changed with
+  // self.changePassword, other API calls fail with ErrPasswordChangeRequired.
+  isPasswordChangeRequired() {
+    return !!this._passwordChangeRequired
+  }
+
+  // Fugu: checks an emailed password reset / invite token without using it up.
+  // Returns { valid, purpose, email, expiresAt }.
+  async checkPasswordResetToken(token) {
+    const res = await this._api.post('/auth/password-reset/check', { token })
+    return res.data
+  }
+
+  // Fugu: sets a new password with an emailed reset / invite token. Ends every session of the user.
+  async completePasswordReset(token, password) {
+    await this._api.post('/auth/password-reset', { token, password })
+    return true
   }
 
   isLoggedIn() {

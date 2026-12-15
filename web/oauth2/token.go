@@ -3,6 +3,8 @@ package oauth2
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/oauth2"
@@ -53,11 +55,20 @@ func handleTokenRequest(c *gin.Context) {
 			}
 
 			if !client.ValidateSecret(request.ClientSecret) {
+				audit.Record(c, audit.Entry{Action: "oauth2.token.failed", TargetType: audit.TargetClient, TargetId: client.ClientId, Failed: true})
 				c.JSON(http.StatusBadRequest, &oauth2.ErrorResponse{Error: "invalid_client"})
 				return
 			}
 
-			token, err := session.CreateForClient(client)
+			//Fugu: clients of suspended or locked accounts get no tokens
+			if err = (&services.UserSecurity{DB: db}).CheckLogin(client.UserId); err != nil {
+				audit.Record(c, audit.Entry{Action: "oauth2.token.failed", TargetType: audit.TargetClient, TargetId: client.ClientId, Failed: true,
+					Details: map[string]interface{}{"reason": pufferpanel.FromError(err).Code}})
+				c.JSON(http.StatusBadRequest, &oauth2.ErrorResponse{Error: "unauthorized_client", ErrorDescription: pufferpanel.FromError(err).Message})
+				return
+			}
+
+			token, err := session.CreateForClientWithOrigin(client, services.SessionOrigin{Ip: c.ClientIP(), UserAgent: c.Request.UserAgent()})
 			if err != nil {
 				if response.HandleError(c, err, http.StatusInternalServerError) {
 					return

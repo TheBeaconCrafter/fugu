@@ -16,6 +16,8 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 	rg.PUT("passkey", middleware.NeedsDatabase, PasskeyFinish)
 	rg.POST("register", middleware.NeedsDatabase, RegisterPost)
 	rg.POST("reauth", middleware.AuthMiddleware, middleware.NeedsDatabase, Reauth)
+	rg.POST("password-reset", middleware.NeedsDatabase, PasswordReset)
+	rg.POST("password-reset/check", middleware.NeedsDatabase, PasswordResetCheck)
 
 	rg.GET("publickey", TokenServiceGetPublicKey)
 }

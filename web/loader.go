@@ -100,6 +100,13 @@ var clientFiles fs.ReadFileFS
 // @scope.automations.view Allows viewing automations and their runs
 // @scope.automations.edit Allows creating, editing and deleting automations
 // @scope.automations.run Allows running automations manually and cancelling runs
+// @scope.users.status.edit Allows suspending, locking and reactivating users
+// @scope.users.security.edit Allows forcing password resets, resetting 2FA and sending invite and password reset emails
+// @scope.users.sessions.view Allows viewing other users' sessions and OAuth2 clients
+// @scope.users.sessions.edit Allows revoking other users' sessions and OAuth2 clients
+// @scope.users.roles.view Allows viewing permission roles
+// @scope.users.roles.edit Allows creating, editing and deleting permission roles
+// @scope.audit.view Allows reading the audit log
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)
