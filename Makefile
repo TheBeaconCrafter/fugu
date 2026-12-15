@@ -76,3 +76,7 @@ test: test-go ## Run all tests
 .PHONY: test-go
 test-go: client/frontend/dist/index.html ## Run Go vet and tests inside Docker (golang image)
 	$(GO_DOCKER) sh -c 'go vet ./... && go test ./...'
+
+.PHONY: test-upstream-compat
+test-upstream-compat: client/frontend/dist/index.html ## Mix fugu with upstream PufferPanel (UPSTREAM_REF, WITH_POSTGRES=1) inside Docker
+	scripts/test/run-upstream-compat.sh
