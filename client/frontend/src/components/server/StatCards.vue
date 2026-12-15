@@ -24,7 +24,7 @@ const memoryMax = computed(() => Math.max(...memory.value, 256 * 1024 * 1024))
 const jvm = computed(() => current.value && current.value.jvm)
 
 function add(d) {
-  if (!d || !Number.isFinite(d.cpu)) return
+  if (!d || !Number.isFinite(d.cpu) || props.status === 'offline' || props.status === 'installing') return
   current.value = d
   cpu.value = pushSample(cpu.value, d.cpu, SAMPLES)
   memory.value = pushSample(memory.value, d.memory, SAMPLES)
@@ -39,6 +39,11 @@ async function poll() {
 
 // first sample right away instead of waiting for the next socket push
 watch(() => props.status, (s, old) => {
+  if (s === 'offline' || s === 'installing') {
+    current.value = null
+    cpu.value = []
+    memory.value = []
+  }
   if (s === 'online' && old !== 'online' && cpu.value.length === 0) poll()
 }, { immediate: true })
 
@@ -58,22 +63,22 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="stat-strip">
+  <div v-if="current && status !== 'offline' && status !== 'installing'" class="stat-strip">
     <div class="stat stat-cpu">
       <div class="stat-text">
         <span class="stat-label" v-text="t('servers.CPU')" />
-        <span class="stat-value" v-text="current && status !== 'offline' ? formatPercent(current.cpu, locale) : '-'" />
+        <span class="stat-value" v-text="formatPercent(current.cpu, locale)" />
       </div>
       <sparkline v-if="cpu.length > 1" :values="cpu" :suggested-max="100" :label="t('servers.CPU')" />
     </div>
     <div class="stat stat-memory">
       <div class="stat-text">
         <span class="stat-label" v-text="t('servers.Memory')" />
-        <span class="stat-value" v-text="current && status !== 'offline' ? formatBytes(current.memory, locale, 1) : '-'" />
+        <span class="stat-value" v-text="formatBytes(current.memory, locale, 1)" />
       </div>
       <sparkline v-if="memory.length > 1" :values="memory" :suggested-max="memoryMax" :label="t('servers.Memory')" />
     </div>
-    <div v-if="jvm && status !== 'offline'" class="stat stat-jvm">
+    <div v-if="jvm" class="stat stat-jvm">
       <div class="stat-text">
         <span class="stat-label" v-text="t('servers.JvmHeapUsed')" />
         <span class="stat-value">{{ formatBytes(jvm.heapUsed, locale, 1) }} <span class="stat-sub" v-text="t('servers.OfTotal', { total: formatBytes(jvm.heapTotal, locale, 1) })" /></span>

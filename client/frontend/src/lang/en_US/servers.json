@@ -1,6 +1,6 @@
 {
   "Servers": "Servers",
-  "Add": "Add Server",
+  "Add": "Add server",
   "Console": "Console",
   "SFTPInfo": "SFTP Information",
   "Start": "Start",
@@ -61,6 +61,8 @@
   "IncompatibleOs": "Incompatible with OS '{os}'",
   "IncompatibleEnv": "Incompatible with environment '{env}'",
   "AdvancedSettings": "Advanced Settings",
+  "LoadFailed": "Couldn’t load servers.",
+  "Retry": "Retry",
   "ListDescription": "All servers you have access to",
   "SearchPlaceholder": "Search servers",
   "FilterAll": "All",

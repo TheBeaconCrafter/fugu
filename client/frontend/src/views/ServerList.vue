@@ -234,7 +234,6 @@ onUnmounted(() => {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('servers.Servers')" />
-        <p class="page-description" v-text="t('servers.ListDescription')" />
       </div>
       <div class="page-actions">
         <btn v-if="$api.auth.hasScope('server.create')" v-hotkey="'c'" color="primary" @click="router.push({ name: 'ServerCreate' })">
@@ -288,12 +287,17 @@ onUnmounted(() => {
       </li>
     </ul>
 
+    <div v-else-if="loadError && !servers.length" class="card inline-empty" role="alert">
+      <icon name="offline-alert" />
+      <span v-text="t('servers.LoadFailed')" />
+      <btn variant="text" @click="reload()"><icon name="reload" />{{ t('servers.Retry') }}</btn>
+    </div>
+
     <!-- nothing at all -->
     <div v-else-if="servers.length === 0 && !hasFilters && apiQuery === ''" class="card empty-state">
       <icon name="empty-servers" />
-      <h2 class="empty-title" v-text="loadError ? t('errors.ErrUnknownError') : t('servers.NoServers')" />
+      <h2 class="empty-title" v-text="t('servers.NoServers')" />
       <p v-text="$api.auth.hasScope('server.create') ? t('servers.NoServersCreateHint') : t('servers.NoServersHint')" />
-      <btn v-if="$api.auth.hasScope('server.create')" color="primary" @click="router.push({ name: 'ServerCreate' })"><icon name="plus" />{{ t('servers.Add') }}</btn>
     </div>
 
     <!-- filters exclude everything -->
@@ -307,13 +311,17 @@ onUnmounted(() => {
       <!-- grid of tiles -->
       <ul v-if="activeView === 'grid'" v-hotkey="'l'" class="server-grid" @hotkey="focusList()">
         <li v-for="server in filtered" :key="server.id" class="server-tile" :data-online="server.online">
-          <game-banner :server="server">
-            <status-pill v-if="server.canGetStatus" class="banner-status" :status="server.online" />
-            <div class="server-tile-title">
-              <router-link :ref="setFirstEntry" class="server-tile-name stretched-link" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
-              <span class="server-tile-type">{{ server.type }}</span>
-            </div>
-          </game-banner>
+          <router-link :ref="setFirstEntry" class="server-tile-link stretched-link" :title="[server.name, server.type, nodeDisplayName(server.node)].filter(Boolean).join(' · ')" :to="serverRoute(server)">
+            <game-banner :server="server">
+              <status-pill v-if="server.canGetStatus" class="banner-status" :status="server.online" />
+              <div class="server-tile-title">
+                <span class="server-tile-name">{{ server.name }}</span>
+                <span class="server-tile-type">
+                  {{ server.type }}<template v-if="nodeDisplayName(server.node)"> · <span class="sr-only">{{ t('servers.Node') }} </span>{{ nodeDisplayName(server.node) }}</template>
+                </span>
+              </div>
+            </game-banner>
+          </router-link>
           <div class="server-tile-body">
             <div class="server-tile-facts">
               <span class="address">
@@ -321,28 +329,21 @@ onUnmounted(() => {
                 <span class="truncate">{{ serverAddress(server) }}</span>
                 <copy-button class="above-link" :text="serverAddress(server)" :label="t('servers.CopyAddress')" />
               </span>
-              <span v-if="server.node" class="server-tile-node" :title="nodeDisplayName(server.node)">
-                <icon name="node" /><span class="sr-only" v-text="t('servers.Node')" />
-                <span class="truncate">{{ nodeDisplayName(server.node) }}</span>
-              </span>
-            </div>
-            <div class="server-tile-foot">
-              <dl class="usage-inline">
-                <div :class="stats[server.id] ? '' : 'is-empty'">
+              <dl v-if="stats[server.id] && server.online === 'online'" class="usage-inline">
+                <div>
                   <dt v-text="t('servers.CPU')" />
-                  <dd>{{ stats[server.id] ? formatPercent(cpuPercent(server), locale) : '-' }}</dd>
-                  <div v-if="stats[server.id]" :class="['meter', meterLevel(cpuPercent(server))]" role="meter" :aria-label="t('servers.CPU')" :aria-valuenow="Math.round(clamp(cpuPercent(server), 0, 100))" aria-valuemin="0" aria-valuemax="100" :style="{ '--value': clamp(cpuPercent(server), 0, 100) + '%' }"><div class="meter-fill" /></div>
+                  <dd>{{ formatPercent(cpuPercent(server), locale) }}</dd>
                 </div>
-                <div :class="stats[server.id] ? '' : 'is-empty'">
+                <div>
                   <dt v-text="t('servers.Memory')" />
-                  <dd>{{ stats[server.id] ? formatBytes(stats[server.id].memory, locale, 1) : '-' }}</dd>
+                  <dd>{{ formatBytes(stats[server.id].memory, locale, 1) }}</dd>
                 </div>
               </dl>
-              <div class="server-row-actions above-link">
-                <btn v-if="canControl.start && server.online === 'offline'" variant="icon" class="quick-start" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
-                <btn v-if="canControl.stop && server.online === 'online'" variant="icon" class="quick-stop" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
-                <router-link class="button icon quick-console" :to="serverRoute(server, '#console')" :data-tooltip="t('servers.OpenConsole')" :aria-label="t('servers.OpenConsole')"><icon name="console" /></router-link>
-              </div>
+            </div>
+            <div class="server-row-actions above-link">
+              <btn v-if="canControl.start && server.online === 'offline'" variant="icon" class="quick-start" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
+              <btn v-if="canControl.stop && server.online === 'online'" variant="icon" class="quick-stop" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
+              <router-link class="button icon quick-console" :to="serverRoute(server, '#console')" :data-tooltip="t('servers.OpenConsole')" :aria-label="t('servers.OpenConsole')"><icon name="console" /></router-link>
             </div>
           </div>
         </li>
@@ -402,7 +403,12 @@ onUnmounted(() => {
       </div>
     </template>
 
-    <div v-if="!allServersLoaded && servers.length > 0" ref="sentinel" class="list-sentinel" aria-hidden="true">
+    <div v-if="loadError && servers.length" class="card inline-empty" role="alert">
+      <icon name="offline-alert" />
+      <span v-text="t('servers.LoadFailed')" />
+      <btn variant="text" @click="loadPage(lastPage + 1)"><icon name="reload" />{{ t('servers.Retry') }}</btn>
+    </div>
+    <div v-else-if="!allServersLoaded && servers.length > 0" ref="sentinel" class="list-sentinel" aria-hidden="true">
       <span class="skeleton" />
     </div>
   </div>
