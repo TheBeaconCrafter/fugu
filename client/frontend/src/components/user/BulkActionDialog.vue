@@ -25,6 +25,8 @@ const { t, te } = useI18n()
 const targets = props.users.slice()
 // your own account is skipped by the server; don't list its servers either
 const deleteTargets = targets.filter(u => u.id !== props.selfId)
+// nothing to ask when only your own account is selected
+const transfer = ref({ mode: deleteTargets.length ? 'transfer' : 'drop', target: null })
 
 const def = computed(() => BULK_ACTIONS.find(a => a.action === props.action) || {})
 const reason = ref('')
@@ -33,7 +35,6 @@ const mode = ref('merge')
 const typed = ref('')
 const running = ref(false)
 const result = ref(null)
-const transfer = ref({ mode: 'transfer', target: null })
 
 const count = computed(() => targets.length)
 const names = computed(() => targets.slice(0, 6).map(u => u.username))
