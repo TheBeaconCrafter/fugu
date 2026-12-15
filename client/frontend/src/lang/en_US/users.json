@@ -519,6 +519,7 @@
       "user_create": "User created",
       "user_update": "User updated",
       "user_delete": "User deleted",
+      "user_servers_transfer": "Server access transferred",
       "user_perms_change": "Permissions changed",
       "user_status_change": "Status changed",
       "user_lock_auto": "Locked after failed logins",
@@ -585,5 +586,25 @@
     "Subtitle": "An administrator asked you to set a new password before you continue.",
     "NoSelfEdit": "Your account is not allowed to change its own password. Ask an administrator to send you a password reset link.",
     "NotYou": "Not now?"
+  },
+  "transfer": {
+    "Servers": "Servers",
+    "ServerCount": "none | {n} server | {n} servers",
+    "NoServers": "No servers are shared with this user directly. | No servers are shared with these users directly.",
+    "SomeMissing": "Couldn't load the servers of {n} user. | Couldn't load the servers of {n} users.",
+    "AllServersNote": "{names} can reach every server through panel permissions. Those are not moved.",
+    "Question": "What happens to their server access? | What happens to their server access?",
+    "mode": {
+      "transfer": "Transfer to a user",
+      "drop": "Remove access"
+    },
+    "SearchUser": "Search users",
+    "NoMatches": "No users found",
+    "SearchFailed": "Couldn't search users.",
+    "Change": "Change",
+    "TransferHint": "Their permissions on these servers are added to this user's.",
+    "DropHint": "The servers stay. Nobody gets this user's permissions on them. | The servers stay. Nobody gets these users' permissions on them.",
+    "DeleteAndMove": "Transfer and delete",
+    "DeletedAndMoved": "{name} was deleted. Their server access moved to {target}."
   }
 }
