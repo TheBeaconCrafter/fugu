@@ -114,6 +114,11 @@ func registerBeaconLabs(g *gin.RouterGroup) {
 	route("POST", "/actions", manage, blLoad, blEnabled, blWritable, blRunAction)
 	options("/actions", "GET", "POST")
 
+	route("GET", "/live", view, blLoad, blEnabled, blListLive)
+	options("/live", "GET")
+	route("GET", "/live/:query", view, blLoad, blEnabled, blRunLive)
+	options("/live/:query", "GET")
+
 	route("GET", "/config", view, blLoad, blEnabled, blListConfig)
 	options("/config", "GET")
 	route("GET", "/config/:name", view, blLoad, blEnabled, blGetConfig)
@@ -1176,6 +1181,48 @@ func blRunAction(c *gin.Context) {
 	}
 	blAudit(c, "action %s on %s: %q", req.Action.Action, server, cmd)
 	res, err := beaconlabs.RunCommand(BeaconLabsGateway(middleware.GetDatabase(c)), server, cmd, time.Duration(wait)*time.Millisecond)
+	if blError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, res)
+}
+
+// ------------------------------------------------------------- live queries
+
+// @Summary Read-only live queries
+// @Description Commands that show in-memory proxy state (online players, proxies, staff, metrics)
+// @Success 200 {array} beaconlabs.LiveQuery
+// @Router /api/beaconlabs/live [get]
+// @Security OAuth2Application[beaconlabs.view]
+func blListLive(c *gin.Context) {
+	c.JSON(http.StatusOK, beaconlabs.LiveQueries)
+}
+
+// @Summary Run a read-only live query
+// @Description Sends the allowlisted read-only command to the proxy console and returns the console output
+// @Description collected for waitMs (100-3000, default 1000). Allowed in read-only mode.
+// @Param query path string true "query name from GET /api/beaconlabs/live"
+// @Param server query string false "proxy server identifier (default: first configured)"
+// @Param waitMs query int false "how long to collect console output"
+// @Success 200 {object} beaconlabs.CommandResult
+// @Router /api/beaconlabs/live/{query} [get]
+// @Security OAuth2Application[beaconlabs.view]
+func blRunLive(c *gin.Context) {
+	q, ok := beaconlabs.FindLiveQuery(c.Param("query"))
+	if !ok {
+		blError(c, beaconlabs.ErrUnknownAction)
+		return
+	}
+	server, ok := blServer(c, c.Query("server"))
+	if !ok {
+		return
+	}
+	wait, err := strconv.Atoi(c.DefaultQuery("waitMs", "1000"))
+	if err != nil {
+		wait = 1000
+	}
+	wait = min(max(wait, 100), 3000)
+	res, err := beaconlabs.RunCommand(BeaconLabsGateway(middleware.GetDatabase(c)), server, q.Command, time.Duration(wait)*time.Millisecond)
 	if blError(c, err) {
 		return
 	}

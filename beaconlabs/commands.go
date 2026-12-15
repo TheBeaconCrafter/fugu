@@ -270,3 +270,34 @@ func BuildCommand(a Action) (string, error) {
 	}
 	return "", ErrUnknownAction
 }
+
+// LiveQuery is a read-only plugin command whose console output shows state
+// that only lives in the proxy's memory (online players, proxies, staff,
+// metrics). None of them changes anything, so they are allowed in read-only
+// mode and only need the view scope.
+type LiveQuery struct {
+	Name        string `json:"name"`
+	Command     string `json:"command"`
+	Description string `json:"description"`
+}
+
+// LiveQueries is the allowlist of read-only commands.
+var LiveQueries = []LiveQuery{
+	{Name: "players", Command: "plist", Description: "Online players per backend server (all proxies with Redis cross-proxy)"},
+	{Name: "proxies", Command: "proxies", Description: "Known proxies and their player counts (cross-proxy)"},
+	{Name: "staff", Command: "staff", Description: "Online staff members"},
+	{Name: "serverMetrics", Command: "servermetrics", Description: "Proxy and backend server metrics"},
+	{Name: "version", Command: "labsvelocity", Description: "Plugin version"},
+	{Name: "antiAbuseStatus", Command: "aa status", Description: "Anti-abuse module status and defense mode"},
+	{Name: "antiAbuseRequests", Command: "aa requests", Description: "AbuseIPDB requests used today"},
+}
+
+// FindLiveQuery returns the allowlisted live query with that name.
+func FindLiveQuery(name string) (LiveQuery, bool) {
+	for _, q := range LiveQueries {
+		if q.Name == name {
+			return q, true
+		}
+	}
+	return LiveQuery{}, false
+}

@@ -138,3 +138,25 @@ func TestNormalizeTime(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveQueries(t *testing.T) {
+	seen := map[string]bool{}
+	for _, q := range LiveQueries {
+		if seen[q.Name] {
+			t.Errorf("duplicate live query %s", q.Name)
+		}
+		seen[q.Name] = true
+		got, ok := FindLiveQuery(q.Name)
+		if !ok || got.Command != q.Command {
+			t.Errorf("FindLiveQuery(%q) = %v, %v", q.Name, got, ok)
+		}
+		if strings.ContainsAny(q.Command, "\r\n") {
+			t.Errorf("live query %s has a multi-line command", q.Name)
+		}
+	}
+	for _, name := range []string{"", "ban", "plist", "../x", "players "} {
+		if _, ok := FindLiveQuery(name); ok {
+			t.Errorf("FindLiveQuery(%q) should fail", name)
+		}
+	}
+}
