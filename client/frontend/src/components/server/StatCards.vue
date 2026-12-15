@@ -73,7 +73,7 @@ onUnmounted(() => {
       </div>
       <sparkline v-if="memory.length > 1" :values="memory" :suggested-max="memoryMax" :label="t('servers.Memory')" />
     </div>
-    <div v-if="jvm" class="stat stat-jvm">
+    <div v-if="jvm && status !== 'offline'" class="stat stat-jvm">
       <div class="stat-text">
         <span class="stat-label" v-text="t('servers.JvmHeapUsed')" />
         <span class="stat-value">{{ formatBytes(jvm.heapUsed, locale, 1) }} <span class="stat-sub" v-text="t('servers.OfTotal', { total: formatBytes(jvm.heapTotal, locale, 1) })" /></span>
