@@ -2,9 +2,9 @@
 import { ref, computed, watch, inject, onMounted, onUnmounted, nextTick } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import md5 from 'js-md5'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
+import UserAvatar from '@/components/user/UserAvatar.vue'
 import { normalizeQuery } from '@/utils/serverList'
 import { debounce } from '@/utils/timing'
 
@@ -36,10 +36,6 @@ const visible = computed(() => {
   const seen = new Set(local.map(u => u.id))
   return [...local, ...searchResults.value.filter(u => !seen.has(u.id))]
 })
-
-function avatar(user) {
-  return 'https://www.gravatar.com/avatar/' + md5((user.email || '').trim().toLowerCase()) + '?d=mp&s=80'
-}
 
 async function loadPage(page = 1) {
   if (loadingPage) return
@@ -139,41 +135,41 @@ onUnmounted(() => {
         <thead>
           <tr>
             <th scope="col" v-text="t('users.Username')" />
-            <th scope="col" class="hide-sm" v-text="t('users.Email')" />
-            <th v-if="showOtp" scope="col" class="hide-sm" v-text="t('users.2fa')" />
+            <th v-if="showOtp" scope="col" class="otp-cell" v-text="t('users.OtpAbreviated')" />
+            <th scope="col" class="chevron-col"><span class="sr-only" v-text="t('users.Edit')" /></th>
           </tr>
         </thead>
         <tbody v-if="loading" aria-busy="true">
           <tr v-for="i in 5" :key="i">
-            <td><span class="skeleton" style="width: 10rem" /></td>
-            <td class="hide-sm"><span class="skeleton" style="width: 14rem" /></td>
-            <td v-if="showOtp" class="hide-sm"><span class="skeleton" style="width: 3rem" /></td>
+            <td class="user-name-cell">
+              <div class="user-ident">
+                <span class="skeleton" style="width: 2rem; height: 2rem; border-radius: 50%; flex: none" />
+                <div class="user-ident-text"><span class="skeleton" style="width: 8rem" /><span class="skeleton" style="width: 12rem; height: 0.625rem; margin-top: 6px" /></div>
+              </div>
+            </td>
+            <td v-if="showOtp" class="otp-cell"><span class="skeleton" style="width: 3rem" /></td>
+            <td class="chevron-col" />
           </tr>
         </tbody>
         <tbody v-else>
-          <tr v-for="user in visible" :key="user.id" class="user">
-            <td>
-              <div class="user-cell">
-                <img :src="avatar(user)" class="avatar" alt="" loading="lazy" width="32" height="32" />
-                <div class="user-cell-text">
-                  <router-link :ref="setFirstEntry" class="title" :to="{ name: 'UserView', params: { id: user.id } }">{{ user.username }}</router-link>
-                  <span class="text-subtle show-sm">{{ user.email }}</span>
+          <tr v-for="user in visible" :key="user.id" class="user-row">
+            <td class="user-name-cell">
+              <div class="user-ident">
+                <user-avatar :name="user.username" :email="user.email" :size="32" />
+                <div class="user-ident-text">
+                  <router-link :ref="setFirstEntry" class="user-name stretched-link" :to="{ name: 'UserView', params: { id: user.id } }" :title="user.username">{{ user.username }}</router-link>
+                  <span class="user-email" :title="user.email">{{ user.email }}</span>
                 </div>
               </div>
             </td>
-            <td class="hide-sm">{{ user.email }}</td>
-            <td v-if="showOtp" class="hide-sm">
-              <span v-if="user.otpActive" class="badge badge-success" v-text="t('users.OtpAbreviated')" />
-              <span v-else class="text-subtle">-</span>
+            <td v-if="showOtp" class="otp-cell">
+              <span v-if="user.otpActive" class="badge badge-dot badge-success" v-text="t('users.OtpOn')" />
+              <span v-else class="text-subtle" v-text="t('users.OtpOff')" />
             </td>
+            <td class="chevron-col"><icon name="chevron-right" /></td>
           </tr>
-          <tr v-if="visible.length === 0">
-            <td :colspan="showOtp ? 3 : 2">
-              <div class="empty-state">
-                <icon name="no-results" />
-                <p v-text="t('common.NoResults')" />
-              </div>
-            </td>
+          <tr v-if="visible.length === 0" class="empty-row">
+            <td :colspan="showOtp ? 3 : 2" v-text="t('common.NoResults')" />
           </tr>
         </tbody>
       </table>

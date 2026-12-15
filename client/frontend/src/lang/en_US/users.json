@@ -67,5 +67,8 @@
   "CreateDescription": "Add an account that can sign in to this panel",
   "AccountDescription": "Your profile, preferences and security settings",
   "RegisterAction": "Create one",
-  "LoginAction": "Sign in"
+  "LoginAction": "Sign in",
+  "OtpOn": "On",
+  "OtpOff": "Off",
+  "NewPasswordHint": "Leave empty to keep the current password"
 }

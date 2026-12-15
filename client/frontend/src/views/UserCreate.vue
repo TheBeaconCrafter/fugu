@@ -41,7 +41,7 @@ async function submit() {
         <p class="page-description" v-text="t('users.CreateDescription')" />
       </div>
     </div>
-    <form class="card form-card" @keydown.enter="submit()" @submit.prevent="submit()">
+    <form class="card user-create-card" @keydown.enter="submit()" @submit.prevent="submit()">
       <text-field
         v-model="username"
         autofocus
