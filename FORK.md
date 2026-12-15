@@ -282,3 +282,9 @@ add a note saying so.
   `docs/features/beaconlabs.md`.
   The JS API client gains `client/api/src/beaconlabs.js`. Merged into `v3`
   on 2026-12-15.
+- BeaconLabs page in the frontend (`views/BeaconLabs.vue`,
+  `components/beaconlabs/`, `utils/beaconlabs.js`): listed under Overview only
+  while the integration is on and the user has `beaconlabs.view`. Tabs for
+  overview, players (profile drawer), punishments, reports, whitelist, legal,
+  anti-abuse, config files and logs; a setup screen while the proxy or database
+  is missing; the settings live in Settings, Integrations (`#integrations`).
