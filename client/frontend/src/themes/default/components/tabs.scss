@@ -11,7 +11,7 @@
     @include raised;
     @include clickable;
     & {
-      background-color: var(--background);
+      background-color: var(--surface-raised);
       width: 1.125em;
       height: 1.125em;
       border-radius: 50%;
@@ -45,7 +45,7 @@
     @include raised;
     @include clickable;
     & {
-      background-color: var(--background);
+      background-color: var(--surface-raised);
       width: 1.125em;
       height: 1.125em;
       border-radius: 50%;
@@ -115,29 +115,47 @@
 
   .tab-button {
     @include clickable;
+    @include interactive-transition(background-color, border-color, color);
     flex-basis: 0;
     flex-grow: 1;
-    color: var(--text);
+    color: var(--fg-muted);
     text-align: center;
-    padding: 0.5em;
-    font-size: 1.25em;
-    border-bottom: 3px solid var(--primary-hover);
+    padding: 0.625em 0.75em;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    border-bottom: 2px solid var(--border);
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     white-space: nowrap;
+    .icon::before {
+      color: var(--fg-subtle);
+    }
     &.active {
-      border-bottom: 3px solid var(--primary);
+      color: var(--fg);
+      border-bottom-color: var(--accent);
+      .title {
+        color: var(--fg);
+      }
+      .icon::before {
+        color: var(--accent-text);
+      }
     }
     &:hover {
-      background-color: var(--primary-hover);
+      background-color: var(--surface-hover);
+    }
+    .title {
+      color: inherit;
     }
 
     &.has-icon {
       display: flex;
       flex-direction: column;
+      align-items: center;
+      gap: 0.125rem;
       .icon {
-        font-size: 1.5em;
+        font-size: 1.35em;
       }
       .title {
-        font-size: 0.8em;
+        font-size: var(--text-xs);
       }
     }
   }

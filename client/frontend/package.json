@@ -8,7 +8,8 @@
     "build": "vite build",
     "serve": "vite preview",
     "lint": "eslint --ext .js,.vue --ignore-path .gitignore --fix src",
-    "format": "prettier . --write"
+    "format": "prettier . --write",
+    "test": "vitest run"
   },
   "dependencies": {
     "@csstools/normalize.css": "^12.1.1",
@@ -42,6 +43,7 @@
     "typescript": "^5.9.2",
     "vite": "^7.1.4",
     "vite-plugin-eslint": "^1.3.0",
+    "vitest": "^3.2.4",
     "vue-eslint-parser": "^10.2.0"
   }
 }

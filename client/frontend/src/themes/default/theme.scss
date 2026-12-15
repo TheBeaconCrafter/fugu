@@ -1,16 +1,12 @@
 @use "sass:list";
 @use "@csstools/normalize.css";
 @use "./fonts";
+@use "./tokens";
 @use "./mixins" as *;
 @use "./icons" as *;
 @use "./settings";
 @use "./components";
-
-
-// Global defaults
-#app {
-  --border-radius: 16px;
-}
+@use "./utilities";
 
 #root {
   --chartjs-font-family: var(--standard-font);
@@ -27,10 +23,10 @@
   --chartjs-title-position: left;
   --chartjs-axis-y-position: right;
 
-  --chartjs-series-line-cpu: #07a7e3;
-  --chartjs-series-fill-cpu: #07a7e320;
-  --chartjs-series-line-memory: #07a7e3;
-  --chartjs-series-fill-memory: #07a7e320;
+  --chartjs-series-line-cpu: var(--accent, #0f9a8e);
+  --chartjs-series-fill-cpu: color-mix(in srgb, var(--accent, #0f9a8e) 14%, transparent);
+  --chartjs-series-line-memory: var(--info, #60a5fa);
+  --chartjs-series-fill-memory: color-mix(in srgb, var(--info, #60a5fa) 14%, transparent);
   --chartjs-series-line-jvm-metaspace-allocated: #9f5cb0;
   --chartjs-series-fill-jvm-metaspace-allocated: #9f5cb020;
   --chartjs-series-line-jvm-metaspace-used: #b982c7;
@@ -62,8 +58,31 @@
   box-sizing: border-box;
 }
 
+#root {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv11", "ss01";
+}
+
 h1, h2, h3, h4, h5, h6, .server-header .name {
   font-family: var(--headline-font);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+h1 {
+  font-size: var(--text-2xl);
+}
+
+h2 {
+  font-size: var(--text-xl);
+}
+
+h3 {
+  font-size: var(--text-lg);
 }
 
 .ace {
@@ -82,7 +101,7 @@ body {
 
 #root {
   min-height: 100vh;
-  background: var(--backdrop);
+  background: var(--bg);
 }
 
 ul, ol {
@@ -94,7 +113,7 @@ ul, ol {
 a {
   @include clickable;
   text-decoration: none;
-  color: var(--primary);
+  color: var(--accent-text);
 }
 
 a[target="_blank"]:not(.dl-link)::after {
@@ -107,14 +126,15 @@ a[target="_blank"]:not(.dl-link)::after {
 
 code {
   font-family: var(--monospace-font);
+  font-size: 0.9em;
   background-color: var(--code-background);
-  padding: 0.25em;
-  border-radius: 8px;
+  padding: 0.15em 0.35em;
+  border-radius: var(--radius-sm);
 }
 
 pre {
   font-family: var(--monospace-font);
-  border: 1px solid var(--text-disabled);
+  border: 1px solid var(--border);
   padding: 0.5em;
   border-radius: var(--border-radius);
   overflow: auto;
@@ -127,24 +147,38 @@ pre {
 
 b {
   font-family: var(--standard-font);
-  font-weight: 900;
+  font-weight: var(--weight-bold);
 }
 
 hr {
   border: 0;
   height: 0;
-  border-top: 1px solid var(--text-disabled);
-  opacity: 0.3;
+  border-top: 1px solid var(--border);
 }
 
 ::selection {
-  background-color: var(--primary);
-  color: var(--text-primary);
+  background-color: var(--accent-soft-strong);
+  color: var(--fg);
 }
 
 :focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: -3px;
+  @include focus-ring(true);
+}
+
+// honour the OS level "reduce motion" preference; loading spinners keep
+// spinning because they convey state
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .icon-spin::before, .status.unknown::before {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 
@@ -289,8 +323,11 @@ hr {
   margin-top: .5em;
   display: flex;
   .key {
-    border: 1px solid var(--text-disabled);
-    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    font-size: var(--text-sm);
+    font-family: var(--monospace-font);
+    border-radius: var(--radius-sm);
     margin-right: 0.5em;
     display: inline-flex;
     padding: 0 0.25em;
@@ -320,11 +357,14 @@ hr {
     opacity: 0;
     position: absolute;
     content: attr(data-tooltip);
-    font-size: 1rem;
-    background-color: var(--code-background);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--fg-on-inverse);
+    background-color: var(--fg);
+    box-shadow: var(--shadow-md);
     transform: translateY(-2.5rem);
-    padding: .25rem .75rem;
-    border-radius: var(--border-radius);
+    padding: .25rem .625rem;
+    border-radius: var(--radius-md);
     z-index: 50;
     white-space: nowrap;
   }
@@ -339,7 +379,7 @@ hr {
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
-    border-top: 5px solid var(--code-background);
+    border-top: 5px solid var(--fg);
     transform: translateY(-1.45rem);
   }
   &:hover, &:focus {
@@ -832,7 +872,7 @@ html[dir="rtl"] .menu.open {
   @include cols(12);
   margin-bottom: 1em;
   padding: 0.75em;
-  border-radius: var(--border-radius);
+  border-radius: var(--radius-lg);
   position: relative;
   overflow: hidden;
   display: flex;

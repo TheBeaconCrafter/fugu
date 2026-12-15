@@ -6,14 +6,17 @@
     margin: 12px 0;
     display: inline-flex;
     flex-direction: row;
-    border: 1px solid;
-    border-radius: var(--border-radius);
-    outline: 2px solid transparent;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    outline: 0 solid transparent;
     width: 100%;
-    transition: all 0.1s ease-in-out;
+    transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard), background-color var(--duration-fast) var(--ease-standard);
+    &:hover:not(.disabled) {
+      border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+    }
     &.disabled {
-      border-color: var(--text-disabled);
-      background-color: var(--backdrop);
+      border-color: var(--border);
+      background-color: var(--surface-hover);
     }
     label {
       position: absolute;
@@ -22,7 +25,8 @@
       font-size: var(--text-field-base-size, 1rem);
       margin: var(--text-field-base-size, 1rem) 0;
       pointer-events: none;
-      transition: all 0.1s ease-in-out;
+      color: var(--fg-muted);
+      transition: all var(--duration-fast) var(--ease-standard);
     }
     input {
       background-color: transparent;
@@ -61,10 +65,10 @@
       }
     }
     input:focus {
-      caret-color: var(--primary);
+      caret-color: var(--accent);
     }
     input:focus ~ label {
-      color: var(--primary);
+      color: var(--accent-text);
     }
 
     .icon.post.btn {
@@ -95,8 +99,8 @@
       width: 3em;
     }
     &:focus-within {
-      border: 1px solid var(--primary);
-      outline: 2px solid var(--primary);
+      border: 1px solid var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft-strong);
       .icon.pre ~ label {
         left: calc(0.5 * var(--text-field-base-size, 1rem));
       }
@@ -119,6 +123,7 @@
 
   .hint {
     display: block;
+    font-size: var(--text-sm);
     margin-top: -6px;
     margin-left: 1em;
     margin-right: 1em;
