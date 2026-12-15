@@ -215,6 +215,31 @@ permissive upstream casting, so existing clients see no new errors.
 | `panel.backups.maxPerServer` | backups | int 0 to 1000 | `0` (unlimited) | `POST /api/servers/{id}/backup/create`: refused with 400 `ErrBackupLimitReached` once the server has that many backups |
 | `panel.appearance.allowUserAvatars` | appearance | bool | `true` | avatar upload and serving, profile avatar info |
 
+### Panel appearance: theme defaults, palette and panel icon
+
+`panel.settings.defaultTheme` and `panel.settings.themeSettings` are the
+admin defaults for everyone's appearance. `themeSettings` stays a JSON string
+of `{ setting: value }` for the default theme's settings (upstream format) and
+may also hold:
+
+- `panelIcon`: the panel icon, a `data:image/png;base64,...` URL of at most
+  64 KiB. The admin page scales uploads (PNG, JPEG, WebP up to 2 MiB) to
+  96x96. The UI only uses a value that is such a PNG data URL; anything else
+  falls back to the Fugu mark. Resetting the icon removes the key. Being part
+  of `themes.settings` in `GET /api/config`, it is public, like the favicon it
+  replaces. It never goes into a user's personal settings.
+- `palette`: a class setting of the built-in theme (`palette-fugu`,
+  `palette-harbor`, `palette-woodland`, `palette-ember`). Picking a palette
+  also sets `color` to the palette's accent; the colour can be changed after.
+
+A user's personal `theme` / `themeSettings` user settings hold overrides only:
+the Appearance page saves the keys that differ from the panel defaults, and the
+UI applies the personal values on top of the admin defaults while the user
+stays on the default theme (on another theme, only the personal values and that
+theme's own defaults apply). Keys a user never changed follow later admin
+changes. Settings saved by older versions, which hold every key, keep working
+as full overrides.
+
 The registration and password-change forms can read the password policy from
 the public `GET /api/config`:
 

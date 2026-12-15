@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { deriveColor } from '@/utils/theme'
 import { extract } from '@/utils/tar'
 import { themeOptions } from '@/utils/branding'
+import { resolveTheme, personalThemeSettings } from '@/utils/panelAppearance'
 
 import defaultStyles from '@/themes/default/theme.scss?inline'
 import defaultManifest from '@/themes/default/manifest.json'
@@ -83,13 +84,27 @@ const themeApi = {
   // theme keeps its 'PufferPanel' id but is labelled 'Fugu'
   getThemeOptions: () => themeOptions(availableThemes),
   getActiveTheme: () => activeTheme.value,
-  setTheme: async (newTheme, settings = {}, save = true) => {
+  // the admin saved new panel defaults: personal settings stay on top of them
+  updateDefaults: (name, serialized) => {
+    if (name) config.themes.active = name
+    if (serialized !== undefined) config.themes.settings = serialized
+    initTheme()
+  },
+  // the admin defaults ({ key: value }) that apply to `theme`, without the panel icon
+  getPanelDefaults: (theme = activeTheme.value) => {
+    if (theme !== (config.themes.active || 'PufferPanel')) return {}
+    return personalThemeSettings(config.themes.settings)
+  },
+  // applies `settings`; with save, stores `stored` (default: the same settings)
+  // as the user's personal theme settings
+  setTheme: async (newTheme, settings = {}, save = true, stored = settings) => {
     blobs.map(b => URL.revokeObjectURL(b))
     blobs = []
     if (availableThemes.indexOf(newTheme) === -1) {
       console.error('invalid theme selection, falling back to default')
       newTheme = 'PufferPanel'
       settings = {}
+      stored = {}
     }
     activeTheme.value = newTheme
     themeSettings.value = {}
@@ -133,20 +148,20 @@ const themeApi = {
     })
     if (save) {
       await userSettings.set('theme', newTheme)
-      await userSettings.set('themeSettings', JSON.stringify(settings))
+      await userSettings.set('themeSettings', JSON.stringify(personalThemeSettings(stored)))
     }
   },
-  getThemeSettings: async (theme = activeTheme.value) => {
+  getThemeSettings: async (theme = activeTheme.value, useCurrent = true) => {
     let definition
     if (theme === 'PufferPanel') {
-      definition = {...defaultManifest.settings}
+      definition = structuredClone(defaultManifest.settings)
     } else {
       const themeData = extract(await api.getTheme(theme))
       const manifest = themeData.find(t => t.name === 'manifest.json')
       if (!manifest) throw 'no theme manifest found'
       definition = JSON.parse(manifest.content).settings
     }
-    if (theme === activeTheme.value) {
+    if (useCurrent && theme === activeTheme.value) {
       for (const setting in definition) {
         definition[setting].current = themeSettings.value[setting] || getDefaultValue(setting, definition[setting])
       }
@@ -189,30 +204,25 @@ const themeApi = {
   getThemeClasses: () => [...rootClasses.value]
 }
 
+function applyFallbackTheme(e) {
+  console.error('Default settings could not be applied', e)
+  // the offline fallback config (no /api/config) carries no settings:
+  // still load the theme, otherwise the app renders without any css
+  return themeApi.setTheme(config.themes.active || 'PufferPanel', {}, false)
+    .catch(err => console.error('Falling back to default theme setting failed', err))
+}
+
 function initTheme() {
   try {
-    themeApi.setTheme(
-      userSettings.get('theme') || config.themes.active,
-      JSON.parse(
-        userSettings.get('themeSettings') || config.themes.settings
-      ),
-      false
-    )
+    const { theme, settings } = resolveTheme({
+      userTheme: userSettings.get('theme'),
+      userSettings: userSettings.get('themeSettings'),
+      defaultTheme: config.themes.active,
+      defaultSettings: config.themes.settings
+    })
+    return themeApi.setTheme(theme, settings, false).catch(applyFallbackTheme)
   } catch (e) {
-    console.error('Default settings could not be applied', e)
-    try {
-      // the offline fallback config (no /api/config) carries no settings:
-      // still load the theme, otherwise the app renders without any css
-      themeApi.setTheme(
-        config.themes.active,
-        JSON.parse(
-          config.themes.settings || '{}'
-        ),
-        false
-      )
-    } catch (e) {
-      console.error('Falling back to default theme setting failed', e)
-    }
+    return applyFallbackTheme(e)
   }
 }
 

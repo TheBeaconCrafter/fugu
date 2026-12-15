@@ -6,6 +6,7 @@ import Dropdown from '@/components/ui/Dropdown.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 import ThemeSetting from '@/components/ui/ThemeSetting.vue'
+import { applyPalettePreset, personalOverrides } from '@/utils/panelAppearance'
 
 // Theme and its settings (mode, colour, server type display, ...). Moved
 // here unchanged from the old preferences card.
@@ -27,18 +28,22 @@ async function themeChanged() {
   themeSettings.value = await themeApi.getThemeSettings(theme.value)
 }
 
-function save() {
+async function save() {
   const settings = {}
   Object.keys(themeSettings.value).map(key => {
     settings[key] = themeSettings.value[key].current
   })
 
-  themeApi.setTheme(theme.value, settings)
+  // store only what differs from the panel defaults, so the rest keeps
+  // following the admin's choices
+  const defaults = await themeApi.getThemeSettings(theme.value, false)
+  const overrides = personalOverrides(settings, defaults, themeApi.getPanelDefaults(theme.value))
+  await themeApi.setTheme(theme.value, settings, true, overrides)
   toast.success(t('users.PreferencesUpdated'))
 }
 
-function updateThemeSetting(name, newSetting) {
-  themeSettings.value[name] = newSetting
+function updateThemeSetting(name, value) {
+  themeSettings.value = applyPalettePreset(themeSettings.value, name, value)
 }
 </script>
 
@@ -51,7 +56,7 @@ function updateThemeSetting(name, newSetting) {
     <div v-if="loading" class="self-section-loading"><loader small /></div>
     <template v-else>
       <div class="self-form-grid">
-        <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('common.theme.Theme')" @change="themeChanged()" />
+        <dropdown v-if="$theme.getThemeOptions().length > 1" v-model="theme" :options="$theme.getThemeOptions()" :label="t('common.theme.Theme')" @change="themeChanged()" />
         <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
       </div>
       <footer class="self-section-actions">

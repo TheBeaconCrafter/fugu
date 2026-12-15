@@ -12,6 +12,8 @@ import Loader from '@/components/ui/Loader.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 import ThemeSetting from '@/components/ui/ThemeSetting.vue'
+import PanelIcon from '@/components/settings/PanelIcon.vue'
+import { applyPalettePreset, readPanelIcon, panelSettings } from '@/utils/panelAppearance'
 import SettingField from '@/components/settings/SettingField.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import UnsavedBar from '@/components/settings/UnsavedBar.vue'
@@ -56,6 +58,19 @@ const serverErrors = ref({})
 const showAllErrors = ref(false)
 const saving = ref(false)
 const themeSettings = ref({})
+// the live panel icon (plugins/config.js), updated once the defaults are saved
+const appliedPanelIcon = inject('panelIcon')
+const iconDraft = ref('')
+
+// admin theme defaults plus the panel icon, as stored in panel.settings.themeSettings
+function serializeDefaults() {
+  return panelSettings(themeApi.serializeThemeSettings(themeSettings.value), iconDraft.value)
+}
+
+function changeIcon(icon) {
+  iconDraft.value = icon
+  draft[THEME_SETTINGS_KEY] = serializeDefaults()
+}
 const serverTypes = ref([])
 
 const registryStore = reactive(new Map())
@@ -149,7 +164,8 @@ async function loadSchema() {
 
 async function loadThemeSettings(themeName, stored) {
   try {
-    const defs = await themeApi.getThemeSettings(themeName)
+    if (stored !== undefined) iconDraft.value = readPanelIcon(stored)
+    const defs = await themeApi.getThemeSettings(themeName, false)
     themeSettings.value = stored === undefined ? defs : themeApi.deserializeThemeSettings(defs, stored)
   } catch (e) {
     console.warn('could not load theme settings', e)
@@ -164,7 +180,7 @@ async function load() {
   if (values[THEME_KEY] !== undefined) {
     await loadThemeSettings(values[THEME_KEY], values[THEME_SETTINGS_KEY])
     // compare against the normalized form so loading alone is not a change
-    values[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+    values[THEME_SETTINGS_KEY] = serializeDefaults()
   }
   schema.value = s
   initial.value = { ...values }
@@ -183,12 +199,12 @@ function copyValues(values) {
 async function themeChanged(name) {
   draft[THEME_KEY] = name
   await loadThemeSettings(name)
-  draft[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+  draft[THEME_SETTINGS_KEY] = serializeDefaults()
 }
 
 function updateThemeSetting(name, value) {
-  themeSettings.value = { ...themeSettings.value, [name]: value }
-  draft[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+  themeSettings.value = applyPalettePreset(themeSettings.value, name, value)
+  draft[THEME_SETTINGS_KEY] = serializeDefaults()
 }
 
 function setValue(key, value) {
@@ -219,6 +235,10 @@ async function savePanelSettings() {
   } catch (e) {
     serverErrors.value = errorFromResponse(e)
     throw e
+  }
+  if (THEME_KEY in payload || THEME_SETTINGS_KEY in payload) {
+    appliedPanelIcon.value = iconDraft.value
+    themeApi.updateDefaults(draft[THEME_KEY], draft[THEME_SETTINGS_KEY])
   }
   initial.value = copyValues(draft)
   for (const s of schema.value.settings) {
@@ -369,8 +389,9 @@ onBeforeUnmount(() => {
             :description="sectionDescription(tab, section.id)"
           >
             <template v-if="section.id === 'theme'">
+              <panel-icon :icon="iconDraft" @change="changeIcon" />
               <div class="settings-theme-grid">
-                <dropdown :model-value="draft[THEME_KEY]" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @update:model-value="themeChanged" />
+                <dropdown v-if="$theme.getThemeOptions().length > 1" :model-value="draft[THEME_KEY]" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @update:model-value="themeChanged" />
                 <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:model-value="updateThemeSetting(name, $event)" />
               </div>
             </template>
