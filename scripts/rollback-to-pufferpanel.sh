@@ -3,13 +3,14 @@
 # Run it as "fugu rollback" (the binary embeds this script) or directly.
 #
 #   preflight checks -> stop fugu and check that it shut down cleanly
-#   -> full backup of Fugu (so nothing done in Fugu is lost) -> disable fugu
+#   -> (with --backup: verified backup of Fugu) -> disable fugu
 #   -> enable + start pufferpanel -> health check -> mark the migration rolled back
 #
 # If PufferPanel does not come up, or the script is interrupted, Fugu is started again
 # in the state it was in. Nothing is deleted: Fugu's files stay in /etc/fugu and
-# /var/lib/fugu. Changes made in Fugu are NOT carried back to PufferPanel; they are in
-# the backup. Running "fugu migrate" again copies the current PufferPanel data.
+# /var/lib/fugu, which is why no backup is taken by default. Changes made in Fugu are NOT
+# carried back to PufferPanel. Running "fugu migrate" again copies the current
+# PufferPanel data and moves the Fugu data aside (<path>.replaced-<timestamp>).
 #
 # Environment overrides (mainly for testing): FUGU_BIN, SYSTEMCTL, FUGU_SYSTEMD_CHECK_DIR.
 
@@ -31,7 +32,7 @@ HEALTH_URL=
 HEALTH_TIMEOUT=90
 DRY_RUN=0
 ASSUME_YES=0
-NO_BACKUP=0
+BACKUP=0
 FORCE=0
 
 FUGU_WAS_ACTIVE=0
@@ -49,8 +50,11 @@ Stops Fugu and starts the original PufferPanel installation again.
 Options:
   --dry-run                 run all checks and show what would happen, change nothing
   -y, --yes                 do not ask for confirmation
-  --no-backup               skip the backup of Fugu taken before switching
-  --backup-dir PATH         where the Fugu backup goes (default $BACKUP_DIR)
+  --backup                  write a verified backup of Fugu to --backup-dir first
+                            (Fugu's files stay on disk anyway; the backup includes all
+                            server files, so it can be large)
+  --no-backup               no backup (the default)
+  --backup-dir PATH         where the --backup archive goes (default $BACKUP_DIR)
   --force                   switch even if Fugu did not shut down cleanly
   --service NAME            PufferPanel systemd service (default $PP_SERVICE)
   --pufferpanel-config PATH PufferPanel config (default $PP_CONFIG)
@@ -77,7 +81,8 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--dry-run) DRY_RUN=1 ;;
 	-y | --yes) ASSUME_YES=1 ;;
-	--no-backup) NO_BACKUP=1 ;;
+	--backup) BACKUP=1 ;;
+	--no-backup) BACKUP=0 ;;
 	--force) FORCE=1 ;;
 	--backup-dir) need_arg "$@"; BACKUP_DIR=$2; shift ;;
 	--service) need_arg "$@"; PP_SERVICE=${2%.service}; shift ;;
@@ -210,9 +215,9 @@ command -v "$SYSTEMCTL" >/dev/null 2>&1 || die "systemctl not found, this needs 
 [ -d "$SYSTEMD_CHECK_DIR" ] || die "systemd is not running ($SYSTEMD_CHECK_DIR missing)"
 [ -f "$PP_CONFIG" ] || die "PufferPanel config $PP_CONFIG not found, nothing to roll back to"
 sc cat "$PP_SERVICE.service" >/dev/null 2>&1 || die "$PP_SERVICE.service is not installed, nothing to roll back to (reinstall the pufferpanel package, its data is untouched)"
-if [ "$NO_BACKUP" -eq 0 ]; then
-	[ -x "$FUGU_BIN" ] || die "fugu binary not found at $FUGU_BIN (or pass --no-backup)"
-	[ -f "$TO_CONFIG" ] || die "Fugu config $TO_CONFIG not found (or pass --no-backup)"
+if [ "$BACKUP" -eq 1 ]; then
+	[ -x "$FUGU_BIN" ] || die "fugu binary not found at $FUGU_BIN (needed for --backup)"
+	[ -f "$TO_CONFIG" ] || die "Fugu config $TO_CONFIG not found (needed for --backup)"
 fi
 [ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$PP_CONFIG")
 
@@ -230,7 +235,11 @@ backup_target="$BACKUP_DIR/fugu-before-rollback-$(date -u +%Y%m%dT%H%M%SZ).tar.g
 if [ "$DRY_RUN" -eq 1 ]; then
 	log "dry run, these steps would follow:"
 	[ "$FUGU_WAS_ACTIVE" -eq 1 ] && echo "  systemctl stop $FUGU_SERVICE (must shut down cleanly)"
-	[ "$NO_BACKUP" -eq 0 ] && echo "  $FUGU_BIN backup create --config $TO_CONFIG --output $backup_target"
+	if [ "$BACKUP" -eq 1 ]; then
+		echo "  $FUGU_BIN backup create --config $TO_CONFIG --output $backup_target"
+	else
+		echo "  no backup (Fugu's files stay in $(dirname -- "$TO_CONFIG") and its data root; --backup for one)"
+	fi
 	echo "  systemctl disable $FUGU_SERVICE"
 	echo "  systemctl enable $PP_SERVICE && systemctl start $PP_SERVICE"
 	echo "  health check: $HEALTH_URL (up to ${HEALTH_TIMEOUT}s), Fugu is started again on failure"
@@ -241,10 +250,9 @@ fi
 if [ "$ASSUME_YES" -eq 0 ]; then
 	echo
 	echo "This stops $FUGU_SERVICE and starts $PP_SERVICE again."
-	if [ "$NO_BACKUP" -eq 0 ]; then
-		echo "Fugu is backed up first; changes made in Fugu are not carried over to PufferPanel."
-	else
-		echo "Changes made in Fugu are not carried over to PufferPanel (no backup: --no-backup)."
+	echo "Changes made in Fugu are not carried over to PufferPanel; Fugu's files stay on disk."
+	if [ "$BACKUP" -eq 1 ]; then
+		echo "Fugu is backed up to $BACKUP_DIR first (--backup)."
 	fi
 	if [ -r /dev/tty ]; then
 		printf 'Proceed? [y/N] '
@@ -275,13 +283,13 @@ fi
 # clear a "failed" state (e.g. fugu crashed), it would keep the system "degraded"
 sc reset-failed "$FUGU_SERVICE" >/dev/null 2>&1 || true
 
-if [ "$NO_BACKUP" -eq 0 ]; then
+if [ "$BACKUP" -eq 1 ]; then
 	log "backing up Fugu to $backup_target"
 	mkdir -p -- "$BACKUP_DIR" || fail "could not create $BACKUP_DIR"
 	# the panel's server backups folder can be huge and is not touched by the switch
 	"$FUGU_BIN" --config "$TO_CONFIG" backup create --output "$backup_target" \
 		--include-backups=false --source-version "$("$FUGU_BIN" version 2>/dev/null | head -n 1)" 9>&- ||
-		fail "backup of Fugu failed (free some space in $BACKUP_DIR or pass --no-backup)"
+		fail "backup of Fugu failed (free some space in $BACKUP_DIR, or switch without --backup)"
 	"$FUGU_BIN" backup verify "$backup_target" 9>&- >/dev/null || fail "backup verification failed"
 	BACKUP_FILE=$backup_target
 fi
@@ -309,6 +317,8 @@ fi
 
 echo
 log "rollback complete: PufferPanel is running and answering on $HEALTH_URL"
-[ -n "$BACKUP_FILE" ] && echo "    Fugu backup: $BACKUP_FILE"
+if [ -n "$BACKUP_FILE" ]; then
+	echo "    Fugu backup: $BACKUP_FILE"
+fi
 echo "    Fugu's files were kept in $(dirname -- "$TO_CONFIG")"
 echo "    to switch to Fugu again: fugu migrate (copies PufferPanel's current data)"

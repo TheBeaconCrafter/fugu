@@ -28,7 +28,7 @@ func TestRollbackArgs(t *testing.T) {
 		r.ppConfig = "/srv/pp/config.json; rm -rf /"
 		r.healthURL = "http://127.0.0.1:9000/api/config"
 		r.healthTimeout = 5
-		r.dryRun, r.yes, r.noBackup, r.force = true, true, true, true
+		r.dryRun, r.yes, r.backup, r.force = true, true, true, true
 		args := rollbackArgs("/opt/fugu", r)
 		if args[2] != scripts.Rollback {
 			t.Fatal("the script text must not change with the options")
@@ -36,10 +36,19 @@ func TestRollbackArgs(t *testing.T) {
 		tail := strings.Join(args[4:], "\n")
 		for _, want := range []string{"--fugu-bin\n/opt/fugu", "--pufferpanel-config\n/srv/pp/config.json; rm -rf /",
 			"--health-url\nhttp://127.0.0.1:9000/api/config", "--health-timeout\n5",
-			"--dry-run", "--yes", "--no-backup", "--force"} {
+			"--dry-run", "--yes", "--backup", "--force"} {
 			if !strings.Contains(tail, want) {
 				t.Errorf("missing %q in %q", want, args[4:])
 			}
+		}
+	})
+
+	t.Run("no backup unless asked", func(t *testing.T) {
+		if slices.Contains(rollbackArgs("/usr/sbin/fugu", base), "--backup") {
+			t.Fatal("rollback must not back up Fugu by default")
+		}
+		if !strings.Contains(scripts.Rollback, "BACKUP=0") {
+			t.Fatal("the rollback script must not back up by default")
 		}
 	})
 
