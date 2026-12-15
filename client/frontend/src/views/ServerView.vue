@@ -39,13 +39,13 @@ onUnmounted(() => {
     <div class="card server-header">
       <span class="skeleton server-header-banner-skeleton" />
       <div class="server-header-bar">
-        <span class="skeleton" style="width: 20rem; max-width: 70%" />
-        <span class="skeleton" style="width: 14rem; max-width: 40%; height: var(--control-height)" />
+        <span class="skeleton" style="width: 20rem; max-width: 60%" />
+        <span class="skeleton" style="width: 16rem; max-width: 40%; height: var(--control-height)" />
+      </div>
+      <div class="stat-strip">
+        <div v-for="i in 2" :key="i" class="stat"><span class="skeleton" style="width: 8rem; height: 2rem" /></div>
       </div>
     </div>
-    <div class="stat-cards">
-      <div v-for="i in 2" :key="i" class="card stat-card"><span class="skeleton" style="height: 3.5rem" /></div>
-    </div>
-    <div class="card"><span class="skeleton" style="height: 20rem" /></div>
+    <div class="console-card"><span class="skeleton" style="height: 24rem; border-radius: 0" /></div>
   </div>
 </template>

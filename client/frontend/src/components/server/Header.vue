@@ -58,10 +58,11 @@ async function updateName() {
       <div class="server-header-meta">
         <span v-if="address" class="address"><span class="sr-only" v-text="t('servers.Address')" /><span class="truncate">{{ address }}</span><copy-button :text="address" :label="t('servers.CopyAddress')" /></span>
         <span v-if="server.node && server.node.name" class="meta-item"><icon name="node" /><span class="truncate">{{ server.node.name }}</span></span>
-        <span class="meta-item server-id text-subtle">{{ server.id }}</span>
+        <span class="meta-item server-id" :title="server.id">{{ server.id }}</span>
       </div>
       <controls :server="server" :status="status" />
     </div>
+    <slot />
   </header>
   <overlay v-model="edit" :title="t('servers.EditName')" closable class="server-name">
     <form @submit.prevent="updateName()">

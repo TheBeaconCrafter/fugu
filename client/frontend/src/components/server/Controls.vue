@@ -74,7 +74,7 @@ function hideMenu() {
       <icon name="restart" />
       <span class="text">{{ t('servers.Restart') }}</span>
     </btn>
-    <btn v-if="can.stop" class="stop" color="error" :disabled="status === 'offline' || busy === 'stop'" @click="stop()">
+    <btn v-if="can.stop" class="stop" :disabled="status === 'offline' || busy === 'stop'" @click="stop()">
       <icon :name="busy === 'stop' ? 'loading' : 'stop'" :spin="busy === 'stop'" />
       <span class="text">{{ t('servers.Stop') }}</span>
     </btn>

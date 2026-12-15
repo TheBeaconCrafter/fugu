@@ -74,10 +74,23 @@ function render(batches) {
   }
 }
 
+// Only an upward scroll by the reader pauses following. Lines that get laid
+// out late (content-visibility) grow scrollHeight without moving scrollTop,
+// which must not count as "the reader scrolled away".
+let lastScrollTop = 0
 function onScroll() {
-  const atBottom = isScrolledToBottom(output.value)
-  if (atBottom !== following.value) following.value = atBottom
-  if (atBottom) unseen.value = 0
+  const el = output.value
+  if (!el) return
+  const atBottom = isScrolledToBottom(el)
+  if (atBottom) {
+    following.value = true
+    unseen.value = 0
+  } else if (el.scrollTop < lastScrollTop) {
+    following.value = false
+  } else if (following.value) {
+    el.scrollTop = el.scrollHeight
+  }
+  lastScrollTop = el.scrollTop
 }
 
 function scrollToBottom() {
@@ -148,10 +161,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="card console-card">
+  <section class="console-card">
     <div class="console-toolbar">
-      <h2 class="card-title" v-text="t('servers.Console')" />
+      <h2 class="sr-only" v-text="t('servers.Console')" />
       <span :class="['console-follow', following ? 'is-following' : '']" v-text="following ? t('servers.ConsoleLive') : t('servers.ConsolePaused')" />
+      <span class="console-spacer" />
       <btn v-if="canRead" v-hotkey="'c x'" variant="icon" class="clear-console" :tooltip="t('servers.ClearConsole')" :aria-label="t('servers.ClearConsole')" @click="clearConsole()"><icon name="clear-console" /></btn>
     </div>
     <div v-if="canRead" class="console-viewport" dir="ltr">

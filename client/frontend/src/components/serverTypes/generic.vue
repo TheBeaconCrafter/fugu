@@ -84,9 +84,9 @@ onUnmounted(() => {
 
 <template>
   <div :class="['server-page', http ? 'http-fallback' : '']">
-    <server-header :server="server" @status="status = $event" />
-
-    <stat-cards v-if="server.hasScope('server.stats')" :server="server" :status="status" />
+    <server-header :server="server" @status="status = $event">
+      <stat-cards v-if="server.hasScope('server.stats')" :server="server" :status="status" />
+    </server-header>
 
     <div v-if="http && !httpWarnDismissed" class="alert info">
       <span v-text="t('servers.SocketWarnConsole')" />
