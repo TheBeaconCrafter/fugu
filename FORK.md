@@ -204,6 +204,9 @@ add a note saying so.
   endpoint.
 - `web/tests` waits for conditions instead of sleeping, finds downloaded JDKs
   on `PATH` and restarts a real server in the restart test.
+- The one-query permission check also covers routes that accept several
+  scopes and feeds the global set to the admin two-factor check
+  (`services.Permission.HasAnyPermission`). Merged into `v3` on 2026-12-15.
 
 ### Server and node identity
 
