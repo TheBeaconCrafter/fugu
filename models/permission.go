@@ -43,12 +43,14 @@ func (p *Permissions) BeforeSave(*gorm.DB) error {
 }
 
 func (p *Permissions) AfterFind(*gorm.DB) error {
-	p.Scopes = make([]*scopes.Scope, 0)
-	if p.RawScopes != "" {
-		for _, v := range strings.Split(p.RawScopes, ",") {
-			//we can just simply blindly assign it, because the checks we do are just making these strings anyways...
-			p.Scopes = append(p.Scopes, scopes.GetScope(v))
-		}
+	if p.RawScopes == "" {
+		p.Scopes = make([]*scopes.Scope, 0)
+		return nil
+	}
+	p.Scopes = make([]*scopes.Scope, 0, strings.Count(p.RawScopes, ",")+1)
+	for v := range strings.SplitSeq(p.RawScopes, ",") {
+		//we can just simply blindly assign it, because the checks we do are just making these strings anyways...
+		p.Scopes = append(p.Scopes, scopes.GetScope(v))
 	}
 
 	return nil

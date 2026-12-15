@@ -111,8 +111,15 @@ func (s *Scope) UnmarshalJSON(data []byte) error {
 
 var allScopes []*Scope
 
+// scopesByValue indexes allScopes for GetScope, which runs for every scope of every permission set read from the
+// database. The first registered scope wins, as with the linear search it replaces.
+var scopesByValue = map[string]*Scope{}
+
 func registerScope(s *Scope) *Scope {
 	allScopes = append(allScopes, s)
+	if _, exists := scopesByValue[s.Value]; !exists {
+		scopesByValue[s.Value] = s
+	}
 	return s
 }
 func registerNonServerScope(s string) *Scope {
@@ -123,10 +130,8 @@ func registerServerScope(s string) *Scope {
 }
 
 func GetScope(str string) *Scope {
-	for _, v := range allScopes {
-		if v.Is(str) {
-			return v
-		}
+	if v, ok := scopesByValue[str]; ok {
+		return v
 	}
 	return &Scope{Value: str}
 }
