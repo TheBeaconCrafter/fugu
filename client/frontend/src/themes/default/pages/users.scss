@@ -569,6 +569,8 @@ tbody.is-refreshing {
   text-align: center;
   color: var(--fg-muted);
   .button {
+    display: inline-flex;
+    vertical-align: middle;
     width: auto;
     margin: 0 0 0 var(--space-2);
     height: var(--control-height-sm);

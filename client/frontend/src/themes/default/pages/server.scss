@@ -1073,8 +1073,18 @@ button.item-row {
 .server-page .tab .empty-state {
   padding: var(--space-6) var(--space-4);
   font-size: var(--text-sm);
-  .icon {
+  > .icon {
     font-size: 1.5rem;
+  }
+  // a single sentence: icon and text on one line at the card's text edge
+  &:not(.file-empty) {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: var(--space-2) 0;
+    text-align: start;
+    > .icon {
+      font-size: 1rem;
+    }
   }
 }
 

@@ -117,7 +117,7 @@
   padding: var(--space-8) var(--space-4);
   text-align: center;
   color: var(--fg-muted);
-  .icon {
+  > .icon {
     font-size: 2rem;
     &::before {
       color: var(--fg-subtle);
