@@ -190,6 +190,12 @@ add a note saying so.
   `fugu-users-20261215-security-tables` and `fugu-audit-20261215-audit-log`;
   the JS API client gains `client/api/src/roles.js` and `client/api/src/audit.js`.
   Merged into `v3` on 2026-12-15.
+- The user management UI is frontend only: user list with filters, sorting,
+  paging, bulk actions and invites; a tabbed user page (profile, permissions
+  and roles, servers, sessions, security, activity); roles and audit log
+  pages; set-password pages for reset and invite links and for a required
+  password change; own sessions on the account page; lockout and audit
+  retention fields in the settings. Merged into `v3` on 2026-12-15.
 
 ### Performance and cleanup
 
