@@ -29,7 +29,28 @@ function manualChunks(id) {
   return undefined
 }
 
+// `vite` dev server only (ignored by `vite build`): forward backend routes to a
+// running panel, e.g. the demo container from `make demo-dev`.
+const devBackend = process.env.FUGU_DEV_BACKEND || 'http://localhost:8080'
+const devProxy = (ws = false) => ({
+  target: devBackend,
+  ws,
+  // let vite serve SPA pages that share a prefix with backend routes (e.g. /auth/login)
+  bypass: (req) => req.method === 'GET' && (req.headers.accept || '').includes('text/html') ? req.url : undefined
+})
+
 export default defineConfig({
+  server: {
+    proxy: {
+      '/api': devProxy(true),
+      '/auth': devProxy(),
+      '/oauth2': devProxy(),
+      '/daemon': devProxy(true),
+      '/theme': devProxy(),
+      '/swagger': devProxy(),
+      '/manifest.json': devProxy()
+    }
+  },
   build: {
     sourcemap: true,
     chunkSizeWarningLimit: 550,
