@@ -98,10 +98,9 @@ function canAddRepo() {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('templates.Templates')" />
-        <p class="page-description" v-text="t('templates.ListDescription')" />
       </div>
       <div class="page-actions">
-        <btn v-if="templatesLoaded && $api.auth.hasScope('templates.repo.create')" @click="addingRepo = true"><icon name="repo" />{{ t('templates.AddRepo') }}</btn>
+        <btn v-if="templatesLoaded && $api.auth.hasScope('templates.repo.create')" :aria-label="t('templates.AddRepo')" @click="addingRepo = true"><icon name="repo" /><span class="hide-sm">{{ t('templates.AddRepo') }}</span></btn>
         <btn v-if="$api.auth.hasScope('templates.local.edit')" v-hotkey="'c'" color="primary" @click="router.push({ name: 'TemplateCreate' })"><icon name="plus" />{{ t('templates.New') }}</btn>
       </div>
     </div>

@@ -311,7 +311,6 @@ async function create() {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('servers.Create')" />
-        <p class="page-description" v-text="t('servers.create.Description')" />
       </div>
     </div>
 

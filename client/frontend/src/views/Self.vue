@@ -24,7 +24,6 @@ const api = inject('api')
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('common.shell.Account')" />
-        <p class="page-description" v-text="t('users.AccountDescription')" />
       </div>
     </div>
     <div class="self">

@@ -1,5 +1,11 @@
 @use '../mixins' as *;
 
+@include breakpoint-only(xs) {
+  .templatelist-page .page-actions .hide-sm {
+    display: none;
+  }
+}
+
 // Templates (views/TemplateList.vue, TemplateView.vue, TemplateCreate.vue,
 // components/template/**)
 //

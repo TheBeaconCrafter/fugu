@@ -56,6 +56,10 @@
 
   .page-heading {
     flex: 1 1 10rem;
+    &:has(.page-title:only-child) {
+      flex-basis: auto;
+      overflow-wrap: anywhere;
+    }
     min-width: 0;
   }
 
@@ -74,6 +78,9 @@
 
   .page-actions {
     display: flex;
+    &:empty {
+      display: none;
+    }
     flex-wrap: wrap;
     gap: var(--space-2);
     .button {
@@ -114,7 +121,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-8) var(--space-4);
+  padding: var(--space-6) var(--space-4);
   text-align: center;
   color: var(--fg-muted);
   > .icon {

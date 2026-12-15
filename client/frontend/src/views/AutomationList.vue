@@ -90,7 +90,6 @@ async function toggleEnabled(a) {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('automations.Automations')" />
-        <p class="page-description" v-text="t('automations.ListDescription')" />
       </div>
       <div class="page-actions">
         <btn v-if="canEdit" v-hotkey="'c'" color="primary" @click="newOpen = true"><icon name="plus" />{{ t('automations.New') }}</btn>
@@ -132,7 +131,6 @@ async function toggleEnabled(a) {
         <icon name="automation" />
         <h2 class="empty-title" v-text="t('automations.NoAutomations')" />
         <p class="text-muted" v-text="t('automations.NoAutomationsHint')" />
-        <btn v-if="canEdit" color="primary" @click="newOpen = true"><icon name="plus" />{{ t('automations.New') }}</btn>
       </div>
       <div v-else-if="filtered.length === 0" class="card empty-state">
         <icon name="no-results" />

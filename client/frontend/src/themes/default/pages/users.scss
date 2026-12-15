@@ -385,7 +385,6 @@ html[dir="rtl"] .permission-groups .switch-wrapper {
 // --- list: toolbar ---------------------------------------------------------
 
 .user-toolbar {
-  margin-bottom: var(--space-3);
   .search-input {
     flex: 1 1 14rem;
   }
@@ -1253,10 +1252,25 @@ tbody.is-refreshing {
 // --- audit log -------------------------------------------------------------
 
 .audit-toolbar {
-  margin-bottom: var(--space-3);
+  @include breakpoint-only(xs) {
+    .segmented {
+      width: 100%;
+      order: 1;
+      .segment {
+        flex: 1;
+        justify-content: center;
+      }
+    }
+    .select-input {
+      max-width: 100%;
+    }
+  }
   .audit-action-select {
     flex: 1 1 14rem;
     min-width: 0;
+    @include breakpoint-only(xs) {
+      flex-basis: 9rem;
+    }
   }
 }
 

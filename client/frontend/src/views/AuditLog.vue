@@ -115,7 +115,6 @@ onMounted(async () => {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('users.audit.Title')" />
-        <p class="page-description" v-text="t('users.audit.Description')" />
       </div>
       <div class="page-actions">
         <btn :disabled="loading" @click="load()"><icon name="reload" />{{ t('users.Refresh') }}</btn>

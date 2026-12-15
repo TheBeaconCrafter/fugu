@@ -53,11 +53,11 @@
     "general": {
       "panel": {
         "Title": "Panel",
-        "Description": "The name the panel shows, the address it is reached at and its default language."
+        "Description": "These defaults apply to everyone on the panel."
       },
       "registration": {
         "Title": "Registration",
-        "Description": "Whether visitors can create their own account."
+        "Description": "Choose who can sign up without an invitation."
       },
       "other": {
         "Title": "More settings"
@@ -135,7 +135,7 @@
   "hints": {
     "settings_masterUrl": "Used in links in emails and by nodes.",
     "settings_defaultLocale": "Used when a user has not picked a language.",
-    "registrationEnabled": "Self registered users can't do anything until given permissions. Invitations and the Users page still work when this is off.",
+    "registrationEnabled": "New accounts have no permissions. You can still invite users or add them manually when registration is off.",
     "security_loginRateLimit": "0 turns the limit off.",
     "security_lockoutAttempts": "0 turns automatic lockouts off.",
     "email_from": "The name and address mail is sent from.",

@@ -53,7 +53,7 @@ async function submit() {
       <p class="self-section-description" v-text="t('users.ProfileDescription')" />
     </header>
     <div v-if="loading" class="self-section-loading"><loader small /></div>
-    <form v-else class="self-form" @submit.prevent="submit()">
+    <form v-else class="self-form-grid" @submit.prevent="submit()">
       <text-field v-model="username" icon="account" name="username" :label="t('users.Username')" :hint="t('users.UsernameRule')" :error="username && !isValidUsername(username) ? t('users.UsernameRule') : undefined" />
       <text-field v-model="email" icon="email" type="email" name="email" :label="t('users.Email')" />
       <text-field v-model="password" icon="lock" type="password" name="password" :label="t('users.CurrentPassword')" />

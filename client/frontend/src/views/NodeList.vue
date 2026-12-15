@@ -73,7 +73,6 @@ function focusList() {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('nodes.Nodes')" />
-        <p class="page-description" v-text="t('nodes.ListDescription')" />
       </div>
       <div class="page-actions">
         <btn v-if="$api.auth.hasScope('nodes.create')" v-hotkey="'c'" color="primary" @click="router.push({ name: 'NodeCreate' })"><icon name="plus" />{{ t('nodes.Add') }}</btn>
@@ -102,7 +101,6 @@ function focusList() {
     <div v-else-if="nodes.length === 0" class="card empty-state">
       <icon name="node" />
       <h2 class="empty-title" v-text="t('nodes.NoNodes')" />
-      <btn v-if="$api.auth.hasScope('nodes.create')" color="primary" @click="router.push({ name: 'NodeCreate' })"><icon name="plus" />{{ t('nodes.Add') }}</btn>
     </div>
     <div v-else-if="filtered.length === 0" class="card empty-state">
       <icon name="no-results" />

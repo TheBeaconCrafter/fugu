@@ -191,7 +191,6 @@ onUnmounted(() => {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('users.Users')" />
-        <p class="page-description" v-text="t('users.ListDescription')" />
       </div>
       <div class="page-actions">
         <btn v-if="canRoles" :aria-label="t('users.roles.Roles')" @click="router.push({ name: 'RoleList' })"><icon name="roles" /><span class="hide-sm">{{ t('users.roles.Roles') }}</span></btn>

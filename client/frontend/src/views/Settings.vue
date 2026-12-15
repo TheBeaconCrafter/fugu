@@ -350,7 +350,6 @@ onBeforeUnmount(() => {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('settings.Settings')" />
-        <p class="page-description" v-text="t('settings.Description')" />
       </div>
     </div>
 

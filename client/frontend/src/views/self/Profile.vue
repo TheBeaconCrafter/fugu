@@ -97,7 +97,7 @@ async function saveName() {
           <avatar :user="user" :size="64" class="profile-avatar" />
           <div class="profile-identity-text">
             <div class="profile-identity-name truncate" v-text="preferences.state.displayName || (user && user.username) || ''" />
-            <div v-if="user" class="profile-identity-meta truncate" v-text="user.username + ' · ' + user.email" />
+            <div v-if="user" class="profile-identity-meta truncate" v-text="preferences.state.displayName && preferences.state.displayName !== user.username ? user.username + ' · ' + user.email : user.email" />
             <div class="profile-identity-actions">
               <btn @click="pickFile()"><icon name="camera" />{{ t(hasUpload ? 'users.profile.ChangePicture' : 'users.profile.UploadPicture') }}</btn>
               <btn v-if="hasUpload" variant="text" @click="removePicture()" v-text="t('users.profile.RemovePicture')" />

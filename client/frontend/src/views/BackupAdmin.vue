@@ -223,7 +223,6 @@ onUnmounted(() => {
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('backups.Backups')" />
-        <p class="page-description" v-text="t('backups.AdminDescription')" />
       </div>
       <div class="page-actions">
         <btn v-if="tab === 'targets' && canEditTargets" color="primary" @click="openTarget(null)"><icon name="plus" />{{ t('backups.AddTarget') }}</btn>
@@ -246,7 +245,6 @@ onUnmounted(() => {
         <icon name="backup" />
         <h2 class="empty-title" v-text="t('backups.NoTargets')" />
         <p class="text-muted" v-text="t('backups.NoTargetsHint')" />
-        <btn v-if="canEditTargets" color="primary" @click="openTarget(null)"><icon name="plus" />{{ t('backups.AddTarget') }}</btn>
       </div>
       <div v-else class="card table-card">
         <table class="data-table target-table">

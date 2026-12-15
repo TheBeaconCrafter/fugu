@@ -54,13 +54,13 @@ or `type` to a game key (aliases such as `paper` -> `minecraft-java`).
 
 ## Patterns
 
-* **Page header:** `h1.page-title` 20px, one line of `page-description` in
-  13px muted, actions right aligned on the same row (they stay there on
+* **Page header:** `h1.page-title` 20px, optional `page-description` in 13px muted
+  when the page needs instructions, actions right aligned on the same row (they stay there on
   phones). One primary button per screen; secondary actions are neutral.
 * **Server list:** tiles in an auto-fill grid (min 19rem, 12px gap): banner,
-  then one row of address + copy and node, then a ruled foot with CPU and
-  memory (value in ink, label grey, a 40px meter for CPU) and the row
-  actions (start/stop, console) as 28px icon buttons. Table view: thumbnail,
+  with the node beside the game type. Below it, show the address and copy
+  control, with live CPU and memory beneath when available. Keep power and
+  console actions aligned at the end as 32px icon buttons. Table view: thumbnail,
   name + type, status, address, node, CPU and memory right aligned, actions.
   Phones always get tiles.
 * **Admin lists (nodes, users, templates):** a table in a card. Rows 52px,
