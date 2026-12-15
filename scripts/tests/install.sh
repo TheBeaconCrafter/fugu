@@ -24,6 +24,9 @@ set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 cd "$repo"
+# create out/ as the calling user: a folder the root containers create first would be
+# root-owned on Linux hosts, and the host side could not write its test folders into it
+mkdir -p out
 
 IMAGES=${IMAGES:-debian:bookworm ubuntu:24.04 fedora:latest rockylinux:9}
 GO_IMAGE=${GO_IMAGE:-golang:1.27-bookworm}
