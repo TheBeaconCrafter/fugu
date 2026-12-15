@@ -1,0 +1,15 @@
+---- Fugu Demo Crash Report ----
+// Who set us up the spines?
+
+Time: 2026-12-14 21:04:17
+Description: Exception in server tick loop
+
+java.lang.OutOfMemoryError: the pufferfish inflated beyond the heap
+	at reef.Pufferfish.inflate(Pufferfish.java:42)
+	at reef.World.tick(World.java:1337)
+	at reef.Server.run(Server.java:7)
+
+-- System Details --
+	Fugu demo server version: 1.0.0
+	Memory: 0 bytes free, 1 pufferfish allocated
+	Note: this server crashes on purpose. Start it and watch the console.

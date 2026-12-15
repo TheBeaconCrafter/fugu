@@ -12,10 +12,13 @@ package seed
 
 import (
 	"bytes"
+	"crypto/rand"
 	"embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -42,10 +45,22 @@ const DefaultPassword = "fugudemo"
 
 // DemoClientID and DemoClientSecret are the credentials of the OAuth2 client
 // seeded for the admin account, handy for poking at the API with curl.
+// DemoClientSecret is only used with the default password, see ClientSecret.
 const (
 	DemoClientID     = "fugu-demo-admin"
 	DemoClientSecret = "fugu-demo-secret"
 )
+
+// ClientSecret returns the secret of the demo OAuth2 client for the given demo
+// password. With the default password it is the documented DemoClientSecret;
+// whoever picks their own password (for example to expose a demo) also gets an
+// API client secret that is not public knowledge: the password itself.
+func ClientSecret(password string) string {
+	if password == "" || password == DefaultPassword {
+		return DemoClientSecret
+	}
+	return password
+}
 
 // scriptPlaceholder is replaced with the JSON-encoded fake server script.
 const scriptPlaceholder = `"@@FUGU_DEMO_SCRIPT@@"`
@@ -55,6 +70,12 @@ var templateFiles embed.FS
 
 //go:embed scripts/fake-server.sh
 var fakeServerScript string
+
+// contentFiles holds example files for the server folders, one folder per
+// demo server identifier (files/<server id>/...).
+//
+//go:embed all:files
+var contentFiles embed.FS
 
 // FakeServerScript returns the raw (un-templated) demo game server script.
 func FakeServerScript() string {
@@ -92,7 +113,9 @@ type Result struct {
 	Nodes       Counter
 	Servers     Counter
 	ServerFiles Counter
-	Clients     Counter
+	// ContentFiles counts the example files placed in server folders.
+	ContentFiles Counter
+	Clients      Counter
 }
 
 // DemoUser describes a seeded account.
@@ -285,8 +308,17 @@ func DemoRemoteNode() *models.Node {
 		PublicPort:  8080,
 		PrivatePort: 8080,
 		SFTPPort:    5657,
-		Secret:      "fugudemoofflinenodesecret0000000",
+		// node secrets authenticate a node's daemon to the panel, never use a well-known one
+		Secret: randomHex(16),
 	}
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
 }
 
 // LoadTemplates returns the bundled demo templates, keyed by name.
@@ -338,6 +370,9 @@ func Run(db *gorm.DB, opts Options) (*Result, error) {
 	res := &Result{}
 
 	err = db.Transaction(func(tx *gorm.DB) error {
+		if err := checkDemoDatabase(tx); err != nil {
+			return err
+		}
 		users, err := seedUsers(tx, opts.Password, res)
 		if err != nil {
 			return err
@@ -351,7 +386,7 @@ func Run(db *gorm.DB, opts Options) (*Result, error) {
 		if err = seedServers(tx, templates, users, res); err != nil {
 			return err
 		}
-		return seedClient(tx, users["admin"], res)
+		return seedClient(tx, users["admin"], ClientSecret(opts.Password), res)
 	})
 	if err != nil {
 		return nil, err
@@ -495,7 +530,7 @@ func seedServers(tx *gorm.DB, templates map[string]*models.Template, users map[s
 	return nil
 }
 
-func seedClient(tx *gorm.DB, admin *models.User, res *Result) error {
+func seedClient(tx *gorm.DB, admin *models.User, secret string, res *Result) error {
 	if admin == nil {
 		return errors.New("admin user missing")
 	}
@@ -514,7 +549,7 @@ func seedClient(tx *gorm.DB, admin *models.User, res *Result) error {
 		Name:        "Fugu demo API client",
 		Description: "Seeded by fugu demo seed. Use with grant_type=client_credentials.",
 	}
-	if err = client.SetClientSecret(DemoClientSecret); err != nil {
+	if err = client.SetClientSecret(secret); err != nil {
 		return err
 	}
 	if err = os2.Create(client); err != nil {
@@ -565,14 +600,70 @@ func seedServerFiles(templates map[string]*models.Template, res *Result) error {
 		if err != nil {
 			return fmt.Errorf("creating server files for %s: %w", ds.ID, err)
 		}
+		// example files only go into freshly created servers, so files a user
+		// deleted from an existing demo server do not come back on restart
+		if err = writeContentFiles(filepath.Join(folder, ds.ID), ds.ID, &res.ContentFiles); err != nil {
+			return fmt.Errorf("writing example files for %s: %w", ds.ID, err)
+		}
 		// the CLI does not run servers, release what Load() started
 		if srv.Scheduler != nil {
 			srv.Scheduler.Stop()
 		}
-		if fs := srv.GetFileServer(); fs != nil {
-			_ = fs.Close()
+		if fileServer := srv.GetFileServer(); fileServer != nil {
+			_ = fileServer.Close()
 		}
 		res.ServerFiles.add(true)
+	}
+	return nil
+}
+
+// ContentFiles lists the example files seeded into a server's folder, as
+// slash-separated paths relative to that folder.
+func ContentFiles(serverID string) ([]string, error) {
+	var out []string
+	root := path.Join("files", serverID)
+	if _, err := contentFiles.ReadDir(root); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	err := fs.WalkDir(contentFiles, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		out = append(out, strings.TrimPrefix(p, root+"/"))
+		return nil
+	})
+	return out, err
+}
+
+// writeContentFiles copies the example files of a demo server into dir.
+// Files that already exist are left untouched.
+func writeContentFiles(dir, serverID string, counter *Counter) error {
+	names, err := ContentFiles(serverID)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if _, err = os.Lstat(target); err == nil {
+			counter.add(false)
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		data, err := contentFiles.ReadFile(path.Join("files", serverID, name))
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if err = os.WriteFile(target, data, 0644); err != nil {
+			return err
+		}
+		counter.add(true)
 	}
 	return nil
 }
@@ -619,6 +710,49 @@ func variableValue(tmpl *models.Template, ds DemoServer, key string, def interfa
 
 func sortedKeys[V any](m map[string]V) []string {
 	return slices.Sorted(maps.Keys(m))
+}
+
+// ErrNotDemoDatabase is returned by Run when the database holds accounts or
+// servers that the seeder did not create, i.e. it belongs to a real installation.
+var ErrNotDemoDatabase = errors.New("refusing to seed demo data: the database holds accounts or servers that are not demo data, this looks like a real installation")
+
+// checkDemoDatabase makes seeding impossible on a database that is in real use,
+// whatever flags or environment variables are set: the demo accounts have a
+// well-known password and the demo API client acts as an administrator.
+// Accepted are a database without accounts and servers of its own, and one that
+// was seeded before (the demo API client, which only the seeder creates, exists;
+// people trying out the demo may have added accounts and servers since).
+func checkDemoDatabase(tx *gorm.DB) error {
+	var clients int64
+	if err := tx.Model(&models.Client{}).Where("client_id = ?", DemoClientID).Count(&clients).Error; err != nil {
+		return err
+	}
+	if clients > 0 {
+		return nil
+	}
+
+	var emails []string
+	for _, u := range Users() {
+		emails = append(emails, u.Email)
+	}
+	var users int64
+	if err := tx.Model(&models.User{}).Where("email NOT IN ?", emails).Count(&users).Error; err != nil {
+		return err
+	}
+
+	var ids []string
+	for _, s := range Servers() {
+		ids = append(ids, s.ID)
+	}
+	var srvs int64
+	if err := tx.Model(&models.Server{}).Where("identifier NOT IN ?", ids).Count(&srvs).Error; err != nil {
+		return err
+	}
+
+	if users > 0 || srvs > 0 {
+		return fmt.Errorf("%w (%d other accounts, %d other servers)", ErrNotDemoDatabase, users, srvs)
+	}
+	return nil
 }
 
 // ErrNotDemo is returned by Allowed when seeding was not explicitly permitted.

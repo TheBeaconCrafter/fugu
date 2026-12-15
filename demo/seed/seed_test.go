@@ -16,6 +16,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -67,6 +68,13 @@ func TestRun(t *testing.T) {
 	tmpls, err := LoadTemplates()
 	require.NoError(t, err)
 	nTemplates := len(tmpls)
+	nContent := 0
+	for _, ds := range Servers() {
+		names, err := ContentFiles(ds.ID)
+		require.NoError(t, err)
+		nContent += len(names)
+	}
+	require.Greater(t, nContent, 0)
 
 	t.Run("first run creates everything", func(t *testing.T) {
 		res, err := Run(db, Options{})
@@ -77,6 +85,7 @@ func TestRun(t *testing.T) {
 		assert.Equal(t, Counter{Created: 1}, res.Nodes)
 		assert.Equal(t, Counter{Created: nServers}, res.Servers)
 		assert.Equal(t, Counter{Created: nServers}, res.ServerFiles)
+		assert.Equal(t, Counter{Created: nContent}, res.ContentFiles)
 		assert.Equal(t, Counter{Created: 1}, res.Clients)
 
 		assert.EqualValues(t, nUsers, count(t, db, &models.User{}))
@@ -97,6 +106,8 @@ func TestRun(t *testing.T) {
 		assert.Equal(t, Counter{Existing: 1}, res.Nodes)
 		assert.Equal(t, Counter{Existing: nServers}, res.Servers)
 		assert.Equal(t, Counter{Existing: nServers}, res.ServerFiles)
+		// example files are only written for newly created servers
+		assert.Equal(t, Counter{}, res.ContentFiles)
 		assert.Equal(t, Counter{Existing: 1}, res.Clients)
 
 		assert.EqualValues(t, nUsers, count(t, db, &models.User{}))
@@ -209,6 +220,66 @@ func TestRun(t *testing.T) {
 		}
 		assert.GreaterOrEqual(t, runnable, 3, "at least 3 demo servers must run without downloads")
 	})
+
+	t.Run("example files in server folders", func(t *testing.T) {
+		withFiles := 0
+		for _, ds := range Servers() {
+			names, err := ContentFiles(ds.ID)
+			require.NoError(t, err)
+			if len(names) > 0 {
+				withFiles++
+			}
+			for _, name := range names {
+				got, err := os.ReadFile(filepath.Join(config.ServersFolder.Value(), ds.ID, filepath.FromSlash(name)))
+				require.NoError(t, err, ds.ID+"/"+name)
+				want, err := contentFiles.ReadFile("files/" + ds.ID + "/" + name)
+				require.NoError(t, err)
+				assert.Equal(t, string(want), string(got), ds.ID+"/"+name)
+			}
+		}
+		assert.Equal(t, len(Servers()), withFiles, "every demo server gets example files")
+
+		survival, err := ContentFiles("demo-survival")
+		require.NoError(t, err)
+		assert.Contains(t, survival, "logs/latest.log")
+		assert.Contains(t, survival, "plugins/ReefGuard/config.yml")
+	})
+}
+
+func TestContentFilesOnlyForKnownServers(t *testing.T) {
+	entries, err := contentFiles.ReadDir("files")
+	require.NoError(t, err)
+	known := map[string]bool{}
+	for _, ds := range Servers() {
+		known[ds.ID] = true
+	}
+	for _, e := range entries {
+		assert.True(t, e.IsDir(), e.Name())
+		assert.True(t, known[e.Name()], "files/%s does not belong to a demo server", e.Name())
+	}
+
+	names, err := ContentFiles("no-such-server")
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}
+
+func TestWriteContentFilesKeepsExistingFiles(t *testing.T) {
+	dir := t.TempDir()
+	custom := filepath.Join(dir, "server.properties")
+	require.NoError(t, os.WriteFile(custom, []byte("motd=mine\n"), 0644))
+
+	var c Counter
+	require.NoError(t, writeContentFiles(dir, "demo-lobby", &c))
+
+	names, err := ContentFiles("demo-lobby")
+	require.NoError(t, err)
+	assert.Equal(t, Counter{Created: len(names) - 1, Existing: 1}, c)
+
+	got, err := os.ReadFile(custom)
+	require.NoError(t, err)
+	assert.Equal(t, "motd=mine\n", string(got))
+	_, err = os.Stat(filepath.Join(dir, "plugins", "ReefGuard", "config.yml"))
+	assert.NoError(t, err, "nested folders are created")
 }
 
 func TestAllowed(t *testing.T) {
@@ -378,4 +449,112 @@ func TestFakeServerScript(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFakeServerListFormat runs the script's list_players function on its own,
+// because players join at random in the real main loop.
+func TestFakeServerListFormat(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	p := renderScript(t)
+	snippet := `eval "$(sed -n -e '/^log()/,/^}/p' -e '/^list_players()/,/^}/p' "$1")"
+MAX_PLAYERS=5
+ONLINE=()
+list_players
+ONLINE=(Takifugu)
+list_players
+ONLINE=(Takifugu Bubbles Spike)
+list_players`
+	out, err := exec.Command("bash", "-c", snippet, "bash", p).CombinedOutput()
+	require.NoError(t, err, string(out))
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	require.Len(t, lines, 3, string(out))
+	assert.True(t, strings.HasSuffix(lines[0], "There are 0 of a max of 5 players online: "), lines[0])
+	assert.True(t, strings.HasSuffix(lines[1], "There are 1 of a max of 5 players online: Takifugu"), lines[1])
+	assert.True(t, strings.HasSuffix(lines[2], "There are 3 of a max of 5 players online: Takifugu, Bubbles, Spike"), lines[2])
+}
+
+// openFreshDB returns a migrated database that is not shared with the other tests.
+func openFreshDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open("file:"+filepath.Join(t.TempDir(), "fresh.db")+"?_foreign_keys=1"), &gorm.Config{})
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	require.NoError(t, database.Upgrade(db, false))
+	return db
+}
+
+// TestRunRefusesRealInstallations: whatever flags or variables are set, seeding must never
+// add the well-known demo accounts to a database that is in real use.
+func TestRunRefusesRealInstallations(t *testing.T) {
+	t.Run("foreign account", func(t *testing.T) {
+		db := openFreshDB(t)
+		real := &models.User{Username: "realadmin", Email: "admin@example.com"}
+		require.NoError(t, real.SetPassword("Sup3rSecret!"))
+		require.NoError(t, (&services.User{DB: db}).Create(real))
+
+		_, err := Run(db, Options{SkipServerFiles: true})
+		assert.ErrorIs(t, err, ErrNotDemoDatabase)
+		assert.EqualValues(t, 1, count(t, db, &models.User{}))
+		assert.EqualValues(t, 0, count(t, db, &models.Client{}))
+		assert.EqualValues(t, 0, count(t, db, &models.Server{}))
+	})
+
+	t.Run("foreign server", func(t *testing.T) {
+		db := openFreshDB(t)
+		srv := &models.Server{Name: "Prod", Identifier: "prod1234", NodeID: models.LocalNode.ID, Node: *models.LocalNode, IP: "0.0.0.0", Port: 25565, Type: "minecraft-java"}
+		require.NoError(t, (&services.Server{DB: db}).Create(srv))
+
+		_, err := Run(db, Options{SkipServerFiles: true})
+		assert.ErrorIs(t, err, ErrNotDemoDatabase)
+		assert.EqualValues(t, 0, count(t, db, &models.User{}))
+	})
+
+	t.Run("empty database is accepted", func(t *testing.T) {
+		_, err := Run(openFreshDB(t), Options{SkipServerFiles: true})
+		assert.NoError(t, err)
+	})
+
+	t.Run("seeded demo with accounts added later is accepted", func(t *testing.T) {
+		db := openFreshDB(t)
+		_, err := Run(db, Options{SkipServerFiles: true})
+		require.NoError(t, err)
+		visitor := &models.User{Username: "visitor", Email: "visitor@example.com"}
+		require.NoError(t, visitor.SetPassword("Sup3rSecret!"))
+		require.NoError(t, (&services.User{DB: db}).Create(visitor))
+
+		_, err = Run(db, Options{SkipServerFiles: true})
+		assert.NoError(t, err)
+	})
+}
+
+func TestClientSecret(t *testing.T) {
+	assert.Equal(t, DemoClientSecret, ClientSecret(""))
+	assert.Equal(t, DemoClientSecret, ClientSecret(DefaultPassword))
+	assert.Equal(t, "my own password", ClientSecret("my own password"))
+}
+
+// TestRunWithCustomPasswordHasNoWellKnownSecrets seeds a fresh database with a custom
+// password: neither the API client nor the offline node may use a public secret.
+func TestRunWithCustomPasswordHasNoWellKnownSecrets(t *testing.T) {
+	db := openFreshDB(t)
+
+	_, err := Run(db, Options{Password: "correct horse battery", SkipServerFiles: true})
+	require.NoError(t, err)
+
+	client, err := (&services.OAuth2{DB: db}).Get(DemoClientID)
+	require.NoError(t, err)
+	assert.True(t, client.ValidateSecret("correct horse battery"))
+	assert.False(t, client.ValidateSecret(DemoClientSecret))
+
+	var node models.Node
+	require.NoError(t, db.Where("name = ?", DemoRemoteNode().Name).First(&node).Error)
+	assert.NotEqual(t, "fugudemoofflinenodesecret0000000", node.Secret)
+	assert.Len(t, node.Secret, 32)
+	assert.NotEqual(t, DemoRemoteNode().Secret, DemoRemoteNode().Secret, "node secret must be random")
 }

@@ -1,0 +1,165 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches:
+      - v3
+  workflow_dispatch:
+
+env:
+  SWAG_VERSION: "1.16.4"
+  NODE_VERSION: "22"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go vet and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Install swag
+        run: go install "github.com/swaggo/swag/cmd/swag@v${SWAG_VERSION}"
+
+      - name: Generate Swagger docs
+        run: |
+          "$(go env GOPATH)/bin/swag" init --pd --md . -o web/swagger -g web/loader.go
+
+      # web/loader.go embeds client/frontend/dist. The Go job does not need the real
+      # frontend (the frontend job builds it), so a stub keeps this job fast.
+      - name: Stub frontend dist
+        run: |
+          mkdir -p client/frontend/dist
+          cp client/frontend/public/webfiles.go client/frontend/dist/webfiles.go
+          echo '<!doctype html><title>fugu</title>' > client/frontend/dist/index.html
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test -timeout 25m ./...
+
+      - name: Build fugu
+        run: go build -o fugu ./cmd
+
+  frontend:
+    name: Frontend build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'yarn'
+          cache-dependency-path: 'client/yarn.lock'
+
+      - name: yarn install
+        run: yarn install --frozen-lockfile
+
+      - name: yarn build
+        run: yarn build
+        env:
+          CI: true
+          VITE_CHECK_ENV: "true"
+
+      # yarn 1 has no --if-present, so only run the tests when the frontend defines them.
+      - name: yarn test (if present)
+        run: |
+          if node -e "process.exit(require('./frontend/package.json').scripts?.test ? 0 : 1)"; then
+            yarn workspace frontend test
+          else
+            echo "frontend has no test script, skipping"
+          fi
+        env:
+          CI: true
+
+  shellcheck:
+    name: Shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Run shellcheck
+        run: |
+          shopt -s nullglob
+          files=(scripts/*.sh scripts/test/*.sh scripts/tests/*.sh scripts/tests/helpers/*.sh systemd/scripts/*.sh packaging/*.sh packaging/scripts/*.sh)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no shell scripts found"
+            exit 0
+          fi
+          shellcheck --version
+          # info-level findings (like SC1091 for debconf's confmodule) do not fail the build
+          shellcheck -x --severity=warning "${files[@]}"
+
+  e2e-migration:
+    name: e2e-migration
+    runs-on: ubuntu-latest
+    # also runs scripts/tests/packages.sh (builds and installs the packages in 4 distros)
+    timeout-minutes: 60
+    needs: [ shellcheck ]
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Find migration tests
+        id: find
+        run: |
+          shopt -s nullglob
+          # scripts/tests/*.sh are run as-is; in scripts/test only run-*.sh are entry points
+          # (the other files there are helpers meant to run inside the test container).
+          tests=(scripts/tests/*.sh scripts/test/run-*.sh)
+          if [ ${#tests[@]} -eq 0 ]; then
+            echo "::notice::No migration tests found under scripts/tests or scripts/test, skipping"
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "${tests[@]}"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "tests=${tests[*]}" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The tests build fugu themselves (in docker), which embeds client/frontend/dist.
+      - name: Stub frontend dist
+        if: steps.find.outputs.found == 'true'
+        run: |
+          mkdir -p client/frontend/dist
+          cp client/frontend/public/webfiles.go client/frontend/dist/webfiles.go
+          echo '<!doctype html><title>fugu</title>' > client/frontend/dist/index.html
+
+      - name: Run migration tests
+        if: steps.find.outputs.found == 'true'
+        env:
+          TESTS: ${{ steps.find.outputs.tests }}
+          # shellcheck has its own job
+          SKIP_SHELLCHECK: "1"
+        run: |
+          for t in $TESTS; do
+            echo "::group::$t"
+            bash "$t"
+            echo "::endgroup::"
+          done

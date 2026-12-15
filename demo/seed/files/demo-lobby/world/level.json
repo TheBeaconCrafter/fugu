@@ -1,0 +1,6 @@
+{
+  "name": "lobby",
+  "seed": 2718281828,
+  "spawn": { "x": 0, "y": 64, "z": 0 },
+  "gameRules": { "doDaylightCycle": false, "keepInventory": true }
+}
