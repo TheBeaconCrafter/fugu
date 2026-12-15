@@ -94,6 +94,13 @@ func TestSettingNormalize(t *testing.T) {
 		{key: LoginRateLimit.Key(), in: float64(0), want: 0},
 		{key: LoginRateLimit.Key(), in: float64(-1), wantErr: true},
 
+		{key: LockoutAttempts.Key(), in: float64(5), want: 5},
+		{key: LockoutAttempts.Key(), in: float64(-1), wantErr: true},
+		{key: LockoutMinutes.Key(), in: float64(0), wantErr: true},
+		{key: LockoutMinutes.Key(), in: float64(30), want: 30},
+		{key: AuditRetentionDays.Key(), in: float64(0), want: 0},
+		{key: AuditRetentionDays.Key(), in: float64(36501), wantErr: true},
+
 		{key: AllowedServerTypes.Key(), in: []interface{}{"minecraft-java", " minecraft-java", "srcds", ""}, want: []string{"minecraft-java", "srcds"}},
 		{key: AllowedServerTypes.Key(), in: nil, want: []string{}},
 		{key: AllowedServerTypes.Key(), in: []interface{}{"bad type"}, wantErr: true},
