@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Minimal systemctl stand-in for testing the migration scripts in a container without
+# systemd. Units are read from /lib/systemd/system; "start" runs ExecStart in the
+# background as User= in WorkingDirectory=. State lives in $FAKE_SYSTEMD_STATE.
+#
+# Failure injection: touch "$FAKE_SYSTEMD_STATE/fail-start-<unit>" to make start fail.
+
+set -u
+STATE=${FAKE_SYSTEMD_STATE:-/run/fake-systemd}
+UNIT_DIR=${FAKE_SYSTEMD_UNITS:-/lib/systemd/system}
+mkdir -p "$STATE"
+echo "systemctl $*" >>"$STATE/calls.log"
+
+quiet=0
+now=0
+args=()
+for a in "$@"; do
+	case "$a" in
+	--quiet | -q) quiet=1 ;;
+	--now) now=1 ;;
+	--no-pager | --no-block) ;;
+	*) args+=("$a") ;;
+	esac
+done
+[ ${#args[@]} -ge 1 ] || exit 1
+cmd=${args[0]}
+unit=${args[1]:-}
+unit=${unit%.service}
+unit_file="$UNIT_DIR/$unit.service"
+
+say() { [ "$quiet" -eq 1 ] || echo "$@"; }
+
+pid_alive() {
+	[ -f "$STATE/$unit.pid" ] && kill -0 "$(cat "$STATE/$unit.pid")" 2>/dev/null
+}
+
+unit_value() { sed -n "s/^$1=//p" "$unit_file" | head -n 1; }
+
+do_start() {
+	[ -f "$unit_file" ] || { echo "Unit $unit.service not found." >&2; return 5; }
+	if [ -e "$STATE/fail-start-$unit" ]; then
+		echo "Job for $unit.service failed (injected)." >&2
+		return 1
+	fi
+	pid_alive && return 0
+	local exec_start user wd
+	exec_start=$(unit_value ExecStart)
+	user=$(unit_value User)
+	wd=$(unit_value WorkingDirectory)
+	[ -n "$wd" ] || wd=/
+	# shellcheck disable=SC2086
+	if [ -n "$user" ]; then
+		local group
+		group=$(unit_value Group)
+		[ -n "$group" ] || group=$user
+		# setpriv execs (unlike runuser), so the recorded pid is the service itself
+		setsid setpriv --reuid="$user" --regid="$group" --init-groups sh -c "cd '$wd' && exec $exec_start" >>"$STATE/$unit.log" 2>&1 </dev/null &
+	else
+		setsid sh -c "cd '$wd' && exec $exec_start" >>"$STATE/$unit.log" 2>&1 </dev/null &
+	fi
+	echo $! >"$STATE/$unit.pid"
+	sleep 1
+	if ! pid_alive; then
+		echo "Job for $unit.service failed, see $STATE/$unit.log" >&2
+		return 1
+	fi
+}
+
+do_stop() {
+	if pid_alive; then
+		local pid
+		pid=$(cat "$STATE/$unit.pid")
+		kill "$pid" 2>/dev/null
+		for _ in $(seq 1 50); do
+			kill -0 "$pid" 2>/dev/null || break
+			sleep 0.2
+		done
+		kill -9 "$pid" 2>/dev/null || true
+	fi
+	rm -f "$STATE/$unit.pid"
+}
+
+case "$cmd" in
+daemon-reload) exit 0 ;;
+cat)
+	[ -f "$unit_file" ] || { echo "No files found for $unit.service." >&2; exit 1; }
+	cat "$unit_file"
+	;;
+is-active)
+	if pid_alive; then say active; exit 0; fi
+	say inactive
+	exit 3
+	;;
+is-enabled)
+	if [ -e "$STATE/$unit.enabled" ]; then say enabled; exit 0; fi
+	say disabled
+	exit 1
+	;;
+enable)
+	[ -f "$unit_file" ] || { echo "Unit $unit.service not found." >&2; exit 1; }
+	touch "$STATE/$unit.enabled"
+	[ "$now" -eq 0 ] || do_start
+	;;
+disable)
+	rm -f "$STATE/$unit.enabled"
+	[ "$now" -eq 0 ] || do_stop
+	;;
+start) do_start ;;
+stop) do_stop ;;
+restart)
+	do_stop
+	do_start
+	;;
+*)
+	echo "fake systemctl: unsupported command $cmd" >&2
+	exit 1
+	;;
+esac

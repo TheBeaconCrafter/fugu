@@ -1,0 +1,20 @@
+{
+  "logs": "/var/log/fugu",
+  "panel": {
+    "database": {
+      "dialect": "sqlite3",
+      "url": "file:/var/lib/fugu/database.db?cache=shared"
+    },
+    "web": {
+      "files": "/var/www/fugu"
+    }
+  },
+  "daemon": {
+    "data": {
+      "root": "/var/lib/fugu"
+    }
+  },
+  "web": {
+    "host": "0.0.0.0:8080"
+  }
+}

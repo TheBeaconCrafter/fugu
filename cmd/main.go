@@ -53,6 +53,8 @@ func init() {
 		userCmd,
 		runServiceCmd,
 		dbCmd,
+		backupCmd,
+		migrateCmd,
 	)
 }
 
@@ -66,6 +68,9 @@ func setWorkDir() {
 }
 
 func loadConfig() {
+	if cmd, _, err := rootCmd.Find(os.Args[1:]); err == nil && cmd.Annotations[skipConfigLoadAnnotation] == "true" {
+		return
+	}
 	err := config.LoadConfigFile(configFile)
 	if err != nil {
 		fmt.Printf("Error loading config, this may impact features:\n%s\n", err.Error())

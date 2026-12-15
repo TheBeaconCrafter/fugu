@@ -28,6 +28,13 @@ var SystemConfigFiles = []string{
 	"/etc/pufferpanel/config.json",
 }
 
+// LocateConfigFile returns the config file used when none is given explicitly:
+// $FUGU_CONFIG, $PUFFER_CONFIG, /etc/fugu/config.json, /etc/pufferpanel/config.json,
+// then ./config.json.
+func LocateConfigFile() string {
+	return resolveConfigFile("", os.LookupEnv, fileExists)
+}
+
 func LoadConfigFile(configFile string) error {
 	configFile = resolveConfigFile(configFile, os.LookupEnv, fileExists)
 

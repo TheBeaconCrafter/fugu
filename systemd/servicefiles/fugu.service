@@ -1,0 +1,18 @@
+[Unit]
+Description=Fugu game server management panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+WorkingDirectory=/etc/fugu
+ExecStart=/usr/sbin/fugu runService --config /etc/fugu/config.json
+User=fugu
+Group=fugu
+TimeoutStopSec=5m
+OOMPolicy=continue
+Environment="GIN_MODE=release"
+Environment="PUFFER_CONFIG=/etc/fugu/config.json"
+
+[Install]
+WantedBy=multi-user.target
