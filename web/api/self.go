@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	uuid "github.com/gofrs/uuid/v5"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
@@ -28,30 +29,32 @@ func registerSelf(g *gin.RouterGroup) {
 
 	g.Handle("GET", "/otp", middleware.RequiresPermission(scopes.ScopeSelfEdit), getOtpStatus)
 	g.Handle("POST", "/otp", middleware.RequiresPermission(scopes.ScopeSelfEdit), startOtpEnroll)
-	g.Handle("PUT", "/otp", middleware.RequiresPermission(scopes.ScopeSelfEdit), validateOtpEnroll)
+	g.Handle("PUT", "/otp", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.otp.enable", audit.TargetUser, ""), validateOtpEnroll)
 	g.Handle("OPTIONS", "/otp", response.CreateOptions("GET", "POST", "PUT"))
 
-	g.Handle("POST", "/otp/recovery", middleware.RequiresPermission(scopes.ScopeSelfEdit), regenerateOtpRecoveryCodes)
-	g.Handle("DELETE", "/otp/:token", middleware.RequiresPermission(scopes.ScopeSelfEdit), disableOtp)
+	g.Handle("POST", "/otp/recovery", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.otp.recovery_regenerate", audit.TargetUser, ""), regenerateOtpRecoveryCodes)
+	g.Handle("DELETE", "/otp/:token", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.otp.disable", audit.TargetUser, ""), disableOtp)
 	g.Handle("OPTIONS", "/otp/:token", response.CreateOptions("POST", "DELETE"))
 
 	g.Handle("GET", "/passkey", middleware.RequiresPermission(scopes.ScopeSelfEdit), getPasskeys)
 	g.Handle("POST", "/passkey", middleware.RequiresPermission(scopes.ScopeSelfEdit), startPasskeyEnroll)
-	g.Handle("PUT", "/passkey", middleware.RequiresPermission(scopes.ScopeSelfEdit), validatePasskeyEnroll)
+	g.Handle("PUT", "/passkey", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.passkey.add", audit.TargetUser, ""), validatePasskeyEnroll)
 	g.Handle("OPTIONS", "/passkey", response.CreateOptions("GET", "OPTIONS", "PUT"))
 
-	g.Handle("DELETE", "/passkey/:id", middleware.RequiresPermission(scopes.ScopeSelfEdit), deletePasskey)
+	g.Handle("DELETE", "/passkey/:id", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.passkey.delete", audit.TargetUser, ""), deletePasskey)
 	g.Handle("OPTIONS", "/passkey/:id", response.CreateOptions("DELETE"))
 
-	g.Handle("PUT", "/passwordless/:value", middleware.RequiresPermission(scopes.ScopeSelfEdit), setPasswordlessLogin)
+	g.Handle("PUT", "/passwordless/:value", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.OnSuccess("self.passwordless.change", audit.TargetUser, "", "value"), setPasswordlessLogin)
 	g.Handle("OPTIONS", "/passwordless/:value", response.CreateOptions("PUT"))
 
 	g.Handle("GET", "/oauth2", middleware.RequiresPermission(scopes.ScopeSelfClients), getPersonalOAuth2Clients)
-	g.Handle("POST", "/oauth2", middleware.RequiresPermission(scopes.ScopeSelfClients), createPersonalOAuth2Client)
+	g.Handle("POST", "/oauth2", middleware.RequiresPermission(scopes.ScopeSelfClients), audit.OnSuccess("self.client.create", audit.TargetClient, ""), createPersonalOAuth2Client)
 	g.Handle("OPTIONS", "/oauth2", response.CreateOptions("GET", "POST"))
 
-	g.Handle("DELETE", "/oauth2/:clientId", middleware.RequiresPermission(scopes.ScopeSelfClients), deletePersonalOAuth2Client)
+	g.Handle("DELETE", "/oauth2/:clientId", middleware.RequiresPermission(scopes.ScopeSelfClients), audit.OnSuccess("self.client.delete", audit.TargetClient, "clientId"), deletePersonalOAuth2Client)
 	g.Handle("OPTIONS", "/oauth2/:clientId", response.CreateOptions("DELETE"))
+
+	registerSelfSessions(g)
 }
 
 // @Summary Get your user info
@@ -127,6 +130,17 @@ func updateSelf(c *gin.Context) {
 
 	if err := us.Update(user); response.HandleError(c, err, http.StatusInternalServerError) {
 		return
+	}
+
+	if passwordChanged {
+		//a new password satisfies an administrator's "change password on next login" requirement
+		if err := (&services.UserSecurity{DB: db}).SetPasswordResetRequired(user.ID, false); err != nil {
+			logging.Error.Printf("clearing password reset flag: %s", err)
+		}
+		audit.Record(c, audit.Entry{Action: "user.password.change", TargetType: audit.TargetUser, TargetId: strconv.FormatUint(uint64(user.ID), 10), TargetName: user.Username})
+	}
+	if oldEmail != "" {
+		audit.Record(c, audit.Entry{Action: "user.email.change", TargetType: audit.TargetUser, TargetId: strconv.FormatUint(uint64(user.ID), 10), TargetName: user.Username})
 	}
 
 	if oldEmail != "" {

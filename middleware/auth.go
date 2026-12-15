@@ -3,12 +3,14 @@ package middleware
 import (
 	"errors"
 	"github.com/gin-gonic/gin"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"gorm.io/gorm"
 	"net/http"
 	"strings"
+	"time"
 )
 
 var noLogin = []string{"/auth/", "/error/", "/api/config"}
@@ -89,9 +91,40 @@ func AuthMiddleware(c *gin.Context) {
 	}
 
 	if sess.UserId != nil {
+		//Fugu: suspended or manually locked accounts lose every session and token at once
+		sec, err := (&services.UserSecurity{DB: db}).Get(*sess.UserId)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		if services.BlocksSessions(sec, time.Now()) {
+			_ = ss.Expire(token)
+			c.Header(WWWAuthenticateHeader, WWWAuthenticateHeaderContents)
+			c.AbortWithStatusJSON(http.StatusUnauthorized, &pufferpanel.ErrorResponse{Error: pufferpanel.FromError(services.LoginError(sec, time.Now()))})
+			return
+		}
+		//users that must change their password may only reach what is needed to do so
+		if sec.PasswordResetRequired && sess.ClientId == nil && !allowedDuringPasswordChange(c.Request.Method, c.Request.URL.Path) {
+			c.AbortWithStatusJSON(http.StatusForbidden, &pufferpanel.ErrorResponse{Error: pufferpanel.ErrPasswordChangeRequired})
+			return
+		}
+
 		c.Set("user", &sess.User)
 	}
 	if sess.ClientId != nil {
 		c.Set("client", &sess.Client)
 	}
+}
+
+// allowedDuringPasswordChange lists what a user flagged with "change password on next login" may still call:
+// their own account (to read it and change the password), their UI settings, and logout/reauth.
+func allowedDuringPasswordChange(method, path string) bool {
+	switch {
+	case path == "/api/self" && (method == http.MethodGet || method == http.MethodPut):
+		return true
+	case path == "/api/userSettings" && method == http.MethodGet:
+		return true
+	case strings.HasPrefix(path, "/auth/"):
+		return true
+	}
+	return false
 }

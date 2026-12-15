@@ -1,0 +1,14 @@
+<html>
+<head>
+    <title>{{ .COMPANY_NAME }} - Invitation</title>
+</head>
+<body>
+<h1>{{ .COMPANY_NAME }} - Invitation</h1>
+<p>Hello there! An account has been created for you on {{ .COMPANY_NAME }}.</p>
+<p>To choose your password and sign in, please click the following button. The link can be used once and expires in 7 days.</p>
+<button><a href="{{ .INVITE_LINK }}">Set password</a></button>
+<p>If you are not able to click the button, copy and paste the following into your browser: <a
+            href="{{ .INVITE_LINK }}">{{ .INVITE_LINK }}</a></p>
+<p>Thanks!<br/>{{ .COMPANY_NAME }}</p>
+</body>
+</html>

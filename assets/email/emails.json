@@ -51,6 +51,10 @@
     "subject": "You have been removed from a server",
     "body": "removed-from-server.html"
   },
+  "accountInvite": {
+    "subject": "You have been invited",
+    "body": "account-invite.html"
+  },
   "test": {
     "subject": "Email Test",
     "body": "test.html"
