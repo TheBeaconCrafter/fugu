@@ -145,6 +145,8 @@ fi
 log "stopping and disabling $FUGU_SERVICE"
 sc stop "$FUGU_SERVICE" || warn "could not stop $FUGU_SERVICE"
 sc disable "$FUGU_SERVICE" || warn "could not disable $FUGU_SERVICE"
+# clear a "failed" state (e.g. fugu crashed), it would keep the system "degraded"
+sc reset-failed "$FUGU_SERVICE" >/dev/null 2>&1 || true
 
 if [ -x "$FUGU_BIN" ]; then
 	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back || warn "could not mark the migration as rolled back"

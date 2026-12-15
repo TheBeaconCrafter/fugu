@@ -81,7 +81,7 @@ do_stop() {
 }
 
 case "$cmd" in
-daemon-reload) exit 0 ;;
+daemon-reload | reset-failed) exit 0 ;;
 cat)
 	[ -f "$unit_file" ] || { echo "No files found for $unit.service." >&2; exit 1; }
 	cat "$unit_file"
