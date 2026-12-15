@@ -138,7 +138,58 @@ login $UPSTREAM "$D"; check $? "upstream: login on the fugu database"
 if [ "$DB_DIALECT" = sqlite3 ]; then
 	step "sqlite schema differences (only additions are expected)"
 	echo "--- upstream vs upgraded by fugu"
-	diff "$W/schema-upstream.txt" "$W/schema-upgraded.txt" | grep '^<' && check 1 "upgrade removed or changed schema objects"
+	# ALTER TABLE ADD COLUMN makes sqlite insert the column into the stored CREATE TABLE text
+	# (after the last column, before table constraints). A table counts as unchanged when
+	# its upgraded text is the upstream text plus one inserted run of column definitions,
+	# each nullable or with a default. Anything else is a break.
+	if ! python3 - "$W/schema-upstream.txt" "$W/schema-upgraded.txt" <<'PY'
+import re, sys
+old = [l.rstrip("\n") for l in open(sys.argv[1])]
+new = [l.rstrip("\n") for l in open(sys.argv[2])]
+# before table constraints: " `c` def," each; at the end of the list: ", `c` def" each
+col = re.compile(r" `[a-z0-9_]+` [^,`]*,")
+tail = re.compile(r", `[a-z0-9_]+` [^,`]*")
+
+def added_columns(before, after):
+    p = 0
+    while p < min(len(before), len(after)) and before[p] == after[p]:
+        p += 1
+    s = 0
+    while s < min(len(before), len(after)) - p and before[-1 - s] == after[-1 - s]:
+        s += 1
+    if p + s != len(before):
+        return None
+    middle = after[p:len(after) - s]
+    defs = col.findall(middle)
+    if not defs or "".join(defs) != middle:
+        defs = tail.findall(middle)
+        if not defs or "".join(defs) != middle:
+            return None
+    if any("NOT NULL" in d and "DEFAULT" not in d for d in defs):
+        return None
+    return middle
+
+bad = 0
+for line in old:
+    if line in new:
+        continue
+    head = line.partition(" CREATE ")[0]
+    match = None
+    if head.startswith("table "):
+        for n in new:
+            if n.startswith(head + " CREATE "):
+                match = added_columns(line, n)
+                break
+    if match:
+        print("  " + head + ": columns added:" + match.rstrip(","))
+    else:
+        print("< " + line)
+        bad = 1
+sys.exit(bad)
+PY
+	then
+		check 1 "upgrade removed or changed schema objects"
+	fi
 	echo "--- upgraded by fugu vs rolled back to upstream"
 	diff "$W/schema-upgraded.txt" "$W/schema-rolledback.txt" && echo "(identical)"
 
