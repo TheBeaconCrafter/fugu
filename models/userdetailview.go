@@ -126,6 +126,8 @@ type BulkUserRequest struct {
 	Scopes  []string `json:"scopes"`
 } //@name BulkUserRequest
 
+	// TransferTo, for delete: move each user's server access to this user first (needs users.perms.edit).
+	TransferTo uint `json:"transferTo,omitempty"`
 type BulkUserResult struct {
 	Id    uint               `json:"id"`
 	Ok    bool               `json:"ok"`

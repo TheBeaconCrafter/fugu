@@ -612,6 +612,23 @@ func bulkUsers(c *gin.Context) {
 	}
 
 	//validate the action's arguments once, before touching any user
+	var transferUser *models.User
+	if req.TransferTo != 0 {
+		if req.Action != "delete" {
+			response.HandleError(c, pufferpanel.ErrInvalidField("transferTo"), http.StatusBadRequest)
+			return
+		}
+		for _, id := range req.UserIds {
+			if id == req.TransferTo {
+				response.HandleError(c, pufferpanel.ErrInvalidField("transferTo"), http.StatusBadRequest)
+				return
+			}
+		}
+		if transferUser, err = transferTarget(db, actor, req.TransferTo); err != nil {
+			handleDoError(c, err)
+			return
+		}
+	}
 	var roles []*models.Role
 	var replace bool
 	var scopeList []*scopes.Scope
@@ -657,7 +674,11 @@ func bulkUsers(c *gin.Context) {
 			case "activate":
 				err = doSetStatus(c, db, actor, user, models.UserStatusActive, "")
 			case "delete":
-				err = doDeleteUser(c, db, actor, user)
+				if transferUser != nil {
+					err = doDeleteUserTransfer(c, db, actor, user, transferUser)
+				} else {
+					err = doDeleteUser(c, db, actor, user)
+				}
 			case "assignRoles":
 				err = doApplyRoles(c, db, actor, user, roles, replace)
 			case "addScopes":
@@ -684,11 +705,15 @@ func bulkUsers(c *gin.Context) {
 		resp.Results = append(resp.Results, result)
 	}
 
-	audit.Record(c, audit.Entry{Action: "user.bulk", TargetType: audit.TargetUser, Details: map[string]interface{}{
+	details := map[string]interface{}{
 		"action":    req.Action,
 		"users":     len(resp.Results),
 		"succeeded": resp.Succeeded,
 		"failed":    resp.Failed,
-	}})
+	}
+	if transferUser != nil {
+		details["transferTo"] = transferUser.ID
+	}
+	audit.Record(c, audit.Entry{Action: "user.bulk", TargetType: audit.TargetUser, Details: details})
 	c.JSON(http.StatusOK, resp)
 }
