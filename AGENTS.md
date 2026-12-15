@@ -141,6 +141,13 @@ You **may add** (new endpoints, new optional JSON fields, new config keys with
 safe defaults, `FUGU_*` env vars as aliases next to `PUFFER_*`, new CLI
 commands). You **may not remove or rename** anything in the list above.
 
+Golden tests guard this: `web/testdata/routes.golden` (routes, handler chains,
+required scopes) and `testdata/contract.golden` (JSON/gorm/yaml field names).
+An intentional, additive change regenerates them (`go test ./web -run
+TestRouteTableGolden -update-routes`, `go test . -run TestWireContractGolden
+-update-contract`); any other diff is a break.
+`make test-upstream-compat` mixes Fugu with real upstream binaries in Docker.
+
 ## 4. Commit messages
 
 Small, logical commits. Format, exactly:
