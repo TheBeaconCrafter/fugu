@@ -986,7 +986,7 @@ type AbuseIP struct {
 	ConfidenceScore int64           `json:"confidenceScore"`
 	Whitelisted     bool            `json:"whitelisted"`
 	Blacklisted     bool            `json:"blacklisted"`
-	Data            json.RawMessage `json:"data"`
+	Data            json.RawMessage `json:"data" swaggertype:"object"`
 	LastChecked     *int64          `json:"lastChecked"`
 }
 
