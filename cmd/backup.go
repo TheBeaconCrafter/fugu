@@ -56,7 +56,11 @@ By default everything goes back to where it came from. With --target-config and/
 and config folder are moved under the new data root unless --logs-dir/--web-dir are given.
 
 A non-empty target is never overwritten without --force. With --force a safety backup
-of the existing data is written first (next to the archive, or to --safety-dir).
+of the existing data is written first (next to the archive, or to --safety-dir). Nothing
+is cleared unless the restored data fits on the target disks.
+
+Running as root, files get back the owners recorded in the archive; --owner instead
+chowns what the restore wrote (never system folders or unrelated files next to it).
 
 Stop the panel service before restoring over an existing installation.`,
 	Args:        cobra.ExactArgs(1),
@@ -114,7 +118,7 @@ func init() {
 	r.BoolVar(&restoreForce, "force", false, "replace a non-empty target (a safety backup is taken first)")
 	r.BoolVar(&restoreDryRun, "dry-run", false, "only show what would be restored")
 	r.StringVar(&restoreSafetyDir, "safety-dir", "", "folder for the automatic safety backup (default: the archive's folder)")
-	r.StringVar(&restoreOwner, "owner", "", "chown restored files to user[:group]")
+	r.StringVar(&restoreOwner, "owner", "", "chown restored files to user[:group] (default: as root, the owners recorded in the archive)")
 	r.BoolVar(&restoreSkipDB, "skip-db-import", false, "do not import a JSON lines database export into the configured external database")
 }
 

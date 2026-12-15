@@ -68,6 +68,8 @@ add a note saying so.
   `/var/lib/fugu`, `/var/log/fugu` and `/var/www/fugu` after a mandatory
   backup, without modifying the PufferPanel files (`backup/migrate.go`,
   `cmd/migrate.go`).
+- `database.Models()` (additive) exposes the model list so JSON lines imports
+  into MySQL/PostgreSQL follow the foreign key order.
 - `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
   for Debian hosts, with automatic rollback, and an end-to-end test in
   `scripts/test/`.

@@ -100,6 +100,13 @@ type seenEntry struct {
 }
 
 func entryType(hdr *tar.Header) (string, error) {
+	// GNU PAX sparse files arrive as regular files whose logical size can be anything;
+	// Fugu never writes them (the old GNU 'S' type is refused below)
+	for k := range hdr.PAXRecords {
+		if strings.HasPrefix(k, "GNU.sparse.") {
+			return "", invalid("sparse entry %s is not supported", hdr.Name)
+		}
+	}
 	switch hdr.Typeflag {
 	case tar.TypeReg, tar.TypeRegA:
 		return TypeFile, nil

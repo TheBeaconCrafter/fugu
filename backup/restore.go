@@ -59,6 +59,10 @@ type RestoreOptions struct {
 	Owner string
 
 	Log func(format string, args ...interface{})
+
+	// preserveOwner applies the owners recorded in the archive (set by Restore when it
+	// runs as root and no Owner is given).
+	preserveOwner bool
 }
 
 func (o *RestoreOptions) logf(format string, args ...interface{}) {
@@ -95,7 +99,12 @@ type RestorePlan struct {
 	DatabaseNote  string          `json:"databaseNote,omitempty"`
 	Conflicts     []string        `json:"conflicts,omitempty"`
 	importDB      bool
+	// configOwner is the archived owner of config.json (set during extraction)
+	configOwner *owner
 }
+
+// owner is a numeric uid/gid pair.
+type owner struct{ uid, gid int }
 
 // RestoreResult is returned by Restore.
 type RestoreResult struct {
@@ -140,6 +149,18 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		return res, nil
 	}
 
+	// folders around the restored data that this restore creates (and may therefore chown)
+	var configDir string
+	if plan.ConfigPath != "" {
+		configDir = filepath.Dir(plan.ConfigPath)
+	}
+	var dataRoot string
+	if plan.Layout != nil {
+		dataRoot = plan.Layout.DataRoot
+	}
+	created := missingPaths(configDir, plan.LogsDir, dataRoot)
+	opts.preserveOwner = opts.Owner == "" && canChown()
+
 	// paths we are about to wipe
 	var wipe []string
 	for _, c := range plan.Conflicts {
@@ -173,6 +194,13 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		out := UniqueArchivePath(dir, "fugu-safety")
 		opts.logf("target not empty, writing safety backup to %s", out)
 		sopts := CreateOptions{Output: out, IncludeServers: true, IncludeBackups: true, IncludeCache: true, IncludeBinaries: true, Log: opts.Log}
+		var written []string
+		// the database the import replaces is the one of the restored config
+		dbConflict := false
+		for _, c := range plan.Conflicts {
+			dbConflict = dbConflict || c == "database"
+		}
+		dbCovered := false
 		if _, err := os.Stat(plan.ConfigPath); plan.ConfigPath != "" && err == nil {
 			sopts.ConfigPath = plan.ConfigPath
 			sopts.BaseDir = plan.Layout.BaseDir
@@ -181,26 +209,46 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 			if _, err := Create(sopts); err != nil {
 				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 			}
-			res.SafetyBackup = out
+			written = append(written, out)
 			if extra := pathsNotCoveredBy(plan.ConfigPath, plan.Layout.BaseDir, wipe); len(extra) > 0 {
 				out2 := strings.TrimSuffix(out, ".tar.gz") + "-paths.tar.gz"
 				if _, err := Create(CreateOptions{Output: out2, Paths: extra, Log: opts.Log}); err != nil {
 					return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 				}
-				res.SafetyBackup += ", " + out2
+				written = append(written, out2)
 			}
-		} else {
+			if old, err := LoadLayout(plan.ConfigPath, plan.Layout.BaseDir); err == nil && sameDatabase(old, plan.Layout) {
+				dbCovered = true
+			}
+		} else if len(wipe) > 0 {
 			sopts.Paths = wipe
 			if _, err := Create(sopts); err != nil {
 				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 			}
-			res.SafetyBackup = out
+			written = append(written, out)
 		}
+		if dbConflict && !dbCovered {
+			out3 := strings.TrimSuffix(out, ".tar.gz") + "-database.tar.gz"
+			if err := safetyBackupDatabase(plan, dir, out3, opts.Log); err != nil {
+				return res, fmt.Errorf("safety backup of the database failed, nothing was changed: %w", err)
+			}
+			written = append(written, out3)
+		}
+		res.SafetyBackup = strings.Join(written, ", ")
 	}
 
+	dirTargets := map[string]bool{}
+	for _, t := range plan.Targets {
+		if t.Component.Kind == TypeDir {
+			dirTargets[t.Target] = true
+		}
+	}
+	if err := checkFreeSpace(plan, wipe, dirTargets, opts.logf); err != nil {
+		return res, err
+	}
 	for _, w := range wipe {
 		opts.logf("clearing %s", w)
-		if err := clearPath(w); err != nil {
+		if err := clearPath(w, dirTargets[w]); err != nil {
 			return res, err
 		}
 	}
@@ -228,11 +276,70 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 	}
 
 	if opts.Owner != "" {
-		if err := chownTargets(plan, opts.Owner); err != nil {
+		if err := chownTargets(plan, opts.Owner, created); err != nil {
+			return res, err
+		}
+	} else if opts.preserveOwner {
+		if err := chownGenerated(plan, created); err != nil {
 			return res, err
 		}
 	}
 	return res, nil
+}
+
+// missingPaths returns the subset of paths that do not exist yet.
+func missingPaths(paths ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Lstat(p); os.IsNotExist(err) {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// sameDatabase reports whether two layouts use the same database.
+func sameDatabase(a, b *Layout) bool {
+	if a.DBDialect != b.DBDialect {
+		return false
+	}
+	if a.DBDialect == "sqlite3" {
+		return a.SQLitePath == b.SQLitePath
+	}
+	return a.DBURL == b.DBURL
+}
+
+// safetyBackupDatabase archives the database the restore is about to replace, together
+// with the config that points at it (recorded at the restore's config path), so that
+// restoring the safety backup in place brings the database back.
+func safetyBackupDatabase(plan *RestorePlan, dir, out string, log func(string, ...interface{})) error {
+	data, err := plan.Config.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".fugu-safety-config-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	_, err = Create(CreateOptions{
+		ConfigPath: tmp.Name(), BaseDir: plan.Layout.BaseDir, Output: out,
+		databaseOnly: true, recordConfigPath: plan.ConfigPath, Log: log,
+	})
+	return err
 }
 
 // BuildRestorePlan computes targets, config rewrites and conflicts without changing anything.
@@ -247,6 +354,11 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		// (optionally remapped) original location
 		plan.Mappings = mapper
 		for _, c := range m.Components {
+			if c.Role != RoleGenericDir {
+				// only "path" components carry a validated absolute source path
+				plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Skip: "role " + c.Role + " has no target in an archive without config.json"})
+				continue
+			}
 			t, _ := mapper.Rewrite(c.SourcePath)
 			plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Target: t})
 		}
@@ -303,12 +415,15 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 	if oldL.BaseDir != filepath.Dir(oldL.ConfigPath) {
 		mapper = append(mapper, PathMapping{From: oldL.BaseDir, To: newBase})
 	}
+	// explicitly requested locations, applied even when config.json relies on defaults
+	explicit := map[string]string{}
 	if opts.LogsDir != "" {
 		abs, err := filepath.Abs(opts.LogsDir)
 		if err != nil {
 			return nil, err
 		}
 		mapper = append(mapper, PathMapping{From: oldL.Logs, To: abs})
+		explicit[KeyLogs] = abs
 	}
 	if opts.WebDir != "" {
 		abs, err := filepath.Abs(opts.WebDir)
@@ -316,6 +431,7 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 			return nil, err
 		}
 		mapper = append(mapper, PathMapping{From: oldL.WebFiles, To: abs})
+		explicit[KeyWebFiles] = abs
 	}
 	plan.Mappings = mapper
 	relocateUnmapped := opts.RelocateUnmapped || newRoot != oldL.DataRoot || newConfigPath != oldL.ConfigPath
@@ -339,6 +455,10 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		KeySftpKey: oldL.SftpKey, KeyWebFiles: oldL.WebFiles, KeyEmailTemplates: oldL.EmailTemplates, KeyLogs: oldL.Logs,
 	}
 	for _, key := range sortedKeys(oldPaths) {
+		if v, ok := explicit[key]; ok {
+			setPath(key, v)
+			continue
+		}
 		raw := oldCfg.GetString(key)
 		if raw == "" || !filepath.IsAbs(raw) {
 			continue // relative (or default) values follow the new root / base dir automatically
@@ -464,7 +584,7 @@ func targetDatabaseHasData(l *Layout) (bool, error) {
 			return false, nil
 		}
 	}
-	db, err := OpenDatabase(l)
+	db, err := openDatabaseForInspection(l)
 	if err != nil {
 		return false, err
 	}
@@ -486,6 +606,13 @@ func findConflicts(targets []RestoreTarget) []string {
 		fi, err := os.Lstat(t.Target)
 		if err != nil {
 			continue
+		}
+		if fi.Mode()&os.ModeSymlink != 0 && t.Component.Kind == TypeDir {
+			// a folder that is a symlink (e.g. a data root on another disk) is restored
+			// into, so what matters is the folder it points to
+			if st, err := os.Stat(t.Target); err == nil && st.IsDir() {
+				fi = st
+			}
 		}
 		if !fi.IsDir() {
 			out = append(out, t.Target)
@@ -552,17 +679,28 @@ func checkWipeAllowed(p string) error {
 	if !filepath.IsAbs(p) || protectedPaths[p] {
 		return fmt.Errorf("refusing to replace contents of %s", p)
 	}
+	// clearPath empties the folder a symlink points to, so check that one as well
+	if real, err := filepath.EvalSymlinks(p); err == nil && protectedPaths[filepath.Clean(real)] {
+		return fmt.Errorf("refusing to replace contents of %s (a link to %s)", p, real)
+	}
 	return nil
 }
 
 // clearPath removes a file, or the contents of a directory (keeping the directory itself).
-func clearPath(p string) error {
+// A symlink to a directory is kept and the directory it points to is emptied, so a data
+// root living on another disk stays there.
+func clearPath(p string, followDirLink bool) error {
 	fi, err := os.Lstat(p)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 && followDirLink {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			fi = st
+		}
 	}
 	if !fi.IsDir() {
 		return os.Remove(p)
@@ -600,10 +738,30 @@ func writeConfig(p string, cfg ConfigMap) error {
 		_ = tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), p)
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(p))
+}
+
+// syncDir makes a rename or file creation in dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := d.Sync(); err != nil && !errors.Is(err, os.ErrInvalid) {
+		return err
+	}
+	return nil
 }
 
 type pendingDir struct {
@@ -669,6 +827,34 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 
 	var dirs []pendingDir
 	var links []createdLink
+	owners := map[string]int{}
+	lookupID := func(kind, name string, fallback int) int {
+		if name == "" {
+			return fallback
+		}
+		key := kind + ":" + name
+		if id, ok := owners[key]; ok {
+			return id
+		}
+		id := fallback
+		if kind == "u" {
+			if u, err := user.Lookup(name); err == nil {
+				if n, err := strconv.Atoi(u.Uid); err == nil {
+					id = n
+				}
+			}
+		} else if g, err := user.LookupGroup(name); err == nil {
+			if n, err := strconv.Atoi(g.Gid); err == nil {
+				id = n
+			}
+		}
+		owners[key] = id
+		return id
+	}
+	// archived owner of an entry: by name when that user exists here, else by number (like tar)
+	entryOwner := func(hdr *tar.Header) owner {
+		return owner{uid: lookupID("u", hdr.Uname, hdr.Uid), gid: lookupID("g", hdr.Gname, hdr.Gid)}
+	}
 	for {
 		hdr, err := a.tr.Next()
 		if err == io.EOF {
@@ -692,6 +878,10 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 		t, ok := targets[compName]
 		if !ok {
 			return invalid("entry %s belongs to unknown component", name)
+		}
+		if t.Component.Role == RoleConfig && t.Skip == "" && hdr.Typeflag == tar.TypeReg {
+			o := entryOwner(hdr)
+			plan.configOwner = &o
 		}
 		if t.Skip != "" || t.Component.Role == RoleConfig || t.Component.Role == RoleDBJSONL {
 			continue
@@ -732,6 +922,12 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				}
 			}
 			dirs = append(dirs, pendingDir{root: root, rel: relPath, full: full, mode: fileMode(hdr.Mode), mtime: hdr.ModTime})
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+			}
 		case TypeFile:
 			if d := filepath.Dir(relPath); d != "." {
 				if err := root.MkdirAll(d, 0750); err != nil {
@@ -779,6 +975,14 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 			if err := root.Chtimes(relPath, hdr.ModTime, hdr.ModTime); err != nil {
 				return err
 			}
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+				// chown clears setuid/setgid, but those are never restored anyway; the
+				// sticky bit and permissions survive
+			}
 		case TypeSymlink:
 			if hdr.Linkname != exp.Link {
 				return invalid("symlink %s changed since verification", name)
@@ -800,6 +1004,19 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				return err
 			}
 			links = append(links, createdLink{full: full, link: hdr.Linkname, compRoot: compRoot})
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	// everything extracted must be on disk before config.json pointing at it is written
+	for _, r := range roots {
+		if err := syncFilesystem(r); err != nil {
+			return fmt.Errorf("flushing restored data to disk: %w", err)
 		}
 	}
 
@@ -978,32 +1195,113 @@ func ParseOwner(owner string) (int, int, error) {
 	return uid, gid, nil
 }
 
-func chownTargets(plan *RestorePlan, owner string) error {
-	uid, gid, err := ParseOwner(owner)
+// chownTargets gives everything the restore wrote to owner. Restored components are
+// chowned recursively (they were empty or cleared before); the config file and database
+// files individually; the folders around them (config, logs, data root) only when this
+// restore created them, so that e.g. --target-config /etc/config.json never hands /etc
+// to the service user. System folders are never chowned.
+func chownTargets(plan *RestorePlan, ownerSpec string, created map[string]bool) error {
+	uid, gid, err := ParseOwner(ownerSpec)
 	if err != nil {
-		return fmt.Errorf("resolving owner %q: %w", owner, err)
+		return fmt.Errorf("resolving owner %q: %w", ownerSpec, err)
 	}
-	var paths []string
+	var recursive, single []string
 	for _, t := range plan.Targets {
 		if t.Skip == "" && t.Component.Role != RoleDBJSONL && t.Target != "" {
-			paths = append(paths, t.Target)
+			p := t.Target
+			if t.Component.Kind == TypeDir {
+				// restored into the folder a symlinked target points at (WalkDir would
+				// stop at the link)
+				if real, err := filepath.EvalSymlinks(p); err == nil {
+					p = real
+				}
+			}
+			recursive = append(recursive, p)
 		}
 	}
+	single = append(single, generatedFiles(plan)...)
+	for p := range created {
+		single = append(single, p)
+	}
+	if err := chownPaths(uid, gid, recursive); err != nil {
+		return err
+	}
+	return chownSingle(uid, gid, single)
+}
+
+// generatedFiles lists files the restore writes itself rather than extracts.
+func generatedFiles(plan *RestorePlan) []string {
+	var out []string
 	if plan.ConfigPath != "" {
-		paths = append(paths, plan.ConfigPath, filepath.Dir(plan.ConfigPath))
+		out = append(out, plan.ConfigPath)
 	}
-	if plan.LogsDir != "" {
-		paths = append(paths, plan.LogsDir)
+	if plan.Layout != nil && plan.Layout.SQLitePath != "" {
+		for _, s := range []string{"", "-wal", "-shm"} {
+			out = append(out, plan.Layout.SQLitePath+s)
+		}
 	}
+	return out
+}
+
+// chownGenerated is used when archived owners are applied: files and folders the restore
+// generated itself get the archived owner of config.json (the config) or of the restored
+// data root (database import, created config/logs folders), which is the service user.
+func chownGenerated(plan *RestorePlan, created map[string]bool) error {
+	var svc *owner
 	if plan.Layout != nil {
-		paths = append(paths, plan.Layout.DataRoot)
-		if plan.Layout.SQLitePath != "" {
-			for _, s := range []string{"", "-wal", "-shm"} {
-				paths = append(paths, plan.Layout.SQLitePath+s)
+		// a data root only created (by MkdirAll) during this restore says nothing
+		trustworthy := plan.hasDataRootComponent() || !created[plan.Layout.DataRoot]
+		if fi, err := os.Lstat(plan.Layout.DataRoot); err == nil && trustworthy {
+			if uid, gid, ok := fileOwner(fi); ok {
+				svc = &owner{uid, gid}
 			}
 		}
 	}
-	return chownPaths(uid, gid, paths)
+	if plan.configOwner != nil && plan.ConfigPath != "" {
+		if err := chownSingle(plan.configOwner.uid, plan.configOwner.gid, []string{plan.ConfigPath}); err != nil {
+			return err
+		}
+	}
+	if svc == nil {
+		return nil
+	}
+	var single []string
+	if plan.importDB && plan.Layout.SQLitePath != "" {
+		for _, s := range []string{"", "-wal", "-shm"} {
+			single = append(single, plan.Layout.SQLitePath+s)
+		}
+	}
+	for p := range created {
+		if p != plan.Layout.DataRoot {
+			single = append(single, p)
+		}
+	}
+	return chownSingle(svc.uid, svc.gid, single)
+}
+
+func (p *RestorePlan) hasDataRootComponent() bool {
+	for _, t := range p.Targets {
+		if t.Component.Role == RoleDataRoot && t.Skip == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// chownSingle chowns each existing path itself (not recursively), skipping system folders.
+func chownSingle(uid, gid int, paths []string) error {
+	for _, p := range paths {
+		if protectedPaths[filepath.Clean(p)] {
+			continue
+		}
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		if err := os.Lchown(p, uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ChownPaths recursively chowns the given paths (missing ones are ignored) to owner,
@@ -1018,6 +1316,9 @@ func ChownPaths(owner string, paths ...string) error {
 
 func chownPaths(uid, gid int, paths []string) error {
 	for _, p := range paths {
+		if protectedPaths[filepath.Clean(p)] {
+			return fmt.Errorf("refusing to recursively chown system folder %s", p)
+		}
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}
