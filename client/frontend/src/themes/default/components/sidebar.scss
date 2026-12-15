@@ -92,7 +92,7 @@
     overflow-x: hidden;
     overflow-y: auto;
     margin-bottom: auto;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-3);
     scrollbar-width: thin;
   }
 
@@ -105,15 +105,14 @@
   }
 
   .sidebar-group + .sidebar-group {
-    margin-top: var(--space-3);
+    margin-top: var(--space-4);
   }
 
+  // sentence case, quiet; never tracked uppercase
   .sidebar-group-title {
-    padding: var(--space-3) var(--space-3) var(--space-1);
+    padding: var(--space-2) var(--space-2) var(--space-1);
     font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-weight: var(--weight-medium);
     color: var(--fg-subtle);
     white-space: nowrap;
     overflow: hidden;
@@ -141,9 +140,9 @@
 
     .list-item {
       position: relative;
-      height: 2.375rem;
-      padding: 0 var(--space-3);
-      gap: var(--space-3);
+      height: 2rem;
+      padding: 0 var(--space-2);
+      gap: 0.625rem;
       color: var(--fg-muted);
       white-space: nowrap;
       @include interactive-transition(background-color, color);
@@ -156,7 +155,7 @@
       margin: 0;
       display: flex;
       .icon {
-        font-size: 1.25rem;
+        font-size: 1.125rem;
         line-height: 1;
         &::before {
           color: var(--fg-subtle);
@@ -179,23 +178,12 @@
       }
     }
 
+    // active: a neutral pill and full ink. No accent fill, no edge bar.
     .active .list-item, .nav-active .list-item {
-      background-color: var(--accent-soft);
+      background-color: var(--nav-active);
       color: var(--fg);
-      font-weight: var(--weight-semibold);
       .icon::before {
-        color: var(--accent-text);
-      }
-      // active indicator bar
-      &::before {
-        content: '';
-        position: absolute;
-        top: 0.5rem;
-        bottom: 0.5rem;
-        left: calc(-1 * var(--space-3));
-        width: 3px;
-        border-radius: 0 3px 3px 0;
-        background-color: var(--accent);
+        color: var(--fg);
       }
     }
   }
@@ -215,11 +203,6 @@
 .sidebar.right {
   right: 0;
   border-left: 1px solid var(--border);
-  .list .active .list-item::before, .list .nav-active .list-item::before {
-    left: auto;
-    right: calc(-1 * var(--space-3));
-    border-radius: 3px 0 0 3px;
-  }
 }
 
 // collapsed to icons (desktop)
@@ -328,7 +311,8 @@
     // the max-width comes from the row mixin (72rem, 96rem on large unscaled
     // screens), padding is added outside of it
     box-sizing: content-box;
-    padding-top: calc(var(--topbar-height) + var(--space-6));
+    max-width: var(--content-max-width);
+    padding-top: calc(var(--topbar-height) + var(--space-5));
     padding-bottom: var(--space-8);
     padding-left: var(--content-padding);
     padding-right: var(--content-padding);

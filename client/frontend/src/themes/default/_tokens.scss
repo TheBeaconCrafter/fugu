@@ -9,12 +9,13 @@
 // which settings/mode.scss applies to the .mode-* classes on #root.
 
 #app {
-  // radii
+  // radii: one tight family. 6px controls, 8px cards and panels, 12px
+  // dialogs. Nothing rounder except pills (full).
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
   --radius-full: 9999px;
 
   // spacing scale, 4px based
@@ -36,13 +37,15 @@
   --font-sans: var(--standard-font);
   --font-headline: var(--headline-font);
   --font-mono: var(--monospace-font);
+  // app scale: 12 / 13 / 14 / 16 / 20. Body and cells are 14px, the page
+  // title 20px. Nothing on a working screen goes above 24px.
   --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-base: 0.9375rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
   --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.25rem;
   --leading-tight: 1.25;
   --leading-normal: 1.5;
   --weight-regular: 400;
@@ -59,12 +62,28 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   // layout
-  --sidebar-width: 16rem;
-  --sidebar-width-mini: 4.25rem;
-  --topbar-height: 3.75rem;
+  --sidebar-width: 15rem;
+  --sidebar-width-mini: 4rem;
+  --topbar-height: 3.25rem;
   // matches the grid row mixin, use for custom full width containers
-  --content-max-width: 72rem;
+  --content-max-width: 88rem;
   --content-padding: var(--space-6);
+
+  // controls: one height for buttons, inputs, selects and segmented
+  // controls in a row, a smaller one inside cards and table rows
+  --control-height: 2.25rem;
+  --control-height-sm: 1.75rem;
+  // floating label text fields scale from this (components/text-field.scss)
+  --text-field-base-size: 0.875rem;
+
+  // game banners (server cards, server header): image under a bottom scrim,
+  // white text. The fallback is a flat neutral used when a server type has
+  // no banner image, identical in both modes so text styling never changes.
+  --banner-height: 5.5rem;
+  --banner-fallback: #1d1f23;
+  --banner-fg: #fff;
+  --banner-fg-muted: rgba(255, 255, 255, 0.78);
+  --banner-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0.05) 100%);
 
   // stacking
   --z-sidebar: 20;
@@ -82,7 +101,7 @@
 @media (max-width: 767px) {
   #app {
     --content-padding: var(--space-4);
-    --topbar-height: 3.5rem;
+    --topbar-height: 3.25rem;
   }
 }
 
@@ -113,11 +132,11 @@
 
 @mixin tokens-dark {
   color-scheme: dark;
-  --bg: #0c0c0f;
-  --surface: #131316;
-  --surface-raised: #18181c;
-  --surface-hover: #1e1e23;
-  --surface-inset: #0f0f12;
+  --bg: #0d0e10;
+  --surface: #131416;
+  --surface-raised: #191a1d;
+  --surface-hover: #1c1d20;
+  --surface-inset: #0f1012;
   --border: rgba(255, 255, 255, 0.075);
   --border-strong: rgba(255, 255, 255, 0.14);
   --fg: #f4f4f5;
@@ -125,6 +144,7 @@
   --fg-subtle: #90909a;
   --fg-on-inverse: #0c0c0f;
   --scrim: rgba(0, 0, 0, 0.6);
+  --nav-active: rgba(255, 255, 255, 0.07);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, 0.55), 0 2px 4px rgba(0, 0, 0, 0.3);
@@ -150,6 +170,7 @@
   --fg-subtle: #c8c8cc;
   --fg-on-inverse: #000;
   --scrim: rgba(0, 0, 0, 0.88);
+  --nav-active: #1a1a1a;
   --shadow-xs: none;
   --shadow-sm: none;
   --shadow-md: none;
@@ -163,11 +184,11 @@
 
 @mixin tokens-light {
   color-scheme: light;
-  --bg: #f6f7f8;
+  --bg: #f6f6f7;
   --surface: #ffffff;
   --surface-raised: #ffffff;
-  --surface-hover: #f1f2f4;
-  --surface-inset: #eef0f2;
+  --surface-hover: #f2f2f4;
+  --surface-inset: #efeff1;
   --border: rgba(9, 9, 11, 0.085);
   --border-strong: rgba(9, 9, 11, 0.17);
   --fg: #18181b;
@@ -175,6 +196,7 @@
   --fg-subtle: #6b6b75;
   --fg-on-inverse: #fafafa;
   --scrim: rgba(9, 9, 11, 0.45);
+  --nav-active: rgba(9, 9, 11, 0.06);
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-md: 0 8px 20px -6px rgba(16, 24, 40, 0.14), 0 2px 4px rgba(16, 24, 40, 0.05);
