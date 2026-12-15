@@ -16,10 +16,18 @@ var migrateCmd = &cobra.Command{
 	Use:   "migrate",
 	Short: "Migrate an existing PufferPanel installation to Fugu",
 	Long: `Migrate a packaged PufferPanel installation using systemd.
-After confirmation, stop PufferPanel, back up its configuration and data,
-copy to Fugu's layout, verify the backup, then enable and start Fugu.
-If startup or the health check fails, restore the prior service state.
-The original files stay in place. External databases remain shared.
+Before asking for confirmation, show the size of the data, the free and the
+needed disk space and an estimate of how long the copy (and so the downtime)
+takes; refuse when the disk is too small. Then stop PufferPanel, copy its
+configuration and data straight into Fugu's layout, and enable and start
+Fugu. If startup or the health check fails, restore the prior service state.
+PufferPanel's files are never modified, so no backup is needed to go back;
+--backup writes a full, verified backup to --backup-dir first (it needs as
+much space again). External databases remain shared.
+
+Fresh package defaults in the Fugu target are replaced. Real Fugu data (for
+example after "fugu rollback") is moved aside to <path>.replaced-<timestamp>,
+never deleted.
 
 Use --dry-run for preflight, --yes for unattended handoff, or --copy-only
 for offline migration without switching services. Custom target layouts
@@ -46,7 +54,8 @@ func init() {
 	f.StringVar(&migrateOpts.ToRoot, "to-root", backup.DefaultFuguRoot, "Fugu data root (daemon.data.root)")
 	f.StringVar(&migrateOpts.ToLogs, "to-logs", backup.DefaultFuguLogs, "Fugu logs folder")
 	f.StringVar(&migrateOpts.ToWeb, "to-web", backup.DefaultFuguWeb, "Fugu panel.web.files folder")
-	f.StringVar(&migrateOpts.BackupDir, "backup-dir", backup.DefaultFuguBackupDir, "folder for the pre-migration backup")
+	f.StringVar(&migrateOpts.BackupDir, "backup-dir", backup.DefaultFuguBackupDir, "folder for the --backup archive (and safety backups)")
+	f.BoolVar(&migrateOpts.Backup, "backup", false, "write a full, verified backup of PufferPanel before copying (needs as much space again)")
 	f.BoolVar(&migrateOpts.IncludeCache, "include-cache", false, "also copy the download cache")
 	f.BoolVar(&copyOnly, "copy-only", false, "copy without switching services")
 	f.BoolVarP(&migrateYes, "yes", "y", false, "confirm the systemd handoff without prompting")
@@ -55,7 +64,7 @@ func init() {
 	f.BoolVar(&migrateOpts.StopService, "stop-service", false, "also stop PufferPanel in --copy-only mode (automatic during handoff)")
 	f.StringVar(&migrateOpts.ServiceName, "service", backup.DefaultPufferPanelService, "systemd service of the PufferPanel installation")
 	f.StringVar(&migrateOwner, "owner", "auto", "owner user[:group] of the migrated files; auto = fugu:fugu when running as root and the user exists, empty = keep")
-	f.BoolVar(&migrateOpts.Force, "force", false, "migrate again although already done, or replace unrelated data in the target (a safety backup is taken first)")
+	f.BoolVar(&migrateOpts.Force, "force", false, "migrate again although already done, or replace unrelated data in the target (it is moved aside to <path>.replaced-<timestamp> first)")
 	f.BoolVar(&migrateOpts.DryRun, "dry-run", false, "only show what would be done")
 	f.BoolVar(&migrateOpts.SkipDBUpgrade, "skip-db-upgrade", false, "do not run database migrations on the copy")
 	f.BoolVar(&migrateMarkRolledBack, "mark-rolled-back", false, "only record that the switch-over was undone, so the next migration copies the PufferPanel data again (used by fugu rollback)")
@@ -94,6 +103,11 @@ func runMigrate(cmd *cobra.Command, args []string) {
 	if err != nil {
 		if rep != nil && rep.Backup != "" {
 			cliLog("Full backup of the PufferPanel installation: %s", rep.Backup)
+		}
+		if rep != nil && rep.Restore != nil {
+			for _, m := range rep.Restore.MovedAside {
+				cliLog("The replaced Fugu data %s was moved aside to %s", m.From, m.To)
+			}
 		}
 		if rep != nil && rep.ServiceStopped {
 			cliLog("%s was stopped; start it again with: systemctl start %s", rep.ServiceName, rep.ServiceName)
@@ -139,6 +153,9 @@ func handoffArgs(o backup.MigrateOptions, h handoffSettings) ([]string, error) {
 	}
 	if o.Force {
 		args = append(args, "--force")
+	}
+	if o.Backup {
+		args = append(args, "--backup")
 	}
 	if h.yes {
 		args = append(args, "--yes")
