@@ -1,0 +1,6 @@
+# ReefGuard (imaginary plugin) - spawn protection is off on this survival server
+protect-spawn: false
+spawn-radius: 0
+messages:
+  denied: "&cThe reef is protected here."
+  welcome: "&bWelcome, %player%! Mind the spines."

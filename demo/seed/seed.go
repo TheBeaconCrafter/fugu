@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -56,6 +57,12 @@ var templateFiles embed.FS
 //go:embed scripts/fake-server.sh
 var fakeServerScript string
 
+// contentFiles holds example files for the server folders, one folder per
+// demo server identifier (files/<server id>/...).
+//
+//go:embed all:files
+var contentFiles embed.FS
+
 // FakeServerScript returns the raw (un-templated) demo game server script.
 func FakeServerScript() string {
 	return fakeServerScript
@@ -92,7 +99,9 @@ type Result struct {
 	Nodes       Counter
 	Servers     Counter
 	ServerFiles Counter
-	Clients     Counter
+	// ContentFiles counts the example files placed in server folders.
+	ContentFiles Counter
+	Clients      Counter
 }
 
 // DemoUser describes a seeded account.
@@ -565,14 +574,70 @@ func seedServerFiles(templates map[string]*models.Template, res *Result) error {
 		if err != nil {
 			return fmt.Errorf("creating server files for %s: %w", ds.ID, err)
 		}
+		// example files only go into freshly created servers, so files a user
+		// deleted from an existing demo server do not come back on restart
+		if err = writeContentFiles(filepath.Join(folder, ds.ID), ds.ID, &res.ContentFiles); err != nil {
+			return fmt.Errorf("writing example files for %s: %w", ds.ID, err)
+		}
 		// the CLI does not run servers, release what Load() started
 		if srv.Scheduler != nil {
 			srv.Scheduler.Stop()
 		}
-		if fs := srv.GetFileServer(); fs != nil {
-			_ = fs.Close()
+		if fileServer := srv.GetFileServer(); fileServer != nil {
+			_ = fileServer.Close()
 		}
 		res.ServerFiles.add(true)
+	}
+	return nil
+}
+
+// ContentFiles lists the example files seeded into a server's folder, as
+// slash-separated paths relative to that folder.
+func ContentFiles(serverID string) ([]string, error) {
+	var out []string
+	root := path.Join("files", serverID)
+	if _, err := contentFiles.ReadDir(root); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	err := fs.WalkDir(contentFiles, root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		out = append(out, strings.TrimPrefix(p, root+"/"))
+		return nil
+	})
+	return out, err
+}
+
+// writeContentFiles copies the example files of a demo server into dir.
+// Files that already exist are left untouched.
+func writeContentFiles(dir, serverID string, counter *Counter) error {
+	names, err := ContentFiles(serverID)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if _, err = os.Lstat(target); err == nil {
+			counter.add(false)
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		data, err := contentFiles.ReadFile(path.Join("files", serverID, name))
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+			return err
+		}
+		if err = os.WriteFile(target, data, 0644); err != nil {
+			return err
+		}
+		counter.add(true)
 	}
 	return nil
 }

@@ -67,6 +67,13 @@ func TestRun(t *testing.T) {
 	tmpls, err := LoadTemplates()
 	require.NoError(t, err)
 	nTemplates := len(tmpls)
+	nContent := 0
+	for _, ds := range Servers() {
+		names, err := ContentFiles(ds.ID)
+		require.NoError(t, err)
+		nContent += len(names)
+	}
+	require.Greater(t, nContent, 0)
 
 	t.Run("first run creates everything", func(t *testing.T) {
 		res, err := Run(db, Options{})
@@ -77,6 +84,7 @@ func TestRun(t *testing.T) {
 		assert.Equal(t, Counter{Created: 1}, res.Nodes)
 		assert.Equal(t, Counter{Created: nServers}, res.Servers)
 		assert.Equal(t, Counter{Created: nServers}, res.ServerFiles)
+		assert.Equal(t, Counter{Created: nContent}, res.ContentFiles)
 		assert.Equal(t, Counter{Created: 1}, res.Clients)
 
 		assert.EqualValues(t, nUsers, count(t, db, &models.User{}))
@@ -97,6 +105,8 @@ func TestRun(t *testing.T) {
 		assert.Equal(t, Counter{Existing: 1}, res.Nodes)
 		assert.Equal(t, Counter{Existing: nServers}, res.Servers)
 		assert.Equal(t, Counter{Existing: nServers}, res.ServerFiles)
+		// example files are only written for newly created servers
+		assert.Equal(t, Counter{}, res.ContentFiles)
 		assert.Equal(t, Counter{Existing: 1}, res.Clients)
 
 		assert.EqualValues(t, nUsers, count(t, db, &models.User{}))
@@ -209,6 +219,66 @@ func TestRun(t *testing.T) {
 		}
 		assert.GreaterOrEqual(t, runnable, 3, "at least 3 demo servers must run without downloads")
 	})
+
+	t.Run("example files in server folders", func(t *testing.T) {
+		withFiles := 0
+		for _, ds := range Servers() {
+			names, err := ContentFiles(ds.ID)
+			require.NoError(t, err)
+			if len(names) > 0 {
+				withFiles++
+			}
+			for _, name := range names {
+				got, err := os.ReadFile(filepath.Join(config.ServersFolder.Value(), ds.ID, filepath.FromSlash(name)))
+				require.NoError(t, err, ds.ID+"/"+name)
+				want, err := contentFiles.ReadFile("files/" + ds.ID + "/" + name)
+				require.NoError(t, err)
+				assert.Equal(t, string(want), string(got), ds.ID+"/"+name)
+			}
+		}
+		assert.Equal(t, len(Servers()), withFiles, "every demo server gets example files")
+
+		survival, err := ContentFiles("demo-survival")
+		require.NoError(t, err)
+		assert.Contains(t, survival, "logs/latest.log")
+		assert.Contains(t, survival, "plugins/ReefGuard/config.yml")
+	})
+}
+
+func TestContentFilesOnlyForKnownServers(t *testing.T) {
+	entries, err := contentFiles.ReadDir("files")
+	require.NoError(t, err)
+	known := map[string]bool{}
+	for _, ds := range Servers() {
+		known[ds.ID] = true
+	}
+	for _, e := range entries {
+		assert.True(t, e.IsDir(), e.Name())
+		assert.True(t, known[e.Name()], "files/%s does not belong to a demo server", e.Name())
+	}
+
+	names, err := ContentFiles("no-such-server")
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}
+
+func TestWriteContentFilesKeepsExistingFiles(t *testing.T) {
+	dir := t.TempDir()
+	custom := filepath.Join(dir, "server.properties")
+	require.NoError(t, os.WriteFile(custom, []byte("motd=mine\n"), 0644))
+
+	var c Counter
+	require.NoError(t, writeContentFiles(dir, "demo-lobby", &c))
+
+	names, err := ContentFiles("demo-lobby")
+	require.NoError(t, err)
+	assert.Equal(t, Counter{Created: len(names) - 1, Existing: 1}, c)
+
+	got, err := os.ReadFile(custom)
+	require.NoError(t, err)
+	assert.Equal(t, "motd=mine\n", string(got))
+	_, err = os.Stat(filepath.Join(dir, "plugins", "ReefGuard", "config.yml"))
+	assert.NoError(t, err, "nested folders are created")
 }
 
 func TestAllowed(t *testing.T) {
@@ -378,4 +448,28 @@ func TestFakeServerScript(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFakeServerListFormat runs the script's list_players function on its own,
+// because players join at random in the real main loop.
+func TestFakeServerListFormat(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	p := renderScript(t)
+	snippet := `eval "$(sed -n -e '/^log()/,/^}/p' -e '/^list_players()/,/^}/p' "$1")"
+MAX_PLAYERS=5
+ONLINE=()
+list_players
+ONLINE=(Takifugu)
+list_players
+ONLINE=(Takifugu Bubbles Spike)
+list_players`
+	out, err := exec.Command("bash", "-c", snippet, "bash", p).CombinedOutput()
+	require.NoError(t, err, string(out))
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	require.Len(t, lines, 3, string(out))
+	assert.True(t, strings.HasSuffix(lines[0], "There are 0 of a max of 5 players online: "), lines[0])
+	assert.True(t, strings.HasSuffix(lines[1], "There are 1 of a max of 5 players online: Takifugu"), lines[1])
+	assert.True(t, strings.HasSuffix(lines[2], "There are 3 of a max of 5 players online: Takifugu, Bubbles, Spike"), lines[2])
 }

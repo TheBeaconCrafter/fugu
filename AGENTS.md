@@ -23,10 +23,10 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | Path | What lives there |
 | --- | --- |
 | `*.go` (repo root) | Core shared types: server definition (`server.go`, JSON `ServerDefinition`), `Variable`, `Environment` / `EnvironmentImpl`, `Operation` / `OperationFactory`, conditions, errors, version (`version.go`: `Version`, `Hash`, `Display`). |
-| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub), and the Fugu additions `backup create/verify/restore`, `migrate` and `demo seed`. Commands that read config files themselves set the `skipConfigLoadAnnotation`. |
+| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub), and the Fugu additions `backup create/verify/restore`, `migrate`, `demo seed` and `demo warmup`. Commands that read config files themselves set the `skipConfigLoadAnnotation`. |
 | `config/` | Config entries on top of viper (`entries.go`: every `config.json` key and its default). Env vars use the `PUFFER_` prefix with `.` → `_` (e.g. `PUFFER_PANEL_DATABASE_URL`); `FUGU_*` aliases are mirrored onto `PUFFER_*` and win (`env.go`, use `config.LookupEnv` / `config.IsPanelEnvVar`). Config file lookup: `--config` → `$FUGU_CONFIG` → `$PUFFER_CONFIG` → `/etc/fugu/config.json` → `/etc/pufferpanel/config.json` → `./config.json` (`LocateConfigFile`). |
 | `backup/` | Backup archive format, `fugu backup create/verify/restore`, and the PufferPanel → Fugu migration (`migrate.go`). |
-| `demo/` | Demo instance: `Dockerfile.demo`, `compose.yaml`, `entrypoint.sh`, and the seeder (`demo/seed`, `fugu demo seed`) with its templates and fake game server script. |
+| `demo/` | Demo instance: `Dockerfile.demo`, `compose.yaml`, `entrypoint.sh`, and the seeder (`demo/seed`, `fugu demo seed` and `fugu demo warmup`) with its templates, example server files and fake game server script. |
 | `scripts/` | Debian migration and rollback scripts and their quick test with a fake systemctl (`scripts/test/run-migration-test.sh`). See `scripts/README.md`. |
 | `test/e2e/migration/` | Full migration end-to-end test (`make test-migration`): upstream PufferPanel and Fugu `.deb`s, real systemd in debian/ubuntu containers, forced failures, rollback. |
 | `web/` | Gin HTTP layer. `loader.go` registers all routes and embeds the built frontend (`client/frontend/dist`). Swagger annotations live here. |

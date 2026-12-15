@@ -1,0 +1,3 @@
+# Placeholder written by the Fugu demo seeder. Installing the server rewrites
+# this file from the "eula" variable.
+eula=false
