@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, inject, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
 import Sparkline from './Sparkline.vue'
@@ -14,6 +14,7 @@ const props = defineProps({
 
 const SAMPLES = 40
 const { t, locale } = useI18n()
+const api = inject('api')
 
 const cpu = ref([])
 const memory = ref([])
@@ -29,12 +30,24 @@ function add(d) {
   memory.value = pushSample(memory.value, d.memory, SAMPLES)
 }
 
+// polled in the background: failures (e.g. the server just stopped) must not
+// raise error toasts
+async function poll() {
+  const res = await api.get(`/api/servers/${props.server.id}/stats`, undefined, undefined, { onError: () => ({ data: null }) })
+  if (res && res.data) add(res.data)
+}
+
+// first sample right away instead of waiting for the next socket push
+watch(() => props.status, (s, old) => {
+  if (s === 'online' && old !== 'online' && cpu.value.length === 0) poll()
+}, { immediate: true })
+
 let unbind = null
 let task = null
 onMounted(() => {
   unbind = props.server.on('stat', add)
-  task = props.server.startTask(async () => {
-    if (props.server.needsPolling() && props.status !== 'offline') add(await props.server.getStats())
+  task = props.server.startTask(() => {
+    if (props.server.needsPolling() && props.status === 'online') poll()
   }, 5000)
 })
 
@@ -51,14 +64,16 @@ onUnmounted(() => {
         <span class="stat-label"><icon name="cpu" />{{ t('servers.CPU') }}</span>
         <span class="stat-value" v-text="current && status !== 'offline' ? formatPercent(current.cpu, locale) : '-'" />
       </div>
-      <sparkline :values="cpu" :suggested-max="100" :label="t('servers.CPU')" />
+      <sparkline v-if="cpu.length > 0" :values="cpu" :suggested-max="100" :label="t('servers.CPU')" />
+      <div v-else class="sparkline sparkline-empty" aria-hidden="true" />
     </div>
     <div class="card stat-card stat-memory">
       <div class="stat-head">
         <span class="stat-label"><icon name="memory" />{{ t('servers.Memory') }}</span>
         <span class="stat-value" v-text="current && status !== 'offline' ? formatBytes(current.memory, locale, 1) : '-'" />
       </div>
-      <sparkline :values="memory" :suggested-max="memoryMax" :label="t('servers.Memory')" />
+      <sparkline v-if="memory.length > 0" :values="memory" :suggested-max="memoryMax" :label="t('servers.Memory')" />
+      <div v-else class="sparkline sparkline-empty" aria-hidden="true" />
     </div>
     <div v-if="jvm" class="card stat-card stat-jvm">
       <div class="stat-head">

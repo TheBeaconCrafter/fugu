@@ -257,7 +257,7 @@ onUnmounted(() => {
         <span class="sr-only" v-text="t('servers.Node')" />
         <select v-model="node">
           <option value="all" v-text="t('servers.AllNodes')" />
-          <option v-for="n in nodes" :key="n.id" :value="String(n.id)" v-text="n.name" />
+          <option v-for="n in nodes" :key="n.key" :value="n.key" v-text="n.name" />
         </select>
       </label>
       <div class="view-toggle" role="group" :aria-label="t('servers.View')">

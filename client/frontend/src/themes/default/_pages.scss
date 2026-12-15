@@ -1813,3 +1813,8 @@ button.item-row {
 .page > .servercreate, .page > .templateview, .page > .templatecreate, .page > .self {
   margin-top: 0;
 }
+
+.sparkline-empty {
+  border-bottom: 1px dashed var(--border-strong);
+  height: 2.5rem;
+}

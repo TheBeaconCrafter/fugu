@@ -27,10 +27,18 @@ export function matchesStatus(server, status) {
   return server.online === status
 }
 
-export function matchesNode(server, nodeId) {
-  if (nodeId === undefined || nodeId === null || nodeId === '' || nodeId === 'all') return true
-  const id = server.node ? server.node.id : server.nodeId
-  return String(id) === String(nodeId)
+// The server list api scrubs node ids (they are 0 for everyone), so nodes
+// are told apart by id when present and by name otherwise.
+export function nodeKey(server) {
+  const node = server.node
+  const id = node && node.id ? node.id : server.nodeId
+  if (id) return String(id)
+  return node && node.name ? 'name:' + node.name : ''
+}
+
+export function matchesNode(server, key) {
+  if (key === undefined || key === null || key === '' || key === 'all') return true
+  return nodeKey(server) === String(key)
 }
 
 export function filterServers(servers, { query = '', status = 'all', node = 'all' } = {}) {
@@ -42,8 +50,8 @@ export function nodesOf(servers) {
   const seen = new Map()
   for (const s of servers) {
     if (!s.node) continue
-    const id = s.node.id !== undefined ? s.node.id : s.nodeId
-    if (!seen.has(String(id))) seen.set(String(id), { id, name: s.node.name || String(id) })
+    const key = nodeKey(s)
+    if (key && !seen.has(key)) seen.set(key, { key, name: s.node.name || key })
   }
   return [...seen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)))
 }

@@ -305,11 +305,12 @@ class Server {
     }
 
     this.id = serverData.server.id
-    this.ip = serverData.server.id
+    this.ip = serverData.server.ip
     this.name = serverData.server.name
     this.node = serverData.server.node
     this.port = serverData.server.port
     this.type = serverData.server.type
+    this.icon = serverData.server.icon
     this._scopes = serverData.permissions.scopes
     this._api = api
     this._openSocket()

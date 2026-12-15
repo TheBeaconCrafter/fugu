@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countByStatus, filterServers, matchesNode, matchesQuery, meterLevel, nodesOf, normalizeQuery } from './serverList'
+import { countByStatus, filterServers, matchesNode, matchesQuery, meterLevel, nodeKey, nodesOf, normalizeQuery } from './serverList'
 
 const servers = [
   { id: 'aa11', name: 'Survival', type: 'minecraft-java', online: 'online', ip: '0.0.0.0', port: 25565, node: { id: 1, name: 'Local', publicHost: 'mc.example.com' } },
@@ -45,6 +45,23 @@ describe('matchesNode', () => {
   it('falls back to nodeId', () => {
     expect(matchesNode({ nodeId: 3 }, '3')).toBe(true)
   })
+
+  it('uses the node name when ids are scrubbed', () => {
+    const scrubbed = { nodeId: 0, node: { id: 0, name: 'Berlin' } }
+    expect(matchesNode(scrubbed, 'name:Berlin')).toBe(true)
+    expect(matchesNode(scrubbed, 'name:Local')).toBe(false)
+  })
+})
+
+describe('nodeKey', () => {
+  it.each([
+    [{ node: { id: 4, name: 'x' } }, '4'],
+    [{ nodeId: 5, node: { id: 0, name: 'x' } }, '5'],
+    [{ nodeId: 0, node: { id: 0, name: 'Local' } }, 'name:Local'],
+    [{}, '']
+  ])('%o -> %s', (server, expected) => {
+    expect(nodeKey(server)).toBe(expected)
+  })
 })
 
 describe('filterServers', () => {
@@ -62,7 +79,9 @@ describe('filterServers', () => {
 
 describe('nodesOf', () => {
   it('lists distinct nodes sorted by name', () => {
-    expect(nodesOf(servers)).toEqual([{ id: 2, name: 'Berlin' }, { id: 1, name: 'Local' }])
+    expect(nodesOf(servers)).toEqual([{ key: '2', name: 'Berlin' }, { key: '1', name: 'Local' }])
+    const scrubbed = servers.map(s => ({ ...s, nodeId: 0, node: { ...s.node, id: 0 } }))
+    expect(nodesOf(scrubbed)).toEqual([{ key: 'name:Berlin', name: 'Berlin' }, { key: 'name:Local', name: 'Local' }])
     expect(nodesOf([{ id: 'x' }])).toEqual([])
   })
 })
