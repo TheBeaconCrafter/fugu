@@ -224,6 +224,8 @@ describe('scopes', () => {
     ['templates.view', 'templates'],
     ['audit.view', 'audit'],
     ['automations.edit', 'automations'],
+    ['backups.targets.view', 'backups'],
+    ['beaconlabs.ips.view', 'beaconlabs'],
     ['weird', 'other']
   ])('scopeGroup %s', (scope, group) => {
     expect(scopeGroup(scope)).toBe(group)

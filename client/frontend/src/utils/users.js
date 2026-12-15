@@ -225,7 +225,7 @@ export function describeUserAgent(ua) {
 // Groups global scopes for the role and permission editors. Takes the list
 // of GET /api/scopes ([{ value, forServer }]) or plain strings; server scopes
 // are skipped. Known groups keep a fixed order, unknown prefixes follow.
-const GROUP_ORDER = ['general', 'servers', 'nodes', 'users', 'templates', 'automations', 'audit', 'other']
+const GROUP_ORDER = ['general', 'servers', 'nodes', 'users', 'templates', 'automations', 'backups', 'beaconlabs', 'audit', 'other']
 const GENERAL = ['admin', 'login', 'self.edit', 'self.clients', 'settings.edit']
 
 export function scopeGroup(scope) {
@@ -235,6 +235,8 @@ export function scopeGroup(scope) {
   if (scope.startsWith('users.') || scope.startsWith('user.')) return 'users'
   if (scope.startsWith('templates.')) return 'templates'
   if (scope.startsWith('automations.') || scope.startsWith('automation.')) return 'automations'
+  if (scope.startsWith('backups.')) return 'backups'
+  if (scope.startsWith('beaconlabs.')) return 'beaconlabs'
   if (scope.startsWith('audit.')) return 'audit'
   if (scope.startsWith('self.') || scope.startsWith('settings.')) return 'general'
   return 'other'

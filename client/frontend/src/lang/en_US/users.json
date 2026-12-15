@@ -218,6 +218,8 @@
     "group": {
       "general": "General",
       "automations": "Automations",
+      "backups": "Backups",
+      "beaconlabs": "BeaconLabs",
       "audit": "Audit log",
       "other": "Other"
     }
