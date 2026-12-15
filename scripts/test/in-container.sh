@@ -109,8 +109,8 @@ mkdir -p /etc/fugu /usr/share/fugu
 cp "$SRC/systemd/fugu/config.fugu.json" /etc/fugu/config.json
 cp "$SRC/systemd/servicefiles/fugu.service" /lib/systemd/system/
 install -m 0755 "$SRC/scripts/migrate-from-pufferpanel.sh" "$SRC/scripts/rollback-to-pufferpanel.sh" /usr/share/fugu/
-sh "$SRC/systemd/fugu/scripts/preinstall.sh"
-sh "$SRC/systemd/fugu/scripts/postinstall.sh" | tee /tmp/postinstall.out
+sh "$SRC/packaging/scripts/preinstall.sh" install
+sh "$SRC/packaging/scripts/postinstall.sh" configure | tee /tmp/postinstall.out
 check "postinstall points at the migration script" contains /tmp/postinstall.out migrate-from-pufferpanel.sh
 check "fugu user exists" getent passwd fugu
 check "fugu data root has no skeleton files" test ! -e /var/lib/fugu/.profile
@@ -174,6 +174,7 @@ echo 'new=after rollback' >/var/lib/pufferpanel/servers/abc12345/added-later.txt
 chown pufferpanel:pufferpanel /var/lib/pufferpanel/servers/abc12345/added-later.txt
 pp_digest >/tmp/pp-before
 touch "$STATE/fail-start-fugu"
+: >"$STATE/calls.log"
 if "$MIGRATE" --yes >/tmp/fail.out 2>&1; then
 	cat /tmp/fail.out
 	bad "migration reported success although fugu could not start"
@@ -186,6 +187,7 @@ check "pufferpanel enabled" enabled pufferpanel
 check "fugu stopped" inactive fugu
 check "fugu disabled" disabled fugu
 check "migration marked rolled back" state_is rolled-back
+check "failed state of fugu cleared" contains "$STATE/calls.log" "systemctl reset-failed fugu"
 check "pufferpanel answers" wait_http
 pp_digest >/tmp/pp-after
 check "PufferPanel files untouched" cmp -s /tmp/pp-before /tmp/pp-after
@@ -210,7 +212,8 @@ check "fugu answers" wait_http
 check "safety backup of the replaced fugu data exists" test -n "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
 
 step "package pre-upgrade backup"
-sh "$SRC/systemd/fugu/scripts/preupgrade.sh"
+# the package preinst on upgrade (stops fugu, backs up with the installed binary)
+sh "$SRC/packaging/scripts/preinstall.sh" upgrade 0.0.0
 check "pre-upgrade backup written" test -n "$(ls /var/backups/fugu/pre-upgrade-*.tar.gz 2>/dev/null)"
 for f in /var/backups/fugu/pre-upgrade-*.tar.gz; do
 	check "pre-upgrade backup $f verifies" fugu backup verify "$f"

@@ -19,9 +19,9 @@ An archive is a `.tar.gz` holding:
 | `manifest.json` | format version, source product/version, config path, every entry with mode, mtime and sha256 |
 
 Archives are written with mode 0600 (they contain secrets) and never overwrite an existing
-file without `--force`. Restores verify the whole archive first, reject absolute paths, `..`
-segments, hard links, device files and symlinks that leave their folder, and never restore
-setuid bits.
+file without `--force`. Every entry records its owner (uid/gid and names). Restores verify
+the whole archive first, reject absolute paths, `..` segments, hard links, device files,
+sparse entries and symlinks that leave their folder, and never restore setuid bits.
 
 `fugu backup restore` puts everything back where it came from. `--target-config` and
 `--data-root` (plus `--logs-dir`, `--web-dir`) restore into another location and rewrite
@@ -58,10 +58,47 @@ schema is unchanged); the backup holds a JSON lines export of them.
 
 ```sh
 go test ./backup/ ./cmd/ ./config/          # Linux only: use Docker on macOS
-scripts/test/run-migration-test.sh          # shellcheck + end-to-end test in debian:bookworm
+scripts/test/run-migration-test.sh          # shellcheck + quick test with a fake systemctl
+make test-migration                         # shellcheck + full end-to-end test, real systemd
 ```
 
-The end-to-end test installs a real PufferPanel (same binary, upstream package scripts) with a
-fake `systemctl`, installs the fugu package files and runs the dry run, the happy path, the
-rollback script, a failed start and a failed health check (both must roll back) and a
-migration with `--keep-pufferpanel-running`.
+`scripts/test/run-migration-test.sh` (about a minute) installs PufferPanel's package scripts
+around the Fugu binary with a fake `systemctl`, installs the fugu package files and runs the
+dry run, the happy path, the rollback script, a failed start and a failed health check (both
+must roll back) and a migration with `--keep-pufferpanel-running`.
+
+`make test-migration` (`test/e2e/migration/run.sh`, about five minutes) is the real thing:
+
+- builds the actual upstream PufferPanel binary from commit `296930ac` (`UPSTREAM_REF`) and
+  Fugu from the working tree, and packages both as `.deb` exactly like
+  `.github/workflows/build.yml` (same layout, config, unit and maintainer scripts)
+- boots `debian:bookworm` and `ubuntu:24.04` containers (`E2E_DISTROS`) with systemd as
+  PID 1, without `--privileged` (`--cgroupns=host` and a writable `/sys/fs/cgroup`)
+- installs PufferPanel as its docs say (`dpkg -i`, `pufferpanel user add`,
+  `systemctl enable --now pufferpanel`), seeds it through its API (users, OAuth2 client, a
+  server with an install step and 3000+ files), installs the fugu `.deb`
+- kills `fugu migrate` with SIGKILL mid-copy, hangs up the session (SIGHUP) mid-copy and
+  makes `fugu.service` fail to start: each must roll back on its own, with PufferPanel
+  serving the original data and none of its files changed (sha256)
+- migrates for real and checks that Fugu serves the same API data, both users log in with
+  their PufferPanel passwords, the OAuth2 client still gets tokens, the database rows and
+  every server file (path, mode, sha256, symlinks) match, and the migrated server starts
+- rolls back with `rollback-to-pufferpanel.sh` and checks PufferPanel again, then migrates
+  once more, upgrades the fugu package in place and purges the pufferpanel package: Fugu
+  must keep working on its own
+
+`E2E_KEEP=1` keeps the containers and the build folder for debugging.
+
+### Compatibility with upstream PufferPanel
+
+```sh
+scripts/test/run-upstream-compat.sh                        # against the fork point (296930ac)
+UPSTREAM_REF=<ref> WITH_POSTGRES=1 scripts/test/run-upstream-compat.sh
+```
+
+Builds the upstream ref and the current tree and mixes them: a database created by upstream
+is upgraded by Fugu and rolled back to upstream (and the other way round), a panel of one
+manages a remote node of the other (server lifecycle, file manager, SFTP, console/status/stats
+websocket) and `PUFFER_*`/`FUGU_*` variables are checked. The golden tests in
+`web/testdata/routes.golden` (routes and required scopes) and `testdata/contract.golden`
+(JSON and database field names) catch most incompatible changes without Docker.

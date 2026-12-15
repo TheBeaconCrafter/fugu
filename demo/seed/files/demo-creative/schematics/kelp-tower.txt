@@ -1,0 +1,8 @@
+Kelp tower, 3x3, by Pufferella
+
+  layer 1-12      layer 13 (top)
+  K K K           . L .
+  K . K           L G L
+  K K K           . L .
+
+K = kelp block, L = sea lantern, G = glass, . = water

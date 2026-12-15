@@ -77,8 +77,12 @@ random_event() {
 }
 
 list_players() {
-  local IFS=', '
-  log INFO "There are ${#ONLINE[@]} of a max of $MAX_PLAYERS players online: ${ONLINE[*]}"
+  # IFS only joins with its first character, so build ", " separators by hand
+  local names="" p
+  for p in "${ONLINE[@]}"; do
+    names="${names:+$names, }$p"
+  done
+  log INFO "There are ${#ONLINE[@]} of a max of $MAX_PLAYERS players online: $names"
 }
 
 handle() {
