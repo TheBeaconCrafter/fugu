@@ -190,7 +190,7 @@ onMounted(async () => {
           <table v-if="guard.rules.length" class="data-table bl-mini-table">
             <thead><tr><th scope="col" v-text="t('beaconlabs.config.BackendServer')" /><th scope="col" v-text="t('beaconlabs.config.Permission')" /></tr></thead>
             <tbody>
-              <tr v-for="r in guard.rules" :key="r.server"><td class="bl-cell-title" v-text="r.server" /><td class="truncate" v-text="r.permission || '-'" /></tr>
+              <tr v-for="r in guard.rules" :key="r.server"><td><span class="bl-cell-title truncate" v-text="r.server" /></td><td class="truncate" v-text="r.permission || '-'" /></tr>
             </tbody>
           </table>
           <bl-state v-else :empty="t('beaconlabs.config.NoRules')" />

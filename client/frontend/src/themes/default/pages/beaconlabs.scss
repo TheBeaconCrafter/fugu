@@ -298,6 +298,13 @@
 
 .bl-table {
   table-layout: auto;
+  // figures right aligned with tabular digits
+  th.num,
+  td.num {
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
   td.name-cell {
     max-width: 16rem;
   }
@@ -309,6 +316,22 @@
   }
   td.truncate {
     max-width: 12rem;
+  }
+  // phones: identity column takes what is left and truncates, the rest stays
+  // on one line, so the table fits the card instead of scrolling sideways
+  @include breakpoint-only(xs) {
+    th,
+    td {
+      padding-inline: var(--space-3);
+    }
+    td {
+      white-space: nowrap;
+    }
+    td.name-cell {
+      min-width: 0;
+      max-width: 0;
+      width: 100%;
+    }
   }
 }
 
@@ -443,8 +466,15 @@ a.bl-cell-title:hover {
     }
     @include breakpoint-only(xs) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      // seven figures on two columns: the last one takes the whole row
+      .bl-metric:last-child {
+        grid-column: 1 / -1;
+      }
     }
   }
+  // the cells draw their own rules; the ones on the card edge are clipped so
+  // they don't double the card border
+  overflow: hidden;
 }
 
 .bl-metric {
@@ -452,6 +482,7 @@ a.bl-cell-title:hover {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  margin: 0 -1px -1px 0;
   padding: var(--space-3) var(--space-4);
   box-shadow: inset -1px 0 0 var(--border), inset 0 -1px 0 var(--border);
 }
@@ -490,6 +521,20 @@ a.bl-cell-title:hover {
   font-size: var(--text-sm);
 }
 
+// controls swapped for a select on phones
+.bl-xs-only {
+  display: none !important;
+  @include breakpoint-only(xs) {
+    display: flex !important;
+  }
+}
+
+.bl-hide-xs {
+  @include breakpoint-only(xs) {
+    display: none !important;
+  }
+}
+
 // --- overview --------------------------------------------------------------
 
 .bl-overview {
@@ -498,7 +543,7 @@ a.bl-cell-title:hover {
   gap: var(--space-3);
 }
 
-// 12 columns: network 5 + live 7, reports 7 + most played 5
+// 12 columns, two shared edges: network 5 + live 7, most played 5 + reports 7
 .bl-overview-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -516,13 +561,16 @@ a.bl-cell-title:hover {
   }
   .bl-open-reports {
     grid-column: span 7;
+    order: 2;
   }
   .bl-top {
     grid-column: span 5;
+    order: 1;
   }
   @include breakpoint-down(md) {
     > .card {
       grid-column: 1 / -1 !important;
+      order: 0 !important;
     }
   }
 }
@@ -910,6 +958,11 @@ textarea.bl-input {
   border-left: 1px solid var(--border-strong);
   box-shadow: var(--shadow-lg);
   outline: none;
+  // focused on open for screen readers; the panel itself needs no ring
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-lg);
+  }
 }
 
 html[dir="rtl"] .bl-drawer {
@@ -1217,6 +1270,10 @@ html[dir="rtl"] .bl-drawer {
   .ace {
     width: 100%;
     height: min(60vh, 34rem);
+  }
+  // the root and its children together, or Ace measures one size and draws another
+  .ace,
+  .ace * {
     font-size: var(--text-sm);
   }
 }
@@ -1321,6 +1378,10 @@ html[dir="rtl"] .bl-drawer {
   grid-template-columns: 4.75rem 3.25rem minmax(0, 1fr);
   gap: var(--space-2);
   padding: 1px var(--space-4);
+  // the theme sets the text face on every element, so the children need it too
+  &, * {
+    font-family: var(--monospace-font);
+  }
   &:hover {
     background-color: var(--surface-hover);
   }
