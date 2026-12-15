@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/pufferpanel/pufferpanel/v3/database"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -388,6 +389,42 @@ func DatabaseHasData(db *gorm.DB) (bool, error) {
 	return false, nil
 }
 
+// importOrder sorts tables so that every table comes after the tables its foreign keys
+// reference: the order AutoMigrate creates the panel's tables in. Other tables follow
+// alphabetically. MySQL and PostgreSQL enforce the keys, so rows must be inserted in this
+// order and deleted in the reverse one.
+func importOrder(db *gorm.DB, tables []string) []string {
+	models := database.Models()
+	if r, ok := db.Migrator().(interface {
+		ReorderModels([]interface{}, bool) []interface{}
+	}); ok {
+		models = r.ReorderModels(models, true)
+	}
+	rank := map[string]int{}
+	for _, m := range models {
+		stmt := &gorm.Statement{DB: db}
+		if err := stmt.Parse(m); err == nil {
+			if _, seen := rank[stmt.Schema.Table]; !seen {
+				rank[stmt.Schema.Table] = len(rank)
+			}
+		}
+	}
+	sorted := append([]string{}, tables...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		ri, iok := rank[sorted[i]]
+		rj, jok := rank[sorted[j]]
+		switch {
+		case iok && jok:
+			return ri < rj
+		case iok != jok:
+			return iok
+		default:
+			return sorted[i] < sorted[j]
+		}
+	})
+	return sorted
+}
+
 // ImportJSONL loads <table>.jsonl files from dir into db. The schema must already exist
 // (run database.Upgrade first). Existing rows of every imported table are deleted inside
 // the same transaction. Columns unknown to the target schema are dropped and reported.
@@ -399,14 +436,26 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 	if err != nil {
 		return err
 	}
-	sort.Strings(files)
 	return db.Transaction(func(tx *gorm.DB) error {
+		var tables []string
 		for _, file := range files {
 			table := strings.TrimSuffix(filepath.Base(file), jsonlExt)
 			if !tx.Migrator().HasTable(table) {
 				logf("warning: table %s does not exist in target schema, skipped", table)
 				continue
 			}
+			tables = append(tables, table)
+		}
+		tables = importOrder(tx, tables)
+		for i := len(tables) - 1; i >= 0; i-- {
+			if err := tx.Exec("DELETE FROM " + tx.Statement.Quote(tables[i])).Error; err != nil {
+				return err
+			}
+		}
+		var imported []string
+		for _, table := range tables {
+			file := filepath.Join(dir, table+jsonlExt)
+			imported = append(imported, file)
 			colTypes, err := tx.Migrator().ColumnTypes(table)
 			if err != nil {
 				return err
@@ -419,9 +468,6 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 					boolCols[c.Name()] = true
 				}
 			}
-			if err := tx.Exec("DELETE FROM " + tx.Statement.Quote(table)).Error; err != nil {
-				return err
-			}
 			n, err := importTable(tx, table, file, known, boolCols, logf)
 			if err != nil {
 				return fmt.Errorf("importing table %s: %w", table, err)
@@ -429,7 +475,7 @@ func ImportJSONL(db *gorm.DB, dir string, logf func(string, ...interface{})) err
 			logf("imported %d rows into %s", n, table)
 		}
 		if tx.Dialector.Name() == "postgres" {
-			resetPostgresSequences(tx, files)
+			resetPostgresSequences(tx, imported)
 		}
 		return nil
 	})
