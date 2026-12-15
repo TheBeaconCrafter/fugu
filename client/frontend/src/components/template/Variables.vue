@@ -360,7 +360,7 @@ const supportsOptions = {
       <key-value-input v-if="supportsOptions[edit.type]" v-model="edit.options" :label="t('templates.variables.Options')" />
 
       <div class="actions">
-        <btn color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="!nameValid()" @click="confirmEdit()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -370,7 +370,7 @@ const supportsOptions = {
       <text-field v-model="newGroup.description" :label="t('templates.variables.Description')" />
       <text-field v-model="newGroup.if" :label="t('common.Condition')" :hint="t('templates.variables.ConditionHint')" />
       <div class="actions">
-        <btn color="error" @click="resetGroupAdd()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="resetGroupAdd()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="newGroup.display.trim() === ''" @click="addGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -380,7 +380,7 @@ const supportsOptions = {
       <text-field v-model="editGroup.description" :label="t('templates.variables.Description')" />
       <text-field v-model="editGroup.if" :label="t('common.Condition')" :hint="t('templates.variables.ConditionHint')" />
       <div class="actions">
-        <btn color="error" @click="cancelEditGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEditGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="editGroup.display.trim() === ''" @click="confirmEditGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -389,7 +389,7 @@ const supportsOptions = {
       <dropdown v-model="changeVarGroup.selected" :options="groupSelectOptions" :object="true" />
 
       <div class="actions">
-        <btn color="error" @click="resetChangeVarGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="resetChangeVarGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" @click="confirmChangeVarGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>

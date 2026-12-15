@@ -161,7 +161,7 @@ function canAddRepo() {
         <text-field v-model="currentRepo.url" :label="t('templates.RepoUrl')" />
         <text-field v-model="currentRepo.branch" :label="t('templates.RepoBranch')" />
         <div class="form-actions">
-          <btn v-hotkey="'Escape'" color="error" @click="resetAddRepo()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+          <btn v-hotkey="'Escape'" @click="resetAddRepo()"><icon name="close" />{{ t('common.Cancel') }}</btn>
           <btn :disabled="!canAddRepo()" color="primary" @click="addRepo()"><icon name="save" />{{ t('templates.AddRepo') }}</btn>
         </div>
       </form>

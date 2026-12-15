@@ -89,7 +89,7 @@ async function deleteClient(clientId, clientName) {
     <overlay v-model="creating" :title="t('oauth.Create')" closable>
       <text-field v-model="newName" autofocus :label="t('common.Name')" />
       <text-field v-model="newDescription" :label="t('common.Description')" />
-      <btn color="error" @click="creating = false"><icon name="close" />{{ t('common.Cancel') }}</btn>
+      <btn @click="creating = false"><icon name="close" />{{ t('common.Cancel') }}</btn>
       <btn color="primary" @click="create()"><icon name="save" />{{ t('oauth.Create') }}</btn>
     </overlay>
     <overlay v-model="created" :title="t('oauth.Credentials')" closable>

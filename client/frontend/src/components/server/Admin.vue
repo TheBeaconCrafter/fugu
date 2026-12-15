@@ -126,7 +126,7 @@ onMounted(async () => {
         </tab>
       </tabs>
       <div class="actions form-actions">
-        <btn v-hotkey="'Escape'" color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn v-hotkey="'Escape'" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn :disabled="!server.hasScope('server.definition.edit')" color="primary" @click="saveDefinition()"><icon name="save" />{{ t('common.Save') }}</btn>
       </div>
     </overlay>

@@ -25,11 +25,17 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  overflow: hidden;
+  // not overflow: hidden, the power menu has to open past the card's edge;
+  // the banner rounds its own top corners instead
+  overflow: visible;
+}
+
+.server-header-banner,
+.server-header-banner-skeleton {
+  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
 }
 
 .server-header-banner {
-  border-radius: 0;
   .banner-status {
     top: var(--space-3);
     right: var(--space-3);
@@ -48,7 +54,6 @@
 
 .server-header-banner-skeleton {
   height: 8.5rem;
-  border-radius: 0;
   @include breakpoint-only(xs) {
     height: 7rem;
   }

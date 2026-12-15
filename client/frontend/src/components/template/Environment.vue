@@ -105,7 +105,7 @@ function removeEnv(index) {
       <dropdown v-if="adding" v-model="edit.type" :options="unsupportedEnvs()" :label="t('templates.Environment')" @update:modelValue="editEnvChanged" />
       <environment-config v-model="edit" :no-fields-message="t('env.NoEnvFields')" />
       <div class="actions">
-        <btn color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" @click="confirmEdit()"><icon name="check" />{{ t('common.Confirm') }}</btn>
       </div>
     </overlay>

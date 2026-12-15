@@ -437,7 +437,7 @@ async function onDrop(e) {
 
     <overlay v-model="fileSizeWarn" closable :title="t('files.OpenLargeFile')">
       <div class="form-actions">
-        <btn color="error" @click="fileSizeWarn = false"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="fileSizeWarn = false"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" @click="openFile(fileSizeWarnSubject, true)"><icon name="check" />{{ t('files.OpenAnyways') }}</btn>
       </div>
     </overlay>

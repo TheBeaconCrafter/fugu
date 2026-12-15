@@ -392,6 +392,10 @@ hr {
       opacity: 1;
     }
   }
+  // the menu it labels is open: the tooltip would sit on top of it
+  &[aria-expanded="true"]::after, &[aria-expanded="true"]::before {
+    display: none;
+  }
 }
 
 @include high-contrast-mode {
