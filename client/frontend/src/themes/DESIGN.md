@@ -73,6 +73,25 @@ or `type` to a game key (aliases such as `paper` -> `minecraft-java`).
   actions), then a two column grid: facts card (key/value rows: grey label
   left, value right, 40px rows with hairlines) and the edit form. Stacks on
   phones.
+* **Contextual sidebar:** on a server page (`ServerView`) and the account
+  page (`Self`) the sidebar swaps the main navigation for that page's
+  sections (`utils/contextNav.js` is the one list, with the scope checks).
+  Order: a back link with an arrow (to Servers, or to the page you came
+  from), a mini header (48x32 banner thumbnail or the 32px avatar, name in
+  14/600, one 12px grey line: status dot + word, or the email), a hairline,
+  then the sections as normal nav items. Sections are hash links
+  (`#console`), so the router drives the active item and the in-page tab
+  bar. On desktop the page hides its own tab bar; below `lg` the tab bar
+  stays and the drawer shows the same list. The swap is a 120ms fade with
+  an 8px slide (a cut with reduced motion), and keyboard focus moves to the
+  first link of the new list. "Classic" in Account > Preferences turns all
+  of this off (`shell-ctx-*` classes on `#root`).
+* **Settings cards (account):** one card per section, labels above
+  controls, a two column grid of fields. Choices with two to four options
+  are a segmented control (`components/ui/Segmented.vue`), longer lists a
+  dropdown. Preferences that save immediately say "Saved" (or "Saved in
+  this browser only") in 12px grey at the card header's right instead of a
+  toast.
 * **Status:** `badge badge-dot` with a short word ("Online", "Offline",
   "Checking"). Long explanations go into `title` or a sentence next to the
   thing that failed, never into the chip.
