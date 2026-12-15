@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -19,6 +19,10 @@ const canEdit = api.auth.hasScope('users.sessions.edit')
 const sessions = ref([])
 const clients = ref([])
 const loading = ref(true)
+// long lists (many browsers, scripts) show the newest few until asked
+const SESSION_PREVIEW = 10
+const showAll = ref(false)
+const visibleSessions = computed(() => showAll.value ? sessions.value : sessions.value.slice(0, SESSION_PREVIEW))
 const loadError = ref(false)
 
 async function load() {
@@ -116,7 +120,7 @@ onMounted(load)
             <tr v-for="i in 2" :key="i"><td colspan="5"><span class="skeleton" style="width: 40%" /></td></tr>
           </tbody>
           <tbody v-else>
-            <tr v-for="s in sessions" :key="s.id">
+            <tr v-for="s in visibleSessions" :key="s.id">
               <td class="name-cell">
                 <span class="device-line">
                   <span class="truncate value" :title="s.userAgent || ''" v-text="device(s)" />
@@ -137,6 +141,9 @@ onMounted(load)
             </tr>
           </tbody>
         </table>
+        <div v-if="!loading && sessions.length > SESSION_PREVIEW" class="table-more">
+          <btn variant="text" @click="showAll = !showAll">{{ showAll ? t('users.sessions.ShowFewer') : t('users.sessions.ShowAll', { count: sessions.length }) }}</btn>
+        </div>
       </section>
 
       <section class="card table-card">

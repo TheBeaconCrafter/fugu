@@ -6866,7 +6866,8 @@ $fugu-page-icons: (
   "user-suspend": account-cancel-outline,
   "user-lock": lock-outline,
   "reset-2fa": shield-refresh-outline,
-  "time-range": clock-outline
+  "time-range": clock-outline,
+  "sessions": devices
 );
 
 @each $name, $icon in $fugu-page-icons {

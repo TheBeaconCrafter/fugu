@@ -300,7 +300,12 @@
     "AccountClient": "Account client",
     "None": "No active sessions.",
     "NoClients": "No OAuth2 clients.",
-    "LoadError": "Couldn't load sessions."
+    "LoadError": "Couldn't load sessions.",
+    "RevokeOthers": "Sign out other sessions",
+    "RevokeOthersConfirm": "Sign out all other sessions?",
+    "RevokeOthersBody": "Every other browser and device signed in to your account is signed out. This session stays signed in.",
+    "ShowAll": "Show all {count}",
+    "ShowFewer": "Show fewer"
   },
   "security": {
     "Status": "Account status",

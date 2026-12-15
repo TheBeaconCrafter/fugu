@@ -8,6 +8,7 @@ import Tabs from '@/components/ui/Tabs.vue'
 import Password from './self/Password.vue'
 import Preferences from './self/Preferences.vue'
 import Security from './self/Security.vue'
+import Sessions from './self/Sessions.vue'
 import UserDetails from './self/Details.vue'
 
 const { t } = useI18n()
@@ -35,6 +36,9 @@ const api = inject('api')
         </tab>
         <tab v-if="api.auth.hasScope('self.edit')" id="security" :title="t('users.Security')" icon="2fa" hotkey="t 2">
           <security />
+        </tab>
+        <tab v-if="api.auth.hasScope('login')" id="sessions" :title="t('users.sessions.Sessions')" icon="sessions">
+          <sessions />
         </tab>
         <tab v-if="api.auth.hasScope('self.clients')" id="oauth" :title="t('oauth.Clients')" icon="api" hotkey="t o">
           <section class="card self-section oauth-section">

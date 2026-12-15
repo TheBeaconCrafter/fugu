@@ -1476,3 +1476,20 @@ html[dir="rtl"] .drawer {
     width: 38%;
   }
 }
+
+// times and addresses stay on one line; the device column takes the rest
+.session-table td:not(.name-cell) .value {
+  white-space: nowrap;
+}
+
+// "show all" under a long session list
+.table-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2);
+  border-top: 1px solid var(--border);
+  .button {
+    width: auto;
+    margin: 0;
+  }
+}
