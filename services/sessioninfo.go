@@ -198,3 +198,16 @@ func (ss *Session) PruneExpired() error {
 	}
 	return ss.DB.Where("session_id NOT IN (?)", ss.DB.Model(&models.Session{}).Select("id")).Delete(&models.SessionInfo{}).Error
 }
+
+// DeleteClient removes an OAuth2 client together with its permissions and every token issued to it.
+func DeleteClient(db *gorm.DB, client *models.Client) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := (&Session{DB: tx}).RevokeForClient(client.ID); err != nil {
+			return err
+		}
+		if err := tx.Where("client_id = ?", client.ID).Delete(&models.Permissions{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("id = ?", client.ID).Delete(&models.Client{}).Error
+	})
+}
