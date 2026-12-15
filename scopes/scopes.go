@@ -75,6 +75,12 @@ var (
 	ScopeUserPermsView  = registerNonServerScope("users.perms.view")
 	ScopeUserPermsEdit  = registerNonServerScope("users.perms.edit")
 
+	// Fugu automations (global workflow engine). These are panel-wide scopes; the steps of an automation are
+	// additionally checked against the per-server scopes of its owner and of the user running it.
+	ScopeAutomationsView = registerNonServerScope("automations.view") //can you view automations and their runs
+	ScopeAutomationsEdit = registerNonServerScope("automations.edit") //can you create, edit and delete automations
+	ScopeAutomationsRun  = registerNonServerScope("automations.run")  //can you run automations manually and cancel runs
+
 	ScopePanel = registerNonServerScope("panel")
 )
 

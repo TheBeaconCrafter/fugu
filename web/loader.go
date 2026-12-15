@@ -96,6 +96,9 @@ var clientFiles fs.ReadFileFS
 // @scope.users.info.edit Allows for editing a user's info
 // @scope.users.perms.view Allows for viewing a user's global permissions
 // @scope.users.perms.edit Allows for editing a user's global permissions
+// @scope.automations.view Allows viewing automations and their runs
+// @scope.automations.edit Allows creating, editing and deleting automations
+// @scope.automations.run Allows running automations manually and cancelling runs
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)
