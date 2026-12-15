@@ -1,0 +1,985 @@
+package backup
+
+import (
+	"archive/tar"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/user"
+	"path"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/pufferpanel/pufferpanel/v3/config"
+	"github.com/pufferpanel/pufferpanel/v3/database"
+	"gorm.io/gorm"
+)
+
+// ErrTargetNotEmpty is returned when a restore target holds data and Force is not set.
+var ErrTargetNotEmpty = errors.New("restore target is not empty")
+
+// RestoreOptions controls Restore.
+type RestoreOptions struct {
+	Archive string
+	// TargetConfig is where config.json is written; defaults to the archived config path.
+	TargetConfig string
+	// DataRoot is the new daemon.data.root; defaults to the archived data root.
+	DataRoot string
+	// LogsDir / WebDir optionally move the logs folder / web files folder.
+	LogsDir string
+	WebDir  string
+	// BaseDir for relative paths in the restored config; defaults to the target config dir.
+	BaseDir string
+	// ExtraMappings are additional absolute path prefix rewrites.
+	ExtraMappings PathMapper
+	// RelocateUnmapped moves absolute paths that no mapping covers under the new data root,
+	// so that nothing is ever written into the source installation. It is implied whenever
+	// the restore relocates the installation (different config path or data root);
+	// restoring in place keeps every path.
+	RelocateUnmapped bool
+
+	Force  bool
+	DryRun bool
+	// SafetyBackupDir receives the automatic backup taken before a forced restore
+	// replaces existing data. Defaults to the directory of the archive.
+	SafetyBackupDir string
+	// SkipSafetyBackup disables the automatic safety backup (internal use: migrate resuming
+	// its own partial copy).
+	SkipSafetyBackup bool
+	// SkipDatabaseImport leaves an external (jsonl) database untouched.
+	SkipDatabaseImport bool
+	// Owner, "user" or "user:group", chowns everything restored.
+	Owner string
+
+	Log func(format string, args ...interface{})
+}
+
+func (o *RestoreOptions) logf(format string, args ...interface{}) {
+	if o.Log != nil {
+		o.Log(format, args...)
+	}
+}
+
+// RestoreTarget maps an archive component to its destination.
+type RestoreTarget struct {
+	Component Component `json:"component"`
+	Target    string    `json:"target"`
+	// Skip explains why a component is not extracted ("" when it is).
+	Skip string `json:"skip,omitempty"`
+}
+
+// ConfigChange is one rewritten config key.
+type ConfigChange struct {
+	Key string `json:"key"`
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+// RestorePlan describes what Restore does (or would do with DryRun).
+type RestorePlan struct {
+	Manifest      *Manifest       `json:"manifest"`
+	ConfigPath    string          `json:"configPath,omitempty"`
+	Config        ConfigMap       `json:"-"`
+	ConfigChanges []ConfigChange  `json:"configChanges,omitempty"`
+	Mappings      PathMapper      `json:"mappings,omitempty"`
+	Targets       []RestoreTarget `json:"targets"`
+	Layout        *Layout         `json:"-"`
+	LogsDir       string          `json:"logsDir,omitempty"`
+	DatabaseNote  string          `json:"databaseNote,omitempty"`
+	Conflicts     []string        `json:"conflicts,omitempty"`
+	importDB      bool
+}
+
+// RestoreResult is returned by Restore.
+type RestoreResult struct {
+	Plan         *RestorePlan
+	SafetyBackup string
+	Warnings     []string
+	DryRun       bool
+}
+
+// Restore verifies the archive and restores it into the target layout.
+func Restore(opts RestoreOptions) (*RestoreResult, error) {
+	if opts.Archive == "" {
+		return nil, errors.New("archive path required")
+	}
+	archive, err := filepath.Abs(opts.Archive)
+	if err != nil {
+		return nil, err
+	}
+	opts.logf("verifying %s", archive)
+	vr, err := Verify(archive)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := BuildRestorePlan(vr, opts)
+	if err != nil {
+		return nil, err
+	}
+	res := &RestoreResult{Plan: plan, DryRun: opts.DryRun}
+	warn := func(format string, args ...interface{}) {
+		msg := fmt.Sprintf(format, args...)
+		res.Warnings = append(res.Warnings, msg)
+		opts.logf("warning: %s", msg)
+	}
+
+	if len(plan.Conflicts) > 0 && !opts.Force {
+		if opts.DryRun {
+			return res, nil
+		}
+		return res, fmt.Errorf("%w (use --force to replace, a safety backup is taken first): %s", ErrTargetNotEmpty, strings.Join(plan.Conflicts, ", "))
+	}
+	if opts.DryRun {
+		return res, nil
+	}
+
+	// paths we are about to wipe
+	var wipe []string
+	for _, c := range plan.Conflicts {
+		if c != "database" {
+			wipe = append(wipe, c)
+		}
+	}
+	for _, w := range wipe {
+		if err := checkWipeAllowed(w); err != nil {
+			return res, err
+		}
+		if _, inside := within(w, archive); inside {
+			return res, fmt.Errorf("archive %s is inside restore target %s which would be replaced; move it first", archive, w)
+		}
+	}
+
+	if len(plan.Conflicts) > 0 && !opts.SkipSafetyBackup {
+		dir := opts.SafetyBackupDir
+		if dir == "" {
+			dir = filepath.Dir(archive)
+		}
+		dir, err = filepath.Abs(dir)
+		if err != nil {
+			return res, err
+		}
+		for _, w := range wipe {
+			if _, inside := within(w, dir); inside {
+				return res, fmt.Errorf("safety backup directory %s is inside restore target %s; choose another with --safety-dir", dir, w)
+			}
+		}
+		out := filepath.Join(dir, fmt.Sprintf("fugu-safety-%s.tar.gz", time.Now().UTC().Format("20060102T150405Z")))
+		opts.logf("target not empty, writing safety backup to %s", out)
+		sopts := CreateOptions{Output: out, IncludeServers: true, IncludeBackups: true, IncludeCache: true, IncludeBinaries: true, Log: opts.Log}
+		if _, err := os.Stat(plan.ConfigPath); plan.ConfigPath != "" && err == nil {
+			sopts.ConfigPath = plan.ConfigPath
+			sopts.BaseDir = plan.Layout.BaseDir
+			// the existing data may be laid out differently than the plan: archive the
+			// conflicting paths too in case they are not referenced by the old config
+			if _, err := Create(sopts); err != nil {
+				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
+			}
+			res.SafetyBackup = out
+			if extra := pathsNotCoveredBy(plan.ConfigPath, plan.Layout.BaseDir, wipe); len(extra) > 0 {
+				out2 := strings.TrimSuffix(out, ".tar.gz") + "-paths.tar.gz"
+				if _, err := Create(CreateOptions{Output: out2, Paths: extra, Log: opts.Log}); err != nil {
+					return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
+				}
+				res.SafetyBackup += ", " + out2
+			}
+		} else {
+			sopts.Paths = wipe
+			if _, err := Create(sopts); err != nil {
+				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
+			}
+			res.SafetyBackup = out
+		}
+	}
+
+	for _, w := range wipe {
+		opts.logf("clearing %s", w)
+		if err := clearPath(w); err != nil {
+			return res, err
+		}
+	}
+
+	if err := extract(archive, plan, &opts, warn); err != nil {
+		return res, err
+	}
+
+	// write the rewritten config
+	if plan.ConfigPath != "" && plan.Config != nil {
+		if err := writeConfig(plan.ConfigPath, plan.Config); err != nil {
+			return res, err
+		}
+		if plan.LogsDir != "" {
+			if err := os.MkdirAll(plan.LogsDir, 0750); err != nil {
+				return res, err
+			}
+		}
+	}
+
+	if plan.importDB {
+		if err := importDatabase(archive, plan, &opts); err != nil {
+			return res, fmt.Errorf("database import failed: %w", err)
+		}
+	}
+
+	if opts.Owner != "" {
+		if err := chownTargets(plan, opts.Owner); err != nil {
+			return res, err
+		}
+	}
+	return res, nil
+}
+
+// BuildRestorePlan computes targets, config rewrites and conflicts without changing anything.
+func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, error) {
+	m := vr.Manifest
+	plan := &RestorePlan{Manifest: m}
+	mapper := append(PathMapper{}, opts.ExtraMappings...)
+
+	cfgComp, hasConfig := m.ComponentByRole(RoleConfig)
+	if !hasConfig {
+		// generic path archive (e.g. a safety backup): restore every component to its
+		// (optionally remapped) original location
+		plan.Mappings = mapper
+		for _, c := range m.Components {
+			t, _ := mapper.Rewrite(c.SourcePath)
+			plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Target: t})
+		}
+		plan.Conflicts = findConflicts(plan.Targets)
+		return plan, nil
+	}
+	if vr.ConfigData == nil {
+		return nil, invalid("config component %s has no data", cfgComp.Name)
+	}
+	oldCfg, err := ParseConfig(vr.ConfigData)
+	if err != nil {
+		return nil, err
+	}
+	oldConfigPath := m.ConfigPath
+	if oldConfigPath == "" {
+		oldConfigPath = cfgComp.SourcePath
+	}
+	oldL, err := ResolveLayout(oldCfg, oldConfigPath, m.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+
+	newConfigPath := oldConfigPath
+	if opts.TargetConfig != "" {
+		if newConfigPath, err = filepath.Abs(opts.TargetConfig); err != nil {
+			return nil, err
+		}
+	}
+	newBase := opts.BaseDir
+	if newBase == "" {
+		if oldL.BaseDir == filepath.Dir(oldL.ConfigPath) {
+			newBase = filepath.Dir(newConfigPath)
+		} else {
+			newBase = oldL.BaseDir
+		}
+	}
+	if newBase, err = filepath.Abs(newBase); err != nil {
+		return nil, err
+	}
+	newRoot := oldL.DataRoot
+	if opts.DataRoot != "" {
+		if newRoot, err = filepath.Abs(opts.DataRoot); err != nil {
+			return nil, err
+		}
+	}
+
+	mapper = append(mapper,
+		PathMapping{From: oldL.DataRoot, To: newRoot},
+		PathMapping{From: filepath.Dir(oldL.ConfigPath), To: filepath.Dir(newConfigPath)},
+	)
+	if oldL.BaseDir != filepath.Dir(oldL.ConfigPath) {
+		mapper = append(mapper, PathMapping{From: oldL.BaseDir, To: newBase})
+	}
+	if opts.LogsDir != "" {
+		abs, err := filepath.Abs(opts.LogsDir)
+		if err != nil {
+			return nil, err
+		}
+		mapper = append(mapper, PathMapping{From: oldL.Logs, To: abs})
+	}
+	if opts.WebDir != "" {
+		abs, err := filepath.Abs(opts.WebDir)
+		if err != nil {
+			return nil, err
+		}
+		mapper = append(mapper, PathMapping{From: oldL.WebFiles, To: abs})
+	}
+	plan.Mappings = mapper
+	relocateUnmapped := opts.RelocateUnmapped || newRoot != oldL.DataRoot || newConfigPath != oldL.ConfigPath
+
+	newCfg := oldCfg.Clone()
+	setPath := func(key, newValue string) {
+		old := oldCfg.GetString(key)
+		if old != newValue {
+			newCfg.Set(key, newValue)
+			plan.ConfigChanges = append(plan.ConfigChanges, ConfigChange{Key: key, Old: old, New: newValue})
+		}
+	}
+	setPath(KeyDataRoot, newRoot)
+
+	relocate := map[string]string{
+		KeyServers: "servers", KeyBackups: "backups", KeyCache: "cache", KeyBinaries: "binaries",
+		KeySftpKey: "sftp.key", KeyWebFiles: "www", KeyEmailTemplates: "email-templates", KeyLogs: "logs",
+	}
+	oldPaths := map[string]string{
+		KeyServers: oldL.Servers, KeyBackups: oldL.Backups, KeyCache: oldL.Cache, KeyBinaries: oldL.Binaries,
+		KeySftpKey: oldL.SftpKey, KeyWebFiles: oldL.WebFiles, KeyEmailTemplates: oldL.EmailTemplates, KeyLogs: oldL.Logs,
+	}
+	for _, key := range sortedKeys(oldPaths) {
+		raw := oldCfg.GetString(key)
+		if raw == "" || !filepath.IsAbs(raw) {
+			continue // relative (or default) values follow the new root / base dir automatically
+		}
+		if _, insideRoot := within(oldL.DataRoot, oldPaths[key]); insideRoot && dataFolderKeys[key] {
+			// absolute path inside the old data root
+			nv, _ := mapper.Rewrite(oldPaths[key])
+			setPath(key, nv)
+			continue
+		}
+		nv, ok := mapper.Rewrite(oldPaths[key])
+		if !ok && relocateUnmapped {
+			nv = filepath.Join(newRoot, relocate[key])
+		}
+		setPath(key, nv)
+	}
+	if oldL.SQLitePath != "" {
+		_, p, _ := splitSQLiteURL(oldL.DBURL)
+		if filepath.IsAbs(p) {
+			nv, ok := mapper.Rewrite(oldL.SQLitePath)
+			if !ok && relocateUnmapped {
+				nv = filepath.Join(newRoot, filepath.Base(oldL.SQLitePath))
+			}
+			if nv != oldL.SQLitePath {
+				setPath(KeyDBURL, ReplaceSQLitePath(oldL.DBURL, nv))
+			}
+		}
+	}
+
+	newL, err := ResolveLayout(newCfg, newConfigPath, newBase)
+	if err != nil {
+		return nil, err
+	}
+	plan.Layout = newL
+	plan.Config = newCfg
+	plan.ConfigPath = newConfigPath
+	plan.LogsDir = newL.Logs
+
+	for _, c := range m.Components {
+		t := RestoreTarget{Component: c}
+		switch c.Role {
+		case RoleConfig:
+			t.Target = newConfigPath
+		case RoleDataRoot:
+			t.Target = newL.DataRoot
+		case RoleServers:
+			t.Target = newL.Servers
+		case RoleBackups:
+			t.Target = newL.Backups
+		case RoleCache:
+			t.Target = newL.Cache
+		case RoleBinaries:
+			t.Target = newL.Binaries
+		case RoleSftpKey:
+			t.Target = newL.SftpKey
+		case RoleWeb:
+			t.Target = newL.WebFiles
+		case RoleEmail:
+			t.Target = newL.EmailTemplates
+			if t.Target == "" {
+				t.Skip = "email template folder not configured"
+			}
+		case RoleDBSQLite:
+			if newL.DBDialect != "sqlite3" || newL.SQLitePath == "" {
+				return nil, fmt.Errorf("archive contains a sqlite database but the target config uses %s", newL.DBDialect)
+			}
+			t.Target = newL.SQLitePath
+		case RoleDBJSONL:
+			t.Target = "(imported into " + newL.DBDialect + " database)"
+			if opts.SkipDatabaseImport {
+				t.Skip = "database import skipped on request"
+				plan.DatabaseNote = "database left untouched (import skipped); the config still points at " + newL.DBDialect
+			} else {
+				plan.importDB = true
+			}
+		case RoleGenericDir:
+			t.Target, _ = mapper.Rewrite(c.SourcePath)
+		default:
+			t.Skip = "unknown component role " + c.Role
+		}
+		plan.Targets = append(plan.Targets, t)
+	}
+	plan.Conflicts = findConflicts(plan.Targets)
+
+	if plan.importDB {
+		hasData, err := targetDatabaseHasData(newL)
+		if err != nil {
+			return nil, fmt.Errorf("checking target database: %w", err)
+		}
+		if hasData {
+			plan.Conflicts = append(plan.Conflicts, "database")
+		}
+	}
+	return plan, nil
+}
+
+func targetDatabaseHasData(l *Layout) (bool, error) {
+	if l.DBDialect == "sqlite3" {
+		if l.SQLitePath == "" {
+			return false, nil
+		}
+		if _, err := os.Stat(l.SQLitePath); os.IsNotExist(err) {
+			return false, nil
+		}
+	}
+	db, err := OpenDatabase(l)
+	if err != nil {
+		return false, err
+	}
+	defer CloseDatabase(db)
+	return DatabaseHasData(db)
+}
+
+func findConflicts(targets []RestoreTarget) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, t := range targets {
+		if t.Skip != "" || t.Component.Role == RoleDBJSONL || t.Target == "" {
+			continue
+		}
+		if seen[t.Target] {
+			continue
+		}
+		seen[t.Target] = true
+		fi, err := os.Lstat(t.Target)
+		if err != nil {
+			continue
+		}
+		if !fi.IsDir() {
+			out = append(out, t.Target)
+			continue
+		}
+		entries, err := os.ReadDir(t.Target)
+		if err != nil || len(entries) > 0 {
+			out = append(out, t.Target)
+		}
+	}
+	return out
+}
+
+func pathsNotCoveredBy(configPath, baseDir string, paths []string) []string {
+	l, err := LoadLayout(configPath, baseDir)
+	if err != nil {
+		return paths
+	}
+	covered := []string{l.ConfigPath, l.DataRoot, l.Servers, l.Backups, l.Cache, l.Binaries, l.SftpKey, l.WebFiles}
+	if l.EmailTemplates != "" {
+		covered = append(covered, l.EmailTemplates)
+	}
+	if l.SQLitePath != "" {
+		covered = append(covered, l.SQLitePath)
+	}
+	var out []string
+	for _, p := range paths {
+		ok := false
+		for _, c := range covered {
+			if _, in := within(c, p); in {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+var protectedPaths = map[string]bool{
+	"/": true, "/bin": true, "/boot": true, "/dev": true, "/etc": true, "/home": true, "/lib": true,
+	"/lib64": true, "/opt": true, "/proc": true, "/root": true, "/run": true, "/sbin": true, "/srv": true,
+	"/sys": true, "/tmp": true, "/usr": true, "/var": true, "/var/lib": true, "/var/log": true,
+	"/var/www": true, "/usr/local": true, "/mnt": true, "/media": true,
+}
+
+func checkWipeAllowed(p string) error {
+	p = filepath.Clean(p)
+	if !filepath.IsAbs(p) || protectedPaths[p] {
+		return fmt.Errorf("refusing to replace contents of %s", p)
+	}
+	return nil
+}
+
+// clearPath removes a file, or the contents of a directory (keeping the directory itself).
+func clearPath(p string) error {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if !fi.IsDir() {
+		return os.Remove(p)
+	}
+	entries, err := os.ReadDir(p)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(p, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeConfig(p string, cfg ConfigMap) error {
+	data, err := cfg.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0750); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".config-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
+}
+
+type pendingDir struct {
+	root  *os.Root
+	rel   string
+	full  string
+	mode  os.FileMode
+	mtime time.Time
+}
+
+type createdLink struct {
+	full, link, compRoot string
+}
+
+// fileMode converts archived permission bits. setuid/setgid are never restored.
+func fileMode(m int64) os.FileMode {
+	mode := os.FileMode(m) & os.ModePerm
+	if m&01000 != 0 {
+		mode |= os.ModeSticky
+	}
+	return mode
+}
+
+func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(string, ...interface{})) error {
+	targets := map[string]RestoreTarget{}
+	for _, t := range plan.Targets {
+		targets[t.Component.Name] = t
+	}
+	expected := map[string]Entry{}
+	for _, e := range plan.Manifest.Entries {
+		expected[e.Path] = e
+	}
+
+	a, err := openArchive(archive)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	if err := a.readMarker(); err != nil {
+		return err
+	}
+
+	roots := map[string]*os.Root{}
+	defer func() {
+		for _, r := range roots {
+			_ = r.Close()
+		}
+	}()
+	openRoot := func(dir string) (*os.Root, error) {
+		if r, ok := roots[dir]; ok {
+			return r, nil
+		}
+		if err := os.MkdirAll(dir, 0750); err != nil {
+			return nil, err
+		}
+		r, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, err
+		}
+		roots[dir] = r
+		return r, nil
+	}
+
+	var dirs []pendingDir
+	var links []createdLink
+	for {
+		hdr, err := a.tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("reading archive: %w", err)
+		}
+		if hdr.Name == ManifestName {
+			continue
+		}
+		name, err := ValidateEntryName(hdr.Name)
+		if err != nil {
+			return err
+		}
+		exp, ok := expected[name]
+		if !ok {
+			return invalid("entry %s not in manifest (archive changed since verification?)", name)
+		}
+		compName, rel := splitComponent(name)
+		t, ok := targets[compName]
+		if !ok {
+			return invalid("entry %s belongs to unknown component", name)
+		}
+		if t.Skip != "" || t.Component.Role == RoleConfig || t.Component.Role == RoleDBJSONL {
+			continue
+		}
+
+		var root *os.Root
+		var relPath string
+		var compRoot string
+		if t.Component.Kind == TypeFile {
+			compRoot = filepath.Dir(t.Target)
+			root, err = openRoot(compRoot)
+			relPath = filepath.Base(t.Target)
+		} else {
+			compRoot = t.Target
+			root, err = openRoot(compRoot)
+			relPath = filepath.FromSlash(rel)
+			if rel == "" {
+				relPath = "."
+			}
+		}
+		if err != nil {
+			return err
+		}
+		full := filepath.Join(compRoot, relPath)
+
+		typ, err := entryType(hdr)
+		if err != nil {
+			return err
+		}
+		if typ != exp.Type {
+			return invalid("entry %s type changed since verification", name)
+		}
+		switch typ {
+		case TypeDir:
+			if relPath != "." {
+				if err := root.MkdirAll(relPath, 0700); err != nil {
+					return err
+				}
+			}
+			dirs = append(dirs, pendingDir{root: root, rel: relPath, full: full, mode: fileMode(hdr.Mode), mtime: hdr.ModTime})
+		case TypeFile:
+			if d := filepath.Dir(relPath); d != "." {
+				if err := root.MkdirAll(d, 0750); err != nil {
+					return err
+				}
+			}
+			if fi, err := root.Lstat(relPath); err == nil {
+				if fi.IsDir() {
+					return fmt.Errorf("cannot restore file %s: a directory exists there", full)
+				}
+				if err := root.Remove(relPath); err != nil {
+					return err
+				}
+			}
+			if t.Component.Role == RoleDBSQLite {
+				// a stale write-ahead log next to the restored file would be replayed
+				// into it by sqlite and corrupt it
+				for _, suffix := range []string{"-wal", "-shm", "-journal"} {
+					if _, err := root.Lstat(relPath + suffix); err == nil {
+						if err := root.Remove(relPath + suffix); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			mode := fileMode(hdr.Mode)
+			f, err := root.OpenFile(relPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return err
+			}
+			h := sha256.New()
+			n, err := io.Copy(io.MultiWriter(f, h), a.tr)
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
+			if err != nil {
+				return fmt.Errorf("writing %s: %w", full, err)
+			}
+			if n != exp.Size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), exp.SHA256) {
+				return invalid("checksum mismatch while extracting %s (archive changed since verification?)", name)
+			}
+			if err := root.Chmod(relPath, mode); err != nil {
+				return err
+			}
+			if err := root.Chtimes(relPath, hdr.ModTime, hdr.ModTime); err != nil {
+				return err
+			}
+		case TypeSymlink:
+			if hdr.Linkname != exp.Link {
+				return invalid("symlink %s changed since verification", name)
+			}
+			if err := ValidateSymlink(rel, hdr.Linkname); err != nil {
+				return err
+			}
+			if d := filepath.Dir(relPath); d != "." {
+				if err := root.MkdirAll(d, 0750); err != nil {
+					return err
+				}
+			}
+			if _, err := root.Lstat(relPath); err == nil {
+				if err := root.Remove(relPath); err != nil {
+					return err
+				}
+			}
+			if err := root.Symlink(filepath.FromSlash(hdr.Linkname), relPath); err != nil {
+				return err
+			}
+			links = append(links, createdLink{full: full, link: hdr.Linkname, compRoot: compRoot})
+		}
+	}
+
+	// symlink chains can escape even when every single link stays inside lexically;
+	// check what the created links actually resolve to
+	for _, l := range links {
+		if err := checkLinkInside(l); err != nil {
+			_ = os.Remove(l.full)
+			return err
+		}
+	}
+
+	// apply directory modes and mtimes deepest first, after their contents were written
+	sort.SliceStable(dirs, func(i, j int) bool { return len(dirs[i].full) > len(dirs[j].full) })
+	for _, d := range dirs {
+		if err := d.root.Chmod(d.rel, d.mode); err != nil {
+			return err
+		}
+		if err := d.root.Chtimes(d.rel, d.mtime, d.mtime); err != nil {
+			warn("could not set mtime of %s: %v", d.full, err)
+		}
+	}
+	return nil
+}
+
+func checkLinkInside(l createdLink) error {
+	rootReal, err := filepath.EvalSymlinks(l.compRoot)
+	if err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(l.full)
+	if err != nil {
+		// dangling link: check the lexical target from the real parent directory
+		parent, perr := filepath.EvalSymlinks(filepath.Dir(l.full))
+		if perr != nil {
+			return perr
+		}
+		resolved = filepath.Join(parent, filepath.FromSlash(l.link))
+	}
+	if _, ok := within(rootReal, resolved); !ok {
+		return fmt.Errorf("%w: symlink %s resolves outside of %s", ErrUnsafePath, l.full, l.compRoot)
+	}
+	return nil
+}
+
+// importDatabase extracts the jsonl export to a scratch dir and loads it into the target DB.
+func importDatabase(archive string, plan *RestorePlan, opts *RestoreOptions) error {
+	comp, ok := plan.Manifest.ComponentByRole(RoleDBJSONL)
+	if !ok {
+		return nil
+	}
+	scratchParent := plan.Layout.DataRoot
+	if err := os.MkdirAll(scratchParent, 0750); err != nil {
+		return err
+	}
+	scratch, err := os.MkdirTemp(scratchParent, ".fugu-restore-db-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(scratch)
+	if err := extractComponentTo(archive, comp.Name, scratch); err != nil {
+		return err
+	}
+
+	l := plan.Layout
+	if l.DBDialect == "sqlite3" && l.SQLitePath != "" {
+		if err := os.MkdirAll(filepath.Dir(l.SQLitePath), 0750); err != nil {
+			return err
+		}
+	}
+	db, err := OpenDatabase(l)
+	if err != nil {
+		return err
+	}
+	defer CloseDatabase(db)
+	opts.logf("creating schema in target %s database", l.DBDialect)
+	if err := UpgradeDatabase(db, l.DBDialect); err != nil {
+		return err
+	}
+	if err := ImportJSONL(db, scratch, opts.Log); err != nil {
+		return err
+	}
+	// apply migrations newer than the archive
+	return UpgradeDatabase(db, l.DBDialect)
+}
+
+// UpgradeDatabase runs the regular schema migrations (database.Upgrade) on db. The
+// migration code consults the global config for the dialect, so it is set first.
+func UpgradeDatabase(db *gorm.DB, dialect string) error {
+	if config.DatabaseDialect.Value() != dialect {
+		if err := config.DatabaseDialect.Set(dialect, false); err != nil {
+			return err
+		}
+	}
+	return database.Upgrade(db, false)
+}
+
+func extractComponentTo(archive, compName, dir string) error {
+	a, err := openArchive(archive)
+	if err != nil {
+		return err
+	}
+	defer a.Close()
+	if err := a.readMarker(); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	for {
+		hdr, err := a.tr.Next()
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if hdr.Name == ManifestName {
+			continue
+		}
+		name, err := ValidateEntryName(hdr.Name)
+		if err != nil {
+			return err
+		}
+		c, rel := splitComponent(name)
+		if c != compName || rel == "" || hdr.Typeflag != tar.TypeReg || strings.Contains(rel, "/") {
+			continue
+		}
+		f, err := root.OpenFile(path.Base(rel), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, a.tr)
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// ParseOwner resolves "user" or "user:group" to numeric ids.
+func ParseOwner(owner string) (int, int, error) {
+	userName, groupName, hasGroup := strings.Cut(owner, ":")
+	u, err := user.Lookup(userName)
+	if err != nil {
+		if id, perr := strconv.Atoi(userName); perr == nil {
+			u = &user.User{Uid: strconv.Itoa(id), Gid: strconv.Itoa(id)}
+		} else {
+			return 0, 0, err
+		}
+	}
+	uid, err := strconv.Atoi(u.Uid)
+	if err != nil {
+		return 0, 0, err
+	}
+	gid, err := strconv.Atoi(u.Gid)
+	if err != nil {
+		return 0, 0, err
+	}
+	if hasGroup && groupName != "" {
+		g, err := user.LookupGroup(groupName)
+		if err != nil {
+			id, perr := strconv.Atoi(groupName)
+			if perr != nil {
+				return 0, 0, err
+			}
+			gid = id
+		} else if gid, err = strconv.Atoi(g.Gid); err != nil {
+			return 0, 0, err
+		}
+	}
+	return uid, gid, nil
+}
+
+func chownTargets(plan *RestorePlan, owner string) error {
+	uid, gid, err := ParseOwner(owner)
+	if err != nil {
+		return fmt.Errorf("resolving owner %q: %w", owner, err)
+	}
+	var paths []string
+	for _, t := range plan.Targets {
+		if t.Skip == "" && t.Component.Role != RoleDBJSONL && t.Target != "" {
+			paths = append(paths, t.Target)
+		}
+	}
+	if plan.ConfigPath != "" {
+		paths = append(paths, plan.ConfigPath, filepath.Dir(plan.ConfigPath))
+	}
+	if plan.LogsDir != "" {
+		paths = append(paths, plan.LogsDir)
+	}
+	if plan.Layout != nil {
+		paths = append(paths, plan.Layout.DataRoot)
+		if plan.Layout.SQLitePath != "" {
+			for _, s := range []string{"", "-wal", "-shm"} {
+				paths = append(paths, plan.Layout.SQLitePath+s)
+			}
+		}
+	}
+	for _, p := range paths {
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		err := filepath.WalkDir(p, func(full string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			return os.Lchown(full, uid, gid)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
