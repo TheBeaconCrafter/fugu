@@ -3,9 +3,11 @@ import { ref, computed, watch, inject, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
+import BlHead from './BlHead.vue'
 import BlPager from './BlPager.vue'
 import BlState from './BlState.vue'
 import { useBeaconLabs } from './context'
+import { cachedName, resolveNames } from './names'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const LIMIT = 50
@@ -28,6 +30,8 @@ async function load() {
     const res = await bl.fetch('/legal', { limit: LIMIT, offset: offset.value })
     items.value = res.items || []
     total.value = res.total || 0
+    // the plugin only stores the UUID; names come from the other tables or Mojang
+    resolveNames(bl.fetch, items.value.filter(r => !r.playerName).map(r => r.playerUuid))
   } catch (e) {
     error.value = e
   } finally {
@@ -36,10 +40,14 @@ async function load() {
 }
 watch(offset, load)
 
+function label(row) {
+  return row.playerName || cachedName(row.playerUuid) || row.playerUuid
+}
+
 function confirmReset(row) {
   const all = !row
   events.emit('confirm', {
-    title: all ? t('beaconlabs.legal.ResetAllTitle') : t('beaconlabs.legal.ResetOneTitle', { name: row.playerName }),
+    title: all ? t('beaconlabs.legal.ResetAllTitle') : t('beaconlabs.legal.ResetOneTitle', { name: label(row) }),
     body: all ? t('beaconlabs.legal.ResetAllBody', { n: total.value }) : t('beaconlabs.legal.ResetOneBody')
   }, {
     text: all ? t('beaconlabs.legal.ResetAll') : t('beaconlabs.legal.Reset'),
@@ -79,7 +87,15 @@ onMounted(load)
         </thead>
         <tbody>
           <tr v-for="row in items" :key="row.playerUuid">
-            <td class="name-cell"><router-link class="bl-cell-title truncate" :to="{ query: { tab: 'legal', player: row.playerUuid } }" v-text="row.playerName || row.playerUuid" /></td>
+            <td class="name-cell">
+              <div class="bl-player-cell">
+                <bl-head :uuid="row.playerUuid" :name="label(row)" :size="24" />
+                <div class="bl-player-cell-text">
+                  <router-link class="bl-cell-title truncate" :to="{ query: { tab: 'legal', player: row.playerUuid } }" v-text="label(row)" />
+                  <span v-if="label(row) !== row.playerUuid" class="bl-cell-sub truncate" v-text="row.playerUuid" />
+                </div>
+              </div>
+            </td>
             <td :title="formatDateTime(row.acceptedAt, locale)" v-text="formatRelativeTime(row.acceptedAt, locale)" />
             <td v-if="bl.canManage.value" class="actions-col">
               <button type="button" class="bl-link-btn" :disabled="!bl.canAct.value" @click="confirmReset(row)" v-text="t('beaconlabs.legal.Reset')" />

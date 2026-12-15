@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/ui/Icon.vue'
+import BlHead from './BlHead.vue'
 import BlPager from './BlPager.vue'
 import BlState from './BlState.vue'
 import { useBeaconLabs } from './context'
@@ -106,7 +107,7 @@ onUnmounted(() => {
         </thead>
         <tbody v-if="loading && items.length === 0">
           <tr v-for="i in 6" :key="i">
-            <td><span class="skeleton" style="width: 40%" /></td>
+            <td><div class="bl-player-cell"><span class="skeleton bl-head-skeleton" /><span class="skeleton" style="width: 40%" /></div></td>
             <td class="num"><span class="skeleton" style="width: 3rem; margin-left: auto" /></td>
             <td class="hide-md"><span class="skeleton" style="width: 6rem" /></td>
             <td><span class="skeleton" style="width: 5rem" /></td>
@@ -116,10 +117,15 @@ onUnmounted(() => {
         <tbody v-else>
           <tr v-for="p in items" :key="p.uuid" class="bl-click-row">
             <td class="name-cell">
-              <button type="button" class="bl-row-link stretched-link" @click="open(p)">
-                <span class="bl-cell-title truncate" v-text="p.name" />
-              </button>
-              <span class="bl-cell-sub truncate" v-text="p.uuid" />
+              <div class="bl-player-cell">
+                <bl-head :uuid="p.uuid" :name="p.name" :size="28" />
+                <div class="bl-player-cell-text">
+                  <button type="button" class="bl-row-link stretched-link" @click="open(p)">
+                    <span class="bl-cell-title truncate" v-text="p.name || p.uuid" />
+                  </button>
+                  <span class="bl-cell-sub truncate" v-text="p.uuid" />
+                </div>
+              </div>
             </td>
             <td class="num value" v-text="formatHours(p.totalPlaytimeMs)" />
             <td class="hide-md" v-text="p.firstJoin ? formatDateTime(p.firstJoin, locale) : '-'" />

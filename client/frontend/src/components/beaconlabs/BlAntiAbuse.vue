@@ -7,13 +7,17 @@ import BlActionDialog from './BlActionDialog.vue'
 import BlPager from './BlPager.vue'
 import BlState from './BlState.vue'
 import { useBeaconLabs } from './context'
+import { useRoute } from 'vue-router'
+import BlHead from './BlHead.vue'
 import { DEFENSE_MODES, formatHours } from '@/utils/beaconlabs'
+import { ipOrigin } from '@/utils/beaconlabsInsights'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const LIMIT = 25
 const IP_FILTERS = ['', 'flagged', 'blacklisted', 'whitelisted']
 const { t, locale } = useI18n()
 const bl = useBeaconLabs()
+const route = useRoute()
 
 const overview = ref(null)
 const overviewError = ref(null)
@@ -175,9 +179,9 @@ onUnmounted(() => {
         </thead>
         <tbody>
           <tr v-for="ip in ips" :key="ip.ip">
-            <td class="name-cell"><router-link class="bl-cell-title value" :to="{ query: { tab: 'players', q: ip.ip } }" :title="t('beaconlabs.antiabuse.PlayersOnIp')" v-text="ip.ip" /></td>
+            <td class="name-cell"><router-link class="bl-cell-title value" :to="{ query: { ...route.query, ip: ip.ip } }" :title="t('beaconlabs.antiabuse.IpDetails')" v-text="ip.ip" /></td>
             <td class="num"><span :class="['value', 'bl-score', scoreTone(ip.confidenceScore) ? 'is-' + scoreTone(ip.confidenceScore) : '']" v-text="ip.confidenceScore" /></td>
-            <td class="hide-sm truncate" :title="ip.data && ip.data.isp" v-text="ip.data ? [ip.data.countryCode, ip.data.usageType || ip.data.isp].filter(Boolean).join(' · ') || '-' : '-'" />
+            <td class="hide-sm truncate" :title="ip.info && [ip.info.isp, ip.info.usageType].filter(Boolean).join(' · ')" v-text="ipOrigin(ip.info) || '-'" />
             <td>
               <span v-if="ip.blacklisted" class="badge badge-dot badge-error" v-text="t('beaconlabs.antiabuse.Blacklisted')" />
               <span v-else-if="ip.whitelisted" class="badge badge-dot badge-success" v-text="t('beaconlabs.antiabuse.Whitelisted')" />
@@ -217,8 +221,13 @@ onUnmounted(() => {
         <tbody>
           <tr v-for="p in flagged" :key="p.uuid">
             <td class="name-cell">
-              <router-link class="bl-cell-title truncate" :to="{ query: { tab: 'antiabuse', player: p.uuid } }" v-text="p.name || p.uuid" />
-              <span v-if="p.wasKicked" class="bl-cell-sub" v-text="t('beaconlabs.antiabuse.WasKicked')" />
+              <div class="bl-player-cell">
+                <bl-head :uuid="p.uuid" :name="p.name" :size="24" />
+                <div class="bl-player-cell-text">
+                  <router-link class="bl-cell-title truncate" :to="{ query: { tab: 'antiabuse', player: p.uuid } }" v-text="p.name || p.uuid" />
+                  <span v-if="p.wasKicked" class="bl-cell-sub" v-text="t('beaconlabs.antiabuse.WasKicked')" />
+                </div>
+              </div>
             </td>
             <td class="num"><span :class="['value', 'bl-score', scoreTone(p.maxScore) ? 'is-' + scoreTone(p.maxScore) : '']" v-text="p.maxScore" /></td>
             <td class="num value hide-sm" v-text="formatHours(p.totalPlaytimeMs)" />
