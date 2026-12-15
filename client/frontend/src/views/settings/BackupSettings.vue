@@ -325,7 +325,7 @@ onMounted(() => {
             <span class="bk-row-name truncate" v-text="target.name" />
             <span class="bk-row-meta truncate" :title="targetLocation(target)" v-text="[t('settings.backups.types.' + target.type), targetLocation(target)].filter(Boolean).join(' · ')" />
           </div>
-          <btn v-if="canEditTargets" variant="text" :aria-label="t('settings.backups.EditTarget', { name: target.name })" @click="openTarget(target)" v-text="t('common.Edit')" />
+          <btn v-if="canEditTargets" variant="text" :aria-label="t('settings.backups.EditTarget', { name: target.name })" @click="openTarget(target)" v-text="t('settings.backups.Edit')" />
         </li>
       </ul>
     </template>
@@ -356,10 +356,10 @@ onMounted(() => {
         <dropdown v-if="pForm.preset === 'weekly'" :model-value="pForm.weekday" :options="weekdays" :label="t('settings.backups.Weekday')" @update:model-value="setP('weekday', Number($event))" />
         <text-field v-if="pForm.preset === 'daily' || pForm.preset === 'weekly'" type="time" :model-value="pForm.time" :label="t('settings.backups.Time')" :error="pErr('schedule')" @update:model-value="setP('time', $event)" />
         <text-field v-if="pForm.preset === 'custom'" :model-value="pForm.cron" :label="t('settings.backups.Cron')" :hint="t('settings.backups.CronHint')" :error="pErr('schedule')" @update:model-value="setP('cron', $event)" />
+        <text-field v-if="pForm.preset !== 'hourly' && pForm.preset !== 'every6h'" :model-value="pForm.timezone" :label="t('settings.backups.Timezone')" :hint="t('settings.backups.TimezoneHint')" @update:model-value="setP('timezone', $event.trim())" />
       </div>
-      <text-field v-if="pForm.preset !== 'hourly' && pForm.preset !== 'every6h'" :model-value="pForm.timezone" :label="t('settings.backups.Timezone')" :hint="t('settings.backups.TimezoneHint')" @update:model-value="setP('timezone', $event.trim())" />
 
-      <div class="bk-grid">
+      <div class="bk-grid bk-grid-pair">
         <text-field type="number" :model-value="pForm.keepLast" :label="t('settings.backups.KeepLast')" :hint="t('settings.backups.ZeroUnlimited')" :error="pErr('keepLast')" @update:model-value="setP('keepLast', $event === '' ? '' : Number($event))" />
         <text-field type="number" :model-value="pForm.maxAgeDays" :label="t('settings.backups.MaxAge')" :hint="t('settings.backups.ZeroUnlimited')" :error="pErr('maxAgeDays')" @update:model-value="setP('maxAgeDays', $event === '' ? '' : Number($event))" />
       </div>
@@ -397,10 +397,8 @@ onMounted(() => {
       </template>
       <template v-else>
         <text-field :model-value="tForm.url" :label="t('settings.backups.Url')" :error="tErr('url')" @update:model-value="setT('url', $event)" />
-        <div class="bk-grid">
-          <text-field :model-value="tForm.username" :label="t('settings.backups.Username')" @update:model-value="setT('username', $event)" />
-          <secret-field v-model="tPassword" :label="t('settings.backups.Password')" :has-value="!!editTarget && tForm.hasPassword" />
-        </div>
+        <text-field :model-value="tForm.username" :label="t('settings.backups.Username')" @update:model-value="setT('username', $event)" />
+        <secret-field v-model="tPassword" :label="t('settings.backups.Password')" :has-value="!!editTarget && tForm.hasPassword" />
         <text-field :model-value="tForm.basePath" :label="t('settings.backups.BasePath')" :hint="t('settings.backups.BasePathHint')" :error="tErr('basePath')" @update:model-value="setT('basePath', $event)" />
         <toggle :model-value="tForm.insecureSkipVerify" :label="t('settings.backups.SkipVerify')" :hint="t('settings.backups.SkipVerifyHint')" @update:model-value="setT('insecureSkipVerify', $event)" />
       </template>
@@ -418,6 +416,7 @@ onMounted(() => {
 
       <div class="form-actions bk-dialog-actions">
         <btn v-if="editTarget" variant="text" color="error" class="bk-delete" @click="deleteTarget()" v-text="t('settings.backups.Delete')" />
+        <span class="spacer" />
         <btn @click="editing = false" v-text="t('common.Cancel')" />
         <btn color="primary" :disabled="tSaving" @click="saveTarget()"><icon name="save" />{{ t('settings.backups.SaveTarget') }}</btn>
       </div>

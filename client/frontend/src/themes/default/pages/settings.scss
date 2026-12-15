@@ -567,7 +567,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 14rem;
+  max-height: 15.5rem;
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -623,6 +623,7 @@
     min-width: 0;
   }
   &.bl-grid-host {
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
     @media (min-width: 480px) {
       grid-template-columns: minmax(0, 1fr) 8rem;
     }
@@ -842,4 +843,15 @@
   .bk-delete {
     margin-right: auto;
   }
+}
+
+// two short number fields side by side, also on phones
+.bk-grid.bk-grid-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+// status chips share one width so the run details line up
+.bk-row > .badge {
+  justify-content: flex-start;
+  min-width: 5.25rem;
 }
