@@ -7,6 +7,8 @@ on:
 jobs:
   run-tester:
     name: Run Tool
+    # Needs the upstream self-hosted "template-tester" runners and ACCESS_DOWNLOAD_PAT.
+    if: github.repository_owner == 'pufferpanel'
     runs-on: [ "template-tester", "${{ matrix.arch }}", "${{ matrix.os }}" ]
     permissions:
       packages: read
@@ -64,21 +66,21 @@ jobs:
         if: ${{ ! endsWith(matrix.template, '-docker') }}
         run: |
           echo -e "abi <abi/3.0>, \ninclude <tunables/global> \n$(pwd)/templatetester_${{ matrix.arch }} flags=(unconfined) {\n}" | sudo tee /etc/apparmor.d/templatetester
-          echo -e "abi <abi/3.0>, \ninclude <tunables/global> \n$(pwd)/pufferpanel_${{ matrix.arch }} flags=(unconfined) {\n}" | sudo tee /etc/apparmor.d/pufferpanel
+          echo -e "abi <abi/3.0>, \ninclude <tunables/global> \n$(pwd)/fugu_${{ matrix.arch }} flags=(unconfined) {\n}" | sudo tee /etc/apparmor.d/fugu-templatetester
           sudo apparmor_parser -r /etc/apparmor.d/templatetester
-          sudo apparmor_parser -r /etc/apparmor.d/pufferpanel
+          sudo apparmor_parser -r /etc/apparmor.d/fugu-templatetester
 
         # Run the tester on the template provided
       - name: Run
         run: |
-          chmod +x pufferpanel_* templatetester_*
+          chmod +x fugu_* templatetester_*
           rm -rf template-tester-rundir
           mkdir -p template-tester-rundir
-          ./templatetester_${{ matrix.arch }} --skip=* --require=${{ matrix.template }} --binary=$(pwd)/pufferpanel_${{ matrix.arch }} --workDir=$(pwd)/template-tester-rundir
+          ./templatetester_${{ matrix.arch }} --skip=* --require=${{ matrix.template }} --binary="$(pwd)/fugu_${{ matrix.arch }}" --workDir="$(pwd)/template-tester-rundir"
 
       - name: Cleanup
         if: ${{ ! endsWith(matrix.template, '-docker') }}
         run: |
             sudo apparmor_parser -R /etc/apparmor.d/templatetester
-            sudo apparmor_parser -R /etc/apparmor.d/pufferpanel
-            sudo rm -f /etc/apparmor.d/templatetester /etc/apparmor.d/pufferpanel
+            sudo apparmor_parser -R /etc/apparmor.d/fugu-templatetester
+            sudo rm -f /etc/apparmor.d/templatetester /etc/apparmor.d/fugu-templatetester
