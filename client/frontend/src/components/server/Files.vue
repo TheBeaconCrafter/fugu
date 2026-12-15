@@ -406,7 +406,7 @@ async function onDrop(e) {
           <span class="file-size" role="cell" v-text="file.isFile ? formatBytes(file.size, locale, 1) : ''" />
           <span class="file-modified" role="cell" :title="file.modifyTime ? formatDateTime(file.modifyTime * 1000, locale) : ''" v-text="file.modifyTime ? formatRelativeTime(file.modifyTime * 1000, locale) : ''" />
           <span class="file-menu" role="cell">
-            <context-menu :title="file.name" :actions="contextActionsForFile(file)">
+            <context-menu :title="file.name" :actions="contextActionsForFile(file)" menu-class="file-context-menu" context-target=".file-row">
               <template #title>
                 <li class="context-title">
                   <span class="name" v-text="file.name" />

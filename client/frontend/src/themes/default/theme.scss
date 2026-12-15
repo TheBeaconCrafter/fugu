@@ -183,7 +183,9 @@ hr {
 }
 
 
-@include breakpoint-down(md) {
+// phones: the menu is a bottom sheet; from md up it floats next to what
+// opened it (breakpoint-down(md) would overlap md and mix both layouts)
+@include breakpoint-only(xs) {
   .context-menu-wrapper::before {
     content: '';
     position: fixed;
@@ -191,7 +193,7 @@ hr {
     left: 0;
     bottom: 0;
     right: 0;
-    background-color: var(--text-disabled);
+    background-color: rgba(0, 0, 0, 0.5);
     pointer-events: none;
     transform: translateZ(1px);
     z-index: 50;
@@ -232,47 +234,52 @@ hr {
 @include breakpoint(md) {
   .context-menu {
     @include card;
-    position: absolute;
-    top: var(--layer-y);
-    left: var(--layer-x);
+    position: fixed;
+    top: var(--menu-y);
+    left: var(--menu-x);
     list-style-type: none;
-    margin-top: 0;
-    padding: .75rem 0;
+    margin: 0;
+    padding: var(--space-1) 0;
     min-width: 200px;
-    transform: translateZ(1px);
-    z-index: 50;
-    &[data-suggested-direction*="top"] {
-      top: calc(var(--layer-y) - var(--height));
-    }
-    &[data-suggested-direction*="left"] {
-      left: calc(var(--layer-x) - var(--width));
-    }
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+    box-shadow: var(--shadow-md);
+    z-index: 60;
+    font-size: var(--text-sm);
     .context-title {
-      font-weight: bolder;
-      font-size: 1.125em;
-      margin-bottom: .5rem;
-      padding-left: .75rem;
-      padding-right: .75rem;
+      font-weight: var(--weight-semibold);
+      padding: var(--space-1) var(--space-3) var(--space-2);
+      margin-bottom: var(--space-1);
+      border-bottom: 1px solid var(--border);
+      max-width: 20rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .context-action a {
       @include clickable;
       @include link;
-      padding: .25rem;
-      padding-left: .5rem;
+      min-height: 2rem;
+      padding: 0 var(--space-3);
       display: flex;
       align-items: center;
+      color: var(--fg);
+      &:hover, &:focus-visible {
+        background-color: var(--surface-hover);
+      }
       .icon::before {
-        font-size: 1.5em;
+        font-size: 1.125rem;
+        color: var(--fg-subtle);
       }
       .label {
-        margin-left: .5rem;
+        margin-left: var(--space-2);
       }
     }
   }
 }
 
 @include high-contrast-mode {
-  @include breakpoint-down(md) {
+  @include breakpoint-only(xs) {
     .context-menu-wrapper::before{
       background-color: #000e;
     }
