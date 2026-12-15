@@ -55,6 +55,7 @@ func registerSelf(g *gin.RouterGroup) {
 	g.Handle("OPTIONS", "/oauth2/:clientId", response.CreateOptions("DELETE"))
 
 	registerSelfSessions(g)
+	registerProfile(g)
 }
 
 // @Summary Get your user info

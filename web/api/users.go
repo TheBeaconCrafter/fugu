@@ -30,6 +30,7 @@ func registerUsers(g *gin.RouterGroup) {
 	g.Handle("OPTIONS", "/:id/perms", response.CreateOptions("PUT", "GET"))
 
 	registerUsersAdmin(g)
+	registerUserProfile(g)
 }
 
 // @Summary Get users

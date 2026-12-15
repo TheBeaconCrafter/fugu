@@ -59,6 +59,31 @@ var ErrNoContainerFound = CreateError("no container found", "ErrNoContainerFound
 var ErrNoMountFound = CreateError("no mount found", "ErrNoMountFound")
 var ErrUnsupportedMountType = CreateError("unsupported mount type", "ErrUnsupportedMountType")
 
+// Fugu errors for the profile and panel settings features.
+var ErrTwoFactorRequired = CreateError("two-factor authentication must be enabled for admin accounts", "ErrTwoFactorRequired")
+var ErrTooManyRequests = CreateError("too many attempts, try again later", "ErrTooManyRequests")
+var ErrAvatarsDisabled = CreateError("profile pictures are disabled", "ErrAvatarsDisabled")
+
+var ErrSettingInvalid = func(key, reason string) *Error {
+	return CreateError("invalid value for ${setting}: ${reason}", "ErrSettingInvalid").Metadata(map[string]interface{}{"setting": key, "reason": reason})
+}
+
+var ErrFieldInvalid = func(fieldName, reason string) *Error {
+	return CreateError("${field} is invalid: ${reason}", "ErrFieldInvalid").Metadata(map[string]interface{}{"field": fieldName, "reason": reason})
+}
+
+var ErrAvatarInvalid = func(reason string) *Error {
+	return CreateError("profile picture rejected: ${reason}", "ErrAvatarInvalid").Metadata(map[string]interface{}{"reason": reason})
+}
+
+var ErrServerTypeNotAllowed = func(serverType string) *Error {
+	return CreateError("servers of type ${type} may not be created", "ErrServerTypeNotAllowed").Metadata(map[string]interface{}{"type": serverType})
+}
+
+var ErrBackupLimitReached = func(max int) *Error {
+	return CreateError("this server already has ${max} backups, delete one first", "ErrBackupLimitReached").Metadata(map[string]interface{}{"max": max})
+}
+
 func CreateErrMissingScope(scope scopes.Scope) *Error {
 	return CreateError(ErrMissingScope.Message, ErrMissingScope.Code).Metadata(map[string]interface{}{"scope": scope})
 }

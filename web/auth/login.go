@@ -221,6 +221,7 @@ func createSessionFor(c *gin.Context, user *models.User, isLogin bool) {
 			logging.Error.Printf("recording login: %s", err)
 		}
 		audit.Record(c, audit.Entry{Action: "auth.login", TargetType: audit.TargetUser, TargetId: cast.ToString(user.ID), TargetName: user.Username, Actor: user})
+		services.NotifyLoginFromNewIp(&services.Profile{DB: db}, user, c.ClientIP())
 	}
 
 	data := &LoginResponse{}
@@ -232,7 +233,7 @@ func createSessionFor(c *gin.Context, user *models.User, isLogin bool) {
 		secure = true
 	}
 
-	maxAge := int(time.Hour / time.Second)
+	maxAge := int(services.UserSessionLifetime() / time.Second)
 
 	c.SetCookie("puffer_auth", session, maxAge, "/", "", secure, true)
 	c.SetCookie("puffer_auth_expires", "", maxAge, "/", "", secure, false)
