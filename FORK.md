@@ -92,6 +92,17 @@ add a note saying so.
 - Fixes: console buffer panic on oversized writes, failure to reopen a cached
   download. Linux build constraints on kernel feature detection.
 
+### Server and node identity
+
+- Node nicknames (`nickname`, `displayName` on node views), server slugs with
+  `GET /api/servers/by-slug/{slug}`, and custom per-server banner and icon
+  uploads (`/api/servers/{id}/banner|icon`, re-encoded or rebuilt without
+  metadata, no SVG). Additive migration
+  `fugu-identity-20261215-nickname-slug-images`, new scope
+  `server.identity.edit`, optional config key `panel.data.images`.
+  `POST /api/nodes` now returns the created node view instead of `{}`.
+  See `docs/features/identity.md` (`identity/`, `web/api/identity.go`).
+
 ### Local demo
 
 - `make demo` starts a single-container demo (`demo/`) seeded by
