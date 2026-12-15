@@ -126,6 +126,9 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v4
+        with:
+          # run-upstream-compat.sh builds the upstream fork point from git history
+          fetch-depth: 0
 
       - name: Find migration tests
         id: find
