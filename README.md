@@ -51,7 +51,10 @@ progress, see [FORK.md](FORK.md) for what has actually changed):
 
 ## Quick start
 
-Fugu is built from source; there are no published release packages.
+Packages: `.deb` and `.rpm` for amd64 and arm64 are built by CI and attached to
+tagged releases (or build them yourself with `make packages`, see
+[packaging/README.md](packaging/README.md)). They install next to an existing
+`pufferpanel` package. To build from source:
 
 ```bash
 # 1. Build the frontend (Node 22 + yarn 1)

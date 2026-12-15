@@ -22,9 +22,12 @@ fi
 if [ "${SKIP_SHELLCHECK:-0}" != 1 ]; then
 	echo "### shellcheck"
 	docker run --rm -v "$repo":/mnt:ro -w /mnt koalaman/shellcheck:stable -x \
-		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl systemd/fugu/scripts/*.sh
+		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl packaging/*.sh packaging/scripts/*.sh
 	echo "shellcheck clean"
 fi
+
+echo "### health check helper tests (debian:bookworm)"
+docker run --rm -v "$repo":/src:ro debian:bookworm bash /src/scripts/test/health-check-test.sh
 
 echo "### building fugu (golang:1.27-bookworm)"
 docker run --rm -v "$repo":/src:ro -v "$work":/out \

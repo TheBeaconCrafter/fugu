@@ -11,6 +11,9 @@
 # Environment overrides (mainly for testing): FUGU_BIN, SYSTEMCTL, FUGU_SYSTEMD_CHECK_DIR.
 
 set -u -o pipefail
+# errors are handled explicitly (a failure after PufferPanel was stopped must roll back,
+# which set -e would skip); files this script or fugu creates are never world-readable
+umask 027
 
 FUGU_BIN=${FUGU_BIN:-/usr/sbin/fugu}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
@@ -36,6 +39,7 @@ PP_WAS_ACTIVE=0
 PP_WAS_ENABLED=0
 FUGU_WAS_ENABLED=0
 ROLLBACK_ARMED=0
+OUT_FILE=
 
 usage() {
 	cat <<EOF
@@ -136,21 +140,35 @@ health_url_for() {
 	port=${hostport##*:}
 	host=${hostport%:*}
 	case "$port" in '' | *[!0-9]*) port=8080 ;; esac
-	case "$host" in '' | 0.0.0.0 | '[::]' | '::') host=127.0.0.1 ;; esac
+	# the config belongs to the service user while this runs as root: only accept what a
+	# host name or IP address can contain
+	case "$host" in
+	'' | 0.0.0.0 | '[::]' | '::') host=127.0.0.1 ;;
+	*[!]A-Za-z0-9.:[-]*)
+		warn "ignoring unexpected web.host in $1, checking 127.0.0.1 instead"
+		host=127.0.0.1
+		;;
+	esac
 	printf 'http://%s:%s/api/config\n' "$host" "$port"
 }
 
 http_ok() {
 	local url=$1
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null
+		# -q: ignore ~/.curlrc; never send the local health check through a proxy
+		curl -q -fsS -o /dev/null --max-time 5 --noproxy '127.0.0.1,localhost,::1' "$url" 2>/dev/null
 	elif command -v wget >/dev/null 2>&1; then
 		wget -q -O /dev/null -T 5 "$url" 2>/dev/null
 	else
-		# no HTTP client: settle for a TCP connect
-		local rest=${url#*://}
+		# no HTTP client: settle for a TCP connect. host and port are passed as arguments,
+		# never pasted into the command string
+		local rest=${url#*://} host port
 		rest=${rest%%/*}
-		timeout 5 bash -c "exec 3<>/dev/tcp/${rest%:*}/${rest##*:}" 2>/dev/null
+		host=${rest%:*}
+		port=${rest##*:}
+		host=${host#[}
+		host=${host%]}
+		timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$host" "$port" 2>/dev/null
 	fi
 }
 
@@ -176,6 +194,8 @@ rollback() {
 	ROLLBACK_ARMED=0
 	warn "rolling back to PufferPanel"
 	sc stop "$FUGU_SERVICE" >/dev/null 2>&1 || true
+	# a failed start leaves the unit "failed", which keeps the whole system "degraded"
+	sc reset-failed "$FUGU_SERVICE" >/dev/null 2>&1 || true
 	if [ "$FUGU_WAS_ENABLED" -eq 0 ]; then
 		sc disable "$FUGU_SERVICE" >/dev/null 2>&1 || true
 	fi
@@ -199,7 +219,14 @@ fail() {
 	exit 1
 }
 
+cleanup() {
+	if [ -n "$OUT_FILE" ]; then
+		rm -f -- "$OUT_FILE"
+	fi
+}
+
 trap 'fail "interrupted"' INT TERM HUP
+trap cleanup EXIT
 
 # ---------------------------------------------------------------- preflight
 log "preflight checks"
@@ -301,11 +328,12 @@ if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 0 ]; then
 fi
 
 log "running fugu migrate (a full backup is written to $BACKUP_DIR first)"
-out_file=$(mktemp)
-"$FUGU_BIN" migrate "${migrate_args[@]}" 2>&1 | tee "$out_file"
+OUT_FILE=$(mktemp "${TMPDIR:-/tmp}/fugu-migrate.XXXXXXXXXX") || fail "could not create a temporary file"
+"$FUGU_BIN" migrate "${migrate_args[@]}" 2>&1 | tee "$OUT_FILE"
 status=${PIPESTATUS[0]}
-backup_file=$(sed -n 's/^Full backup of the PufferPanel installation: //p' "$out_file" | tail -n 1)
-rm -f -- "$out_file"
+backup_file=$(sed -n 's/^Full backup of the PufferPanel installation: //p' "$OUT_FILE" | tail -n 1)
+rm -f -- "$OUT_FILE"
+OUT_FILE=
 [ "$status" -eq 0 ] || fail "fugu migrate failed"
 
 if [ -n "$backup_file" ] && [ -f "$backup_file" ]; then
