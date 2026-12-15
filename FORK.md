@@ -85,7 +85,8 @@ add a note saying so.
   leave warning. The Backups tab manages backup targets (with a connection
   test) and the panel backup schedule and history; the Integrations tab
   holds the BeaconLabs settings and its database test. Panels without the
-  schema get the upstream keys only.
+  schema get the upstream keys only. Frontend only. Merged into `v3` on
+  2026-12-15.
 - Contextual sidebar: on server and account pages the sidebar switches to
   that context's navigation with a back button; a Classic/Contextual sidebar
   mode is a user preference. Account settings are split into Profile (with
