@@ -353,6 +353,11 @@ func (bj *BackupJobs) MarkPrunedDefault(keys []string) error {
 	return bj.DB.Model(&models.BackupJob{}).Where("target_id IS NULL AND kind = ? AND remote_key IN ?", models.BackupJobKindPanelBackup, keys).Update("pruned", true).Error
 }
 
+// ForgetLocalBackup unlinks jobs from an upstream backups row that was deleted.
+func (bj *BackupJobs) ForgetLocalBackup(backupId uint) error {
+	return bj.DB.Model(&models.BackupJob{}).Where("local_backup_id = ?", backupId).Update("local_backup_id", nil).Error
+}
+
 // FailInterrupted marks jobs that were running when the panel stopped as failed.
 func (bj *BackupJobs) FailInterrupted(now time.Time) error {
 	return bj.DB.Model(&models.BackupJob{}).Where("status = ?", models.BackupJobStatusRunning).

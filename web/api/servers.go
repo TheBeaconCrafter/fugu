@@ -128,6 +128,7 @@ func registerServers(g *gin.RouterGroup) {
 	g.OPTIONS("/:serverId/backup/restore/:backupId", response.CreateOptions("POST"))
 	g.GET("/:serverId/backup/download/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, downloadBackup)
 	g.OPTIONS("/:serverId/backup/download/:backupId", response.CreateOptions("GET"))
+	registerServerBackups(g) // Fugu: scheduled backups
 
 	p := g.Group("/:serverId/socket")
 	{
@@ -1129,6 +1130,10 @@ func deleteBackup(c *gin.Context) {
 	err = bs.Delete(backupId)
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
+	}
+	// Fugu: scheduled backup jobs no longer have this archive on the node
+	if err = (&services.BackupJobs{DB: db}).ForgetLocalBackup(backupId); err != nil {
+		logging.Error.Printf("unlinking backup jobs from backup %d: %s", backupId, err)
 	}
 
 	c.Status(http.StatusNoContent)
