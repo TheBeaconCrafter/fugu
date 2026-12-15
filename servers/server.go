@@ -293,6 +293,7 @@ func (p *Server) Start() (err error) {
 		p.RunningEnvironment.DisplayToConsole(true, " Failed to start server\n")
 		return err
 	}
+	markStarted(p.Id())
 
 	//keepalive!
 	if p.KeepAlive.Frequency != "" && p.KeepAlive.Command != "" {
@@ -333,6 +334,7 @@ func (p *Server) Stop() error {
 	}
 
 	p.Log(logging.Info, "Stopping server %s", p.Id())
+	markStopRequested(p.Id())
 	if p.Execution.StopCode != 0 {
 		err = p.RunningEnvironment.SendCode(p.Execution.StopCode)
 	} else {
@@ -351,6 +353,7 @@ func (p *Server) Stop() error {
 // This will also stop the environment it is ran in.
 func (p *Server) Kill() (err error) {
 	p.Log(logging.Info, "Killing server %s", p.Id())
+	markStopRequested(p.Id())
 	err = p.RunningEnvironment.Kill()
 	if err != nil {
 		p.Log(logging.Error, "Error killing server: %s", err)
@@ -571,6 +574,7 @@ func (p *Server) afterExit(exitCode int) {
 	if graceful {
 		p.CrashCounter = 0
 	}
+	markExited(p.Id(), graceful)
 
 	mapping := p.DataToMap()
 	mapping["success"] = graceful

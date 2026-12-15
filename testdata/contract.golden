@@ -781,6 +781,85 @@ oauth2 TokenResponse.AccessToken string json:"access_token,omitempty"
 oauth2 TokenResponse.ExpiresIn int64 json:"expires_in,omitempty"
 oauth2 TokenResponse.Scope string json:"scope"
 oauth2 TokenResponse.TokenType string json:"token_type,omitempty"
+overview Aggregator.Call NodeCaller
+overview Aggregator.DB *gorm.DB
+overview Aggregator.NodeTimeout time.Duration
+overview Aggregator.Nodes func() ([]*models.Node, error)
+overview Aggregator.Now func() time.Time
+overview Aggregator.PanelVersion string
+overview Aggregator.SkipNode func(node *models.Node) string
+overview Aggregator.StartedAt time.Time
+overview Cache.Now func() time.Time
+overview Cache.TTL time.Duration
+overview HostStats.CPUCores int json:"cpuCores"
+overview HostStats.CPUPercent float64 json:"cpuPercent"
+overview HostStats.DiskTotal uint64 json:"diskTotal"
+overview HostStats.DiskUsed uint64 json:"diskUsed"
+overview HostStats.Load1 float64 json:"load1"
+overview HostStats.MemoryTotal uint64 json:"memoryTotal"
+overview HostStats.MemoryUsed uint64 json:"memoryUsed"
+overview HostStats.UptimeSeconds uint64 json:"uptimeSeconds"
+overview NodeReport.Arch string json:"arch"
+overview NodeReport.CollectedAt time.Time json:"collectedAt"
+overview NodeReport.Host *HostStats json:"host,omitempty"
+overview NodeReport.OS string json:"os"
+overview NodeReport.Servers []ServerReport json:"servers"
+overview NodeReport.StartedAt time.Time json:"startedAt"
+overview NodeReport.Version string json:"version"
+overview NodeStatus.Arch string json:"arch,omitempty"
+overview NodeStatus.Error string json:"error,omitempty"
+overview NodeStatus.Host *HostStats json:"host,omitempty"
+overview NodeStatus.ID uint json:"id"
+overview NodeStatus.Local bool json:"isLocal"
+overview NodeStatus.Name string json:"name"
+overview NodeStatus.Nickname string json:"nickname,omitempty"
+overview NodeStatus.OS string json:"os,omitempty"
+overview NodeStatus.Players int json:"players"
+overview NodeStatus.ResponseMs int64 json:"responseMs"
+overview NodeStatus.Running int json:"running"
+overview NodeStatus.Servers int json:"servers"
+overview NodeStatus.StartedAt *time.Time json:"startedAt,omitempty"
+overview NodeStatus.State string json:"state"
+overview NodeStatus.Version string json:"version,omitempty"
+overview PanelInfo.StartedAt time.Time json:"startedAt"
+overview PanelInfo.Version string json:"version"
+overview ServerReport.BackingUp bool json:"backingUp,omitempty"
+overview ServerReport.CPU *float64 json:"cpu,omitempty"
+overview ServerReport.ID string json:"id"
+overview ServerReport.MaxPlayers *int json:"maxPlayers,omitempty"
+overview ServerReport.Memory *float64 json:"memory,omitempty"
+overview ServerReport.Players *int json:"players,omitempty"
+overview ServerReport.StartedAt *time.Time json:"startedAt,omitempty"
+overview ServerReport.State string json:"state"
+overview ServerStatus.BackingUp bool json:"backingUp,omitempty"
+overview ServerStatus.CPU *float64 json:"cpu,omitempty"
+overview ServerStatus.ID string json:"id"
+overview ServerStatus.MaxPlayers *int json:"maxPlayers,omitempty"
+overview ServerStatus.Memory *float64 json:"memory,omitempty"
+overview ServerStatus.Name string json:"name"
+overview ServerStatus.NodeID uint json:"nodeId"
+overview ServerStatus.Players *int json:"players,omitempty"
+overview ServerStatus.StartedAt *time.Time json:"startedAt,omitempty"
+overview ServerStatus.State string json:"state"
+overview ServerStatus.Type string json:"type"
+overview Status.GeneratedAt time.Time json:"generatedAt"
+overview Status.Nodes []NodeStatus json:"nodes"
+overview Status.Panel PanelInfo json:"panel"
+overview Status.Servers []ServerStatus json:"servers"
+overview Status.Totals Totals json:"totals"
+overview Totals.ActiveAutomationRuns int json:"activeAutomationRuns"
+overview Totals.ActiveBackups int json:"activeBackups"
+overview Totals.Crashed int json:"crashed"
+overview Totals.Installing int json:"installing"
+overview Totals.Nodes int json:"nodes"
+overview Totals.NodesOnline int json:"nodesOnline"
+overview Totals.PlayersKnown bool json:"playersKnown"
+overview Totals.PlayersOnline int json:"playersOnline"
+overview Totals.Running int json:"running"
+overview Totals.Servers int json:"servers"
+overview Totals.Stopped int json:"stopped"
+overview Totals.Unknown int json:"unknown"
+overview Totals.Users int json:"users"
 scopes Scope.ForServer bool
 scopes Scope.Value string
 servers BackupOptions.Format string
@@ -808,6 +887,9 @@ servers FileData.Name string
 servers OperationTask.Condition string
 servers OperationTask.Operation pufferpanel.CreateOperation
 servers OperationTask.Type string
+servers OverviewOptions.Concurrency int
+servers OverviewOptions.Query func(s *Server, timeout time.Duration) (players, max int, ok bool)
+servers OverviewOptions.QueryTimeout time.Duration
 servers Scheduler.ConcurrentLimit uint json:"concurrentLimit"
 servers Scheduler.LimitMode string json:"limitMode"
 servers Scheduler.Tasks map[string]pufferpanel.Task json:"tasks"

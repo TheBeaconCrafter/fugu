@@ -120,6 +120,7 @@ GET /api/servers/:serverId/user/:email web.RegisterRoutes.func1 > web/api.Regist
 GET /api/servers/by-slug/:slug web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > web/api.getServerBySlug
 GET /api/settings web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(settings.edit) > web/api.getSettingsSchema
 GET /api/settings/:key web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(settings.edit) > web/api.getSetting
+GET /api/status web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(status.view) > web/api.getInstallationStatus
 GET /api/templates web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.view) > web/api.getRepos
 GET /api/templates/:repo web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.view) > web/api.getsTemplatesForRepo
 GET /api/templates/:repo/:name web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.view) > web/api.getTemplateFromRepo
@@ -138,6 +139,7 @@ GET /auth/publickey web.RegisterRoutes.func1 > web/auth.RegisterRoutes.func1 > w
 GET /css/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /daemon web.RegisterRoutes.func1 > web/daemon.getStatusGET
 GET /daemon/features web.RegisterRoutes.func1 > web/daemon.getFeatures
+GET /daemon/overview web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.getOverview
 GET /daemon/server/:serverId/backup/download web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.downloadBackup
 GET /daemon/server/:serverId/backup/status web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.getBackupStatus
 GET /daemon/server/:serverId/console web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.getLogs
@@ -292,6 +294,7 @@ OPTIONS /api/servers/by-slug/:slug web.RegisterRoutes.func1 > web/api.RegisterRo
 OPTIONS /api/settings web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /api/settings/:key web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,PUT,OPTIONS)
 OPTIONS /api/settings/test/email web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(POST,OPTIONS)
+OPTIONS /api/status web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
 OPTIONS /api/templates web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /api/templates/0/:name web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,DELETE,PUT,OPTIONS)
 OPTIONS /api/templates/:repo web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,PUT,DELETE,OPTIONS)
@@ -319,6 +322,7 @@ OPTIONS /api/users/bulk web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 
 OPTIONS /api/users/details web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
 OPTIONS /daemon web.RegisterRoutes.func1 > CreateOptions(GET,HEAD,OPTIONS)
 OPTIONS /daemon/features web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
+OPTIONS /daemon/overview web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
 OPTIONS /daemon/server/:serverId web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(PUT,DELETE,GET,OPTIONS)
 OPTIONS /daemon/server/:serverId/console web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /daemon/server/:serverId/data web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(GET,POST,PUT,OPTIONS)
