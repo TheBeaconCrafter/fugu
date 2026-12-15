@@ -319,3 +319,20 @@ JS client (`api.automation`): `list()`, `get(id)`, `create(input)`,
   `parentRunId`, so link them to their parent.
 - **Manual run dialog.** Optionally offer a subset of servers and variable
   overrides (prefilled from the automation's `variables`).
+
+## Web UI
+
+The frontend implements the notes above:
+
+| Route | View | What it does |
+| --- | --- | --- |
+| `/automations` | `views/AutomationList.vue` | Automations table (on/off switch with `automations.edit`, run now with `automations.run`), "Run history" tab with the global feed, "New automation" with the templates. |
+| `/automations/new?template=<key>` | `views/AutomationEdit.vue` | Editor, optionally prefilled from a template. |
+| `/automations/view/:id` | `views/AutomationView.vue` | Overview, step outline and the automation's run history. |
+| `/automations/edit/:id` | `views/AutomationEdit.vue` | Editor with delete. |
+| `/automations/runs/:runId` | `views/AutomationRun.vue` | Live run: one tile per target server with step status, durations and logs; polls every 1.5 s while active; cancel. |
+
+Pure logic lives in `utils/automations.js` (editor state <-> input, schema
+forms, targets, run status) and `utils/cron.js` (validation, description,
+next fire times), both covered by vitest.
+
