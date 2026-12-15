@@ -68,6 +68,38 @@ func OpenDatabase(l *Layout) (*gorm.DB, error) {
 	return db, nil
 }
 
+// openDatabaseForInspection opens l only to look at it. For sqlite it never writes: the
+// regular connection switches the journal mode to WAL, and even a mode=ro connection
+// leaves -wal/-shm files behind (owned by whoever ran us, which can lock the panel
+// service out). Without a -wal file every committed row is in the main file, so it is
+// read as immutable; with one (the database is in use, or was not closed cleanly) a
+// read-only connection uses the existing side files.
+func openDatabaseForInspection(l *Layout) (*gorm.DB, error) {
+	if l.DBDialect != "sqlite3" {
+		return OpenDatabase(l)
+	}
+	if l.SQLitePath == "" {
+		return nil, errors.New("sqlite database is not file based")
+	}
+	if _, err := os.Stat(l.SQLitePath); err != nil {
+		return nil, err
+	}
+	conn := "file:" + escapeSQLitePath(l.SQLitePath) + "?mode=ro&_busy_timeout=5000"
+	if _, err := os.Lstat(l.SQLitePath + "-wal"); os.IsNotExist(err) {
+		conn += "&immutable=1"
+	}
+	db, err := gorm.Open(sqlite.Open(conn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	if err != nil {
+		return nil, err
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(1)
+	return db, nil
+}
+
 // CloseDatabase closes a connection opened by OpenDatabase.
 func CloseDatabase(db *gorm.DB) {
 	if db == nil {

@@ -595,7 +595,7 @@ func pristineSQLite(p string) bool {
 	if _, err := os.Stat(p); os.IsNotExist(err) {
 		return true
 	}
-	db, err := OpenDatabase(&Layout{DBDialect: "sqlite3", SQLitePath: p})
+	db, err := openDatabaseForInspection(&Layout{DBDialect: "sqlite3", SQLitePath: p})
 	if err != nil {
 		return false
 	}

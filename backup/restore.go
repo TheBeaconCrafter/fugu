@@ -522,7 +522,7 @@ func targetDatabaseHasData(l *Layout) (bool, error) {
 			return false, nil
 		}
 	}
-	db, err := OpenDatabase(l)
+	db, err := openDatabaseForInspection(l)
 	if err != nil {
 		return false, err
 	}
