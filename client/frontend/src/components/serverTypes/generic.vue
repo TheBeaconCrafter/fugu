@@ -11,6 +11,7 @@ import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
+import { canEditIdentity } from '@/utils/identity'
 
 // every tab is its own chunk and is only mounted once it was opened, so e.g.
 // chart.js (statistics) is not downloaded until the tab is visited
@@ -19,6 +20,7 @@ const Console = lazy(() => import('../server/Console.vue'))
 const Stats = lazy(() => import('../server/Stats.vue'))
 const Files = lazy(() => import('../server/Files.vue'))
 const Settings = lazy(() => import('../server/Settings.vue'))
+const Identity = lazy(() => import('../server/Identity.vue'))
 const Users = lazy(() => import('../server/Users.vue'))
 const Tasks = lazy(() => import('../server/Tasks.vue'))
 const Sftp = lazy(() => import('../server/Sftp.vue'))
@@ -131,13 +133,16 @@ onUnmounted(() => {
         <backup v-if="visited.has('backups')" :server="server" />
       </tab>
       <tab
-        v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view')"
+        v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view') || canEditIdentity(server)"
         id="settings"
         :title="t('servers.Settings')"
         icon="settings"
         hotkey="t s"
       >
-        <settings v-if="visited.has('settings')" :server="server" />
+        <div v-if="visited.has('settings')" class="server-settings-stack">
+          <identity v-if="canEditIdentity(server)" :server="server" />
+          <settings v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view')" :server="server" />
+        </div>
       </tab>
       <tab
         v-if="server.hasScope('server.users.view')"

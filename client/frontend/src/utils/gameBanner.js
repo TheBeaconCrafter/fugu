@@ -98,3 +98,12 @@ export function bannerUrl(key) {
 export function iconUrl(key) {
   return key ? `/img/icons/${key}.png` : null
 }
+
+// The banner picture of a server: an explicit override (e.g. an upload
+// preview; '' means none), else its custom banner, else the bundled art of
+// its game, else null.
+export function bannerSource(server, override) {
+  if (typeof override === 'string') return override || null
+  if (server && server.bannerUrl) return server.bannerUrl
+  return bannerUrl(gameKey(server))
+}

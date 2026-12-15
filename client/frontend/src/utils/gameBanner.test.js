@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { GAME_KEYS, bannerUrl, gameKey, iconUrl } from './gameBanner'
+import { GAME_KEYS, bannerSource, bannerUrl, gameKey, iconUrl } from './gameBanner'
 
 const publicDir = fileURLToPath(new URL('../../public', import.meta.url))
 
@@ -43,5 +43,17 @@ describe('asset urls', () => {
       expect(existsSync(`${publicDir}/img/heros/${key}.jpg`), key).toBe(true)
       expect(existsSync(`${publicDir}/img/icons/${key}.png`), key).toBe(true)
     }
+  })
+})
+
+describe('bannerSource', () => {
+  it('prefers an override, then the custom banner, then the game art', () => {
+    const server = { type: 'terraria', bannerUrl: '/api/servers/ab12cd34/banner?v=1' }
+    expect(bannerSource(server, 'blob:preview')).toBe('blob:preview')
+    expect(bannerSource(server, '')).toBe(null)
+    expect(bannerSource(server)).toBe('/api/servers/ab12cd34/banner?v=1')
+    expect(bannerSource({ type: 'terraria' })).toBe('/img/heros/terraria.jpg')
+    expect(bannerSource({ type: 'something-else' })).toBe(null)
+    expect(bannerSource(null)).toBe(null)
   })
 })

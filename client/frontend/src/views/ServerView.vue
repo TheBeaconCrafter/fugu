@@ -1,23 +1,37 @@
 <script setup>
-import { shallowRef, inject, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { ref, shallowRef, inject, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 
 const api = inject('api')
 const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const notFound = ref(false)
 
 const server = shallowRef(null)
 const serverComponent = shallowRef(Loader)
 let unmounted = false
 
 onMounted(async () => {
-  const s = await api.server.get(route.params.id)
+  // the route segment is a server id or (Fugu) a slug
+  const s = await api.server.resolve(route.params.id)
+  if (!s) {
+    notFound.value = true
+    return
+  }
   if (unmounted) {
     // navigated away while loading, don't leak the websocket
     s.closeSocket()
     return
   }
   server.value = s
+  // show the friendly address once the server is known
+  if (s.slug && route.params.id !== s.slug) {
+    router.replace({ name: 'ServerView', params: { id: s.slug }, query: route.query, hash: route.hash })
+  }
   try {
     serverComponent.value = (await import(`../components/serverTypes/${s.type}.vue`)).default
   } catch {
@@ -34,6 +48,14 @@ onUnmounted(() => {
 <template>
   <div v-if="server != null" :class="['page', 'serverview', server.type]">
     <component :is="serverComponent" :server="server" />
+  </div>
+  <div v-else-if="notFound" class="page serverview">
+    <router-link class="page-back" :to="{ name: 'ServerList' }"><icon name="back" />{{ t('servers.Servers') }}</router-link>
+    <div class="card empty-state">
+      <icon name="no-results" />
+      <h1 class="empty-title" v-text="t('servers.NotFound')" />
+      <p v-text="t('servers.NotFoundHint')" />
+    </div>
   </div>
   <div v-else class="page serverview is-loading" aria-busy="true">
     <div class="card server-header">

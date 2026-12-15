@@ -1,0 +1,262 @@
+@use '../mixins' as *;
+
+// Server identity (components/server/Identity.vue) and the image cropper
+// (components/ui/ImageCropper.vue).
+//
+// Left: a live copy of the server tile as the list shows it. Right: one row
+// per thing to change (banner, icon, slug) separated by hairlines, the
+// actions at the trailing edge. Stacks below md.
+
+.identity-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  @include breakpoint(md) {
+    grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+    gap: var(--space-5);
+    align-items: start;
+  }
+}
+
+.identity-preview {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  @include interactive-transition(border-color);
+  &.is-drop {
+    border-color: var(--accent);
+  }
+}
+
+.identity-preview-banner {
+  border-radius: 0;
+}
+
+.identity-preview-foot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.identity-rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.identity-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  @include interactive-transition(background-color);
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+  &.is-drop {
+    background-color: var(--accent-soft);
+  }
+}
+
+.identity-row-text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.identity-row-title {
+  display: block;
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--fg);
+}
+
+.identity-row-hint {
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+  &.is-error {
+    color: var(--error);
+  }
+}
+
+.identity-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.identity-progress {
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.identity-icon-thumb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background-color: var(--surface-inset);
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .icon::before {
+    font-size: 1.125rem;
+    color: var(--fg-subtle);
+  }
+}
+
+.identity-slug {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.identity-slug-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.slug-input {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  @include interactive-transition(border-color, box-shadow);
+  input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-size: var(--text-sm);
+    color: var(--fg);
+    &::placeholder {
+      color: var(--fg-subtle);
+    }
+  }
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  &.has-error {
+    border-color: var(--error);
+  }
+}
+
+html[dir="rtl"] .identity-row-actions {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+// cropper dialog
+
+.crop-overlay .overlay {
+  width: min(40rem, calc(100vw - 2 * var(--space-4)));
+}
+
+.image-cropper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cropper-frame {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background-color: var(--surface-inset);
+  touch-action: none;
+  user-select: none;
+  &.is-croppable {
+    cursor: grab;
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  &:focus-visible {
+    @include focus-ring(true);
+  }
+}
+
+.image-cropper.is-icon .cropper-frame {
+  width: min(16rem, 100%);
+  margin: 0 auto;
+}
+
+.cropper-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  &.is-cover {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.cropper-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  .icon::before {
+    color: var(--fg-subtle);
+  }
+}
+
+.cropper-zoom {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.cropper-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.server-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}

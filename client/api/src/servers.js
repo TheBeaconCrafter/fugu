@@ -287,6 +287,23 @@ export class ServerApi {
     }
   }
 
+  // Gets a server by identifier or slug, for routes that accept both. The
+  // identifier is tried first (slugs never equal an existing identifier);
+  // when it is unknown and the segment could be a slug, the slug lookup
+  // follows. Resolves to null instead of raising an error toast when
+  // neither matches.
+  async resolve(idOrSlug, withSocket = true) {
+    const notFound = e => (e && e.response && e.response.status === 404) ? { data: null } : undefined
+    const segment = String(idOrSlug || '')
+    let res = await this._api.get(`/api/servers/${encodeURIComponent(segment)}?perms`, undefined, undefined, { onError: notFound })
+    if (!res || !res.data) {
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(segment)) return null
+      res = await this._api.get(`/api/servers/by-slug/${encodeURIComponent(segment)}?perms`, undefined, undefined, { onError: notFound })
+      if (!res || !res.data) return null
+    }
+    return withSocket ? new Server(this._api, res.data) : res.data
+  }
+
   // Sets the slug (an empty string removes it). Resolves to the identity
   // { slug?, bannerUrl?, iconUrl?, defaultBannerUrl? }.
   async setSlug(id, slug) {
@@ -654,6 +671,8 @@ class Server {
     this.bannerUrl = identity.bannerUrl
     this.iconUrl = identity.iconUrl
     this.defaultBannerUrl = identity.defaultBannerUrl
+    // lets views showing this server (header, settings) update together
+    this.emit('identity', identity)
     return identity
   }
 

@@ -90,6 +90,44 @@
   }
 }
 
+// custom server icon at the leading edge of the banner's bottom row; the
+// slot content (name, type) moves over to make room
+.game-banner-avatar {
+  --avatar-size: 2.25rem;
+  position: absolute;
+  left: var(--banner-pad, var(--space-3));
+  bottom: var(--banner-pad, var(--space-3));
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  object-fit: cover;
+  border-radius: var(--radius-xs);
+  background: rgba(10, 11, 13, 0.4);
+}
+
+.game-banner.has-avatar {
+  padding-left: calc(var(--banner-pad, var(--space-3)) + 2.25rem + var(--space-2));
+}
+
+.game-banner-header {
+  --banner-pad: var(--space-4);
+  .game-banner-avatar {
+    --avatar-size: 3rem;
+    bottom: var(--space-3);
+  }
+  &.has-avatar {
+    padding-left: calc(var(--banner-pad) + 3rem + var(--space-3));
+  }
+  @include breakpoint-only(xs) {
+    --banner-pad: var(--space-3);
+    .game-banner-avatar {
+      --avatar-size: 2.5rem;
+    }
+    &.has-avatar {
+      padding-left: calc(var(--banner-pad) + 2.5rem + var(--space-2));
+    }
+  }
+}
+
 // icon only: flat banner, the game's icon at the leading edge
 // without artwork every banner takes the fallback field and its text colours
 .server-type-nobackground .game-banner, .server-type-none .game-banner {
@@ -122,6 +160,17 @@
 
 
 html[dir="rtl"] {
+  .game-banner-avatar {
+    left: auto;
+    right: var(--banner-pad, var(--space-3));
+  }
+  .game-banner.has-avatar {
+    padding-left: var(--banner-pad, var(--space-3));
+    padding-right: calc(var(--banner-pad, var(--space-3)) + 2.25rem + var(--space-2));
+  }
+  .game-banner-header.has-avatar {
+    padding-right: calc(var(--banner-pad) + var(--avatar-size, 3rem) + var(--space-3));
+  }
   .server-type-nobackground .game-banner .game-banner-icon {
     right: auto;
     left: var(--space-3);

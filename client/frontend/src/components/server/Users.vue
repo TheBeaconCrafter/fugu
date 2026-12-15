@@ -24,6 +24,7 @@ const perms = [
 	'server.flags.view',
 	'server.flags.edit',
 	'server.name.edit',
+	'server.identity.edit',
 	'server.users.view',
 	'server.users.create',
 	'server.users.edit',

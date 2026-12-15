@@ -128,6 +128,34 @@ export function cropRect(imageWidth, imageHeight, aspect, { zoom = 1, x = 0.5, y
   return { sx, sy, sw, sh }
 }
 
+// position and size (px) of the whole image inside a crop frame that is
+// frameWidth pixels wide and shows `rect`
+export function cropImageStyle(imageWidth, imageHeight, rect, frameWidth) {
+  const scale = frameWidth / rect.sw
+  return {
+    width: imageWidth * scale,
+    height: imageHeight * scale,
+    left: -rect.sx * scale,
+    top: -rect.sy * scale
+  }
+}
+
+// the crop view after dragging the image by dx/dy frame pixels
+export function panCrop(view, dx, dy, imageWidth, imageHeight, aspect, frameWidth) {
+  const rect = cropRect(imageWidth, imageHeight, aspect, view)
+  const scale = frameWidth / rect.sw
+  const overX = (imageWidth - rect.sw) * scale
+  const overY = (imageHeight - rect.sh) * scale
+  const clamp01 = v => Math.min(1, Math.max(0, v))
+  const x = Number.isFinite(view.x) ? view.x : 0.5
+  const y = Number.isFinite(view.y) ? view.y : 0.5
+  return {
+    ...view,
+    x: overX > 0 ? clamp01(x - dx / overX) : 0.5,
+    y: overY > 0 ? clamp01(y - dy / overY) : 0.5
+  }
+}
+
 // output size of a crop: the kind's target size, but never upscaled
 export function cropOutputSize(rect, kind) {
   const out = IMAGE_RULES[kind].output

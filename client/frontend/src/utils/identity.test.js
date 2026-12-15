@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canCrop,
   canEditIdentity,
+  cropImageStyle,
   cropOutputSize,
   cropRect,
   identityErrorKey,
@@ -10,6 +11,7 @@ import {
   nicknameError,
   nodeDisplayName,
   nodeSecondaryName,
+  panCrop,
   normalizeSlug,
   serverRouteId,
   slugError,
@@ -213,5 +215,29 @@ describe('canEditIdentity', () => {
     expect(canEditIdentity(server(['server.view']))).toBe(false)
     expect(canEditIdentity({})).toBe(false)
     expect(canEditIdentity(null)).toBe(false)
+  })
+})
+
+describe('cropImageStyle', () => {
+  it('scales and shifts the image so the crop fills the frame', () => {
+    const rect = cropRect(900, 900, 3)
+    expect(cropImageStyle(900, 900, rect, 300)).toEqual({ width: 300, height: 300, left: -0, top: -100 })
+  })
+})
+
+describe('panCrop', () => {
+  it('moves the window against the drag direction', () => {
+    // 900x900 in a 300px wide 3:1 frame: 200px of vertical overflow
+    expect(panCrop({ zoom: 1, x: 0.5, y: 0.5 }, 0, 100, 900, 900, 3, 300)).toEqual({ zoom: 1, x: 0.5, y: 0 })
+    expect(panCrop({ zoom: 1, x: 0.5, y: 0.5 }, 0, -50, 900, 900, 3, 300)).toEqual({ zoom: 1, x: 0.5, y: 0.75 })
+  })
+
+  it('clamps at the edges and centers axes without overflow', () => {
+    expect(panCrop({ zoom: 1, x: 0.5, y: 0.5 }, 999, -999, 900, 900, 3, 300)).toEqual({ zoom: 1, x: 0.5, y: 1 })
+  })
+
+  it('pans horizontally when zoomed', () => {
+    const v = panCrop({ zoom: 2, x: 0.5, y: 0.5 }, -150, 0, 1200, 400, 3, 300)
+    expect(v.x).toBeCloseTo(1)
   })
 })

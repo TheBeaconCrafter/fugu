@@ -10,6 +10,7 @@ import StatusPill from '@/components/server/StatusPill.vue'
 import { clamp, formatBytes, formatPercent, serverAddress } from '@/utils/format'
 import { countByStatus, filterServers, meterLevel, nodesOf, STATUS_FILTERS } from '@/utils/serverList'
 import { debounce } from '@/utils/timing'
+import { nodeDisplayName, serverRouteId } from '@/utils/identity'
 
 const api = inject('api')
 const { t, locale } = useI18n()
@@ -171,7 +172,7 @@ function clearFilters() {
 }
 
 function serverRoute(server, hash) {
-  return { name: 'ServerView', params: { id: server.id }, hash }
+  return { name: 'ServerView', params: { id: serverRouteId(server) }, hash }
 }
 
 async function action(server, name) {
@@ -320,9 +321,9 @@ onUnmounted(() => {
                 <span class="truncate">{{ serverAddress(server) }}</span>
                 <copy-button class="above-link" :text="serverAddress(server)" :label="t('servers.CopyAddress')" />
               </span>
-              <span v-if="server.node" class="server-tile-node" :title="server.node.name">
+              <span v-if="server.node" class="server-tile-node" :title="nodeDisplayName(server.node)">
                 <icon name="node" /><span class="sr-only" v-text="t('servers.Node')" />
-                <span class="truncate">{{ server.node.name }}</span>
+                <span class="truncate">{{ nodeDisplayName(server.node) }}</span>
               </span>
             </div>
             <div class="server-tile-foot">
@@ -376,7 +377,7 @@ onUnmounted(() => {
               <td class="hide-sm">
                 <span class="address"><span class="truncate">{{ serverAddress(server) }}</span><copy-button :text="serverAddress(server)" :label="t('servers.CopyAddress')" /></span>
               </td>
-              <td class="hide-sm">{{ server.node ? server.node.name : '' }}</td>
+              <td class="hide-sm"><span class="truncate node-cell" :title="nodeDisplayName(server.node)">{{ nodeDisplayName(server.node) }}</span></td>
               <td class="hide-md num usage-cell">
                 <span v-if="stats[server.id]" class="usage-cell-inner">
                   <span class="value">{{ formatPercent(cpuPercent(server), locale) }}</span>

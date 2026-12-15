@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, watch } from 'vue'
+import { ref, inject, watch, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -11,6 +11,7 @@ import GameBanner from './GameBanner.vue'
 import StatusPill from './StatusPill.vue'
 import useServerStatus from './useServerStatus'
 import { serverAddress } from '@/utils/format'
+import { nodeDisplayName } from '@/utils/identity'
 
 const props = defineProps({
   server: { type: Object, required: true }
@@ -27,6 +28,15 @@ const status = useServerStatus(props.server)
 const address = serverAddress(props.server)
 
 if (pageTitle) pageTitle.value = props.server.name
+
+// the Server object is not reactive; keep a reactive copy of its identity
+// that follows uploads and slug changes made in the settings tab
+const identity = ref(pick(props.server))
+function pick(s) {
+  return { type: s.type, icon: s.icon, slug: s.slug, bannerUrl: s.bannerUrl, iconUrl: s.iconUrl, id: s.id }
+}
+const offIdentity = props.server.on('identity', () => { identity.value = pick(props.server) })
+onUnmounted(() => offIdentity())
 
 watch(status, s => emit('status', s), { immediate: true })
 
@@ -46,7 +56,7 @@ async function updateName() {
 
 <template>
   <header class="card server-header">
-    <game-banner :server="server" size="header" class="server-header-banner">
+    <game-banner :server="identity" size="header" class="server-header-banner">
       <status-pill v-if="server.hasScope('server.status')" class="banner-status" :status="status || 'loading'" />
       <div class="server-header-title">
         <h1 class="name" :title="displayName" v-text="displayName" />
@@ -57,8 +67,8 @@ async function updateName() {
     <div class="server-header-bar">
       <div class="server-header-meta">
         <span v-if="address" class="address"><span class="sr-only" v-text="t('servers.Address')" /><span class="truncate">{{ address }}</span><copy-button :text="address" :label="t('servers.CopyAddress')" /></span>
-        <span v-if="server.node && server.node.name" class="meta-item"><icon name="node" /><span class="truncate">{{ server.node.name }}</span></span>
-        <span class="meta-item server-id" :title="server.id">{{ server.id }}</span>
+        <span v-if="nodeDisplayName(server.node)" class="meta-item" :title="nodeDisplayName(server.node)"><icon name="node" /><span class="sr-only" v-text="t('servers.Node')" /><span class="truncate">{{ nodeDisplayName(server.node) }}</span></span>
+        <span class="meta-item server-id" :title="identity.slug ? identity.slug + ' · ' + server.id : server.id">{{ identity.slug || server.id }}</span>
       </div>
       <controls :server="server" :status="status" />
     </div>
