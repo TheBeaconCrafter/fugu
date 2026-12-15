@@ -43,7 +43,7 @@ const (
 // maxDetailsSize caps the stored JSON details, so a careless caller cannot bloat the table.
 const maxDetailsSize = 8192
 
-// Entry describes one action. Action is a dotted identifier such as "user.suspend" or "server.start".
+// Entry describes one action. Action is a dotted identifier such as "user.status.change" or "server.start".
 type Entry struct {
 	Action     string
 	TargetType string
