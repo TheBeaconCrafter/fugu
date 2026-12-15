@@ -21,6 +21,9 @@ type Node struct {
 
 	Secret string `gorm:"column:secret;not null;size=36" json:"-" validate:"required"`
 
+	//Nickname is an optional display name (Fugu addition, see database migration fugu-identity-*)
+	Nickname string `gorm:"column:nickname;not null;size:100;default:''" json:"-" validate:"max=100"`
+
 	CreatedAt time.Time `json:"-"`
 	UpdatedAt time.Time `json:"-"`
 
@@ -44,6 +47,17 @@ func (n *Node) BeforeSave(*gorm.DB) (err error) {
 		return errors.New("cannot save local node")
 	}
 	return
+}
+
+// DisplayName is the nickname when set, otherwise the name, otherwise the public host.
+func (n *Node) DisplayName() string {
+	if n.Nickname != "" {
+		return n.Nickname
+	}
+	if n.Name != "" {
+		return n.Name
+	}
+	return n.PublicHost
 }
 
 func (n *Node) IsLocal() bool {

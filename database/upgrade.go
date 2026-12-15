@@ -156,6 +156,59 @@ func addServerIdIndexes(db *gorm.DB) error {
 	return nil
 }
 
+// identityNode and identityServer describe the columns of the identity feature (node nicknames, server slugs and
+// custom server images). The models carry the same columns, so AutoMigrate usually added them already; the
+// migration makes sure they exist and adds the unique slug index, which is not a model tag because SQL Server
+// needs a filtered index to allow several servers without a slug.
+type identityNode struct {
+	Nickname string `gorm:"column:nickname;not null;size:100;default:''"`
+}
+
+func (*identityNode) TableName() string {
+	return "nodes"
+}
+
+type identityServer struct {
+	Slug        *string `gorm:"column:slug;size:48"`
+	BannerImage string  `gorm:"column:banner_image;not null;size:64;default:''"`
+	IconImage   string  `gorm:"column:icon_image;not null;size:64;default:''"`
+}
+
+func (*identityServer) TableName() string {
+	return "servers"
+}
+
+const serverSlugIndex = "idx_servers_slug"
+
+func addIdentityColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, v := range []struct {
+		model  interface{}
+		fields []string
+	}{
+		{model: &identityNode{}, fields: []string{"Nickname"}},
+		{model: &identityServer{}, fields: []string{"Slug", "BannerImage", "IconImage"}},
+	} {
+		for _, f := range v.fields {
+			if m.HasColumn(v.model, f) {
+				continue
+			}
+			if err := m.AddColumn(v.model, f); err != nil {
+				return err
+			}
+		}
+	}
+
+	if m.HasIndex(&identityServer{}, serverSlugIndex) {
+		return nil
+	}
+	query := "CREATE UNIQUE INDEX " + serverSlugIndex + " ON servers (slug)"
+	if db.Dialector.Name() == "sqlserver" {
+		query += " WHERE slug IS NOT NULL"
+	}
+	return db.Exec(query).Error
+}
+
 var migrations = [][]*gormigrate.Migration{
 	{
 		{
@@ -453,6 +506,10 @@ var migrations = [][]*gormigrate.Migration{
 		{
 			ID:      "fugu-1765800000-server-id-indexes",
 			Migrate: addServerIdIndexes,
+		},
+		{
+			ID:      "fugu-identity-20261215-nickname-slug-images",
+			Migrate: addIdentityColumns,
 		},
 	},
 }

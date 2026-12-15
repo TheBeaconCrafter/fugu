@@ -137,7 +137,12 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 
 	var count int64
 	assert.NoError(t, db.Table("migrations").Count(&count).Error)
-	assert.Equal(t, int64(6), count)
+	expected := 0
+	for _, group := range migrations {
+		expected += len(group)
+	}
+	assert.Equal(t, int64(expected), count, "every migration runs exactly once")
+	assert.GreaterOrEqual(t, count, int64(7))
 
 	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
 	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
@@ -243,4 +248,97 @@ func BenchmarkBackupListForServer(b *testing.B) {
 			}
 		})
 	}
+}
+
+// legacyNode and legacyServer are the upstream nodes and servers tables, before the identity columns existed.
+type legacyNode struct {
+	ID          uint   `gorm:"primaryKey"`
+	Name        string `gorm:"column:name;not null;size:100;uniqueIndex"`
+	PublicHost  string `gorm:"column:public_host;not null;size:100"`
+	PrivateHost string `gorm:"column:private_host;not null;size:100"`
+	PublicPort  uint16 `gorm:"column:public_port;not null;default:8080"`
+	PrivatePort uint16 `gorm:"column:private_port;not null;default:8080"`
+	SFTPPort    uint16 `gorm:"column:sftp_port;not null;default:5657"`
+	Secret      string `gorm:"column:secret;not null"`
+}
+
+func (*legacyNode) TableName() string {
+	return "nodes"
+}
+
+type legacyServer struct {
+	Name       string `gorm:"column:name;not null;size:40"`
+	Identifier string `gorm:"column:identifier;primaryKey;size:20"`
+	NodeID     *uint  `gorm:"column:node_id"`
+	IP         string
+	Port       uint16
+	Type       string `gorm:"NOT NULL;default='generic'"`
+	Icon       string
+}
+
+func (*legacyServer) TableName() string {
+	return "servers"
+}
+
+func TestAddIdentityColumns_ExistingDatabase(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "identity.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000"
+	db := openTestDb(t, dsn)
+	if !assert.NoError(t, db.AutoMigrate(&legacyNode{}, &legacyServer{})) {
+		return
+	}
+	assert.NoError(t, db.Create(&legacyNode{Name: "n1", PublicHost: "a", PrivateHost: "b", Secret: "s"}).Error)
+	assert.NoError(t, db.Create(&legacyServer{Name: "s1", Identifier: "aaaa0001", Type: "generic"}).Error)
+	assert.NoError(t, db.Create(&legacyServer{Name: "s2", Identifier: "aaaa0002", Type: "generic"}).Error)
+
+	m := db.Migrator()
+	assert.False(t, m.HasColumn(&identityNode{}, "Nickname"))
+	assert.False(t, m.HasColumn(&identityServer{}, "Slug"))
+
+	assert.NoError(t, addIdentityColumns(db))
+	for _, f := range []string{"Slug", "BannerImage", "IconImage"} {
+		assert.True(t, m.HasColumn(&identityServer{}, f), f)
+	}
+	assert.True(t, m.HasColumn(&identityNode{}, "Nickname"))
+	assert.True(t, m.HasIndex(&identityServer{}, serverSlugIndex))
+	//running it again is a no-op
+	assert.NoError(t, addIdentityColumns(db))
+
+	//existing rows read back with the defaults through the real models
+	var servers []*models.Server
+	assert.NoError(t, db.Order("identifier").Find(&servers).Error)
+	if assert.Len(t, servers, 2) {
+		assert.Nil(t, servers[0].Slug)
+		assert.Equal(t, "", servers[0].BannerImage)
+		assert.Equal(t, "", servers[0].IconImage)
+	}
+	var node models.Node
+	assert.NoError(t, db.First(&node).Error)
+	assert.Equal(t, "", node.Nickname)
+
+	//several servers without a slug are fine, a duplicate slug is not
+	assert.NoError(t, db.Exec("UPDATE servers SET slug = ? WHERE identifier = ?", "my-server", "aaaa0001").Error)
+	assert.Error(t, db.Exec("UPDATE servers SET slug = ? WHERE identifier = ?", "my-server", "aaaa0002").Error)
+
+	//the models still migrate cleanly on top
+	assert.NoError(t, db.AutoMigrate(&models.Node{}, &models.Server{}))
+	assert.True(t, m.HasIndex(&identityServer{}, serverSlugIndex))
+}
+
+func TestUpgrade_FreshDatabaseHasIdentityColumns(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "fresh.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000"
+	db := openTestDb(t, dsn)
+	defer func() {
+		_ = config.DatabaseDialect.Set("", false)
+	}()
+	_ = config.DatabaseDialect.Set("sqlite3", false)
+	if !assert.NoError(t, Upgrade(db, false)) {
+		return
+	}
+	m := db.Migrator()
+	assert.True(t, m.HasColumn(&identityNode{}, "Nickname"))
+	assert.True(t, m.HasColumn(&identityServer{}, "Slug"))
+	assert.True(t, m.HasIndex(&identityServer{}, serverSlugIndex))
+	var count int64
+	assert.NoError(t, db.Table("migrations").Where("id = ?", "fugu-identity-20261215-nickname-slug-images").Count(&count).Error)
+	assert.Equal(t, int64(1), count)
 }
