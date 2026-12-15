@@ -39,7 +39,10 @@ Options:
                 GitHub release and verify it against SHA256SUMS
   --dry-run     show what would be done, change nothing (does not need root)
   --migrate     after installing, migrate an existing PufferPanel installation with
-                $MIGRATE_SCRIPT
+                $MIGRATE_SCRIPT (it shows the data size, free space and an
+                estimated duration first; PufferPanel's files are only read)
+  --backup      with --migrate: write a full backup of PufferPanel first (needs as much
+                free space again as its data; not needed to go back)
   -y, --yes     do not ask questions (also passed on to the migration)
   -h, --help    show this help
 
@@ -349,10 +352,13 @@ maybe_migrate() {
 
 	local args=()
 	[ "$ASSUME_YES" = 1 ] && args+=(--yes)
+	[ "$MIGRATE_BACKUP" = 1 ] && args+=(--backup)
 	if [ "$MIGRATE" = 0 ]; then
 		echo
 		step "An existing PufferPanel installation was found (/etc/pufferpanel)"
-		info "Fugu can copy it over (after a full backup; PufferPanel's files stay untouched)."
+		info "Fugu can copy its data over; PufferPanel's files stay untouched, so you can go back"
+		info "with 'fugu rollback'. The size, free disk space and an estimated duration are shown"
+		info "before anything is stopped."
 		if [ "$DRY_RUN" = 0 ] && can_prompt; then
 			local answer=''
 			printf '    Migrate it now? [y/N] '
@@ -381,7 +387,7 @@ maybe_migrate() {
 
 main() {
 	setup_colors
-	VERSION='' NO_REPO=0 DRY_RUN=0 MIGRATE=0 ASSUME_YES=0
+	VERSION='' NO_REPO=0 DRY_RUN=0 MIGRATE=0 ASSUME_YES=0 MIGRATE_BACKUP=0
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--version)
@@ -393,6 +399,7 @@ main() {
 		--no-repo) NO_REPO=1 ;;
 		--dry-run) DRY_RUN=1 ;;
 		--migrate) MIGRATE=1 ;;
+		--backup) MIGRATE_BACKUP=1 ;;
 		-y | --yes) ASSUME_YES=1 ;;
 		-h | --help)
 			usage
