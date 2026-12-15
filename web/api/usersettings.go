@@ -57,10 +57,16 @@ func setUserSetting(c *gin.Context) {
 		return
 	}
 
-	err := uss.Update(&models.UserSetting{
+	//Fugu: profile keys must hold valid values and panel-internal keys cannot be written
+	value, err := services.ValidateUserSetting(key, model.Value)
+	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+
+	err = uss.Update(&models.UserSetting{
 		Key:    key,
 		UserID: user.ID,
-		Value:  model.Value,
+		Value:  value,
 	})
 
 	if response.HandleError(c, err, http.StatusInternalServerError) {
