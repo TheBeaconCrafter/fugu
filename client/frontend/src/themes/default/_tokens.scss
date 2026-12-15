@@ -77,13 +77,12 @@
   --text-field-base-size: 0.875rem;
 
   // game banners (server cards, server header): image under a bottom scrim,
-  // white text. The fallback is a flat neutral used when a server type has
-  // no banner image, identical in both modes so text styling never changes.
-  --banner-height: 5.5rem;
-  --banner-fallback: #1d1f23;
+  // white text. Games without artwork get a flat accent tinted field
+  // (--banner-fallback*, per mode below) with the Fugu mark.
+  --banner-height: 6.25rem;
   --banner-fg: #fff;
-  --banner-fg-muted: rgba(255, 255, 255, 0.78);
-  --banner-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.35) 55%, rgba(0, 0, 0, 0.05) 100%);
+  --banner-fg-muted: rgba(255, 255, 255, 0.8);
+  --banner-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.5) 45%, rgba(0, 0, 0, 0.08) 100%);
 
   // stacking
   --z-sidebar: 20;
@@ -145,6 +144,10 @@
   --fg-on-inverse: #0c0c0f;
   --scrim: rgba(0, 0, 0, 0.6);
   --nav-active: rgba(255, 255, 255, 0.07);
+  --banner-fallback: color-mix(in srgb, var(--primary) 16%, #15171a);
+  --banner-fallback-fg: #fff;
+  --banner-fallback-fg-muted: rgba(255, 255, 255, 0.72);
+  --banner-mark: color-mix(in srgb, var(--primary) 28%, transparent);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, 0.55), 0 2px 4px rgba(0, 0, 0, 0.3);
@@ -171,6 +174,10 @@
   --fg-on-inverse: #000;
   --scrim: rgba(0, 0, 0, 0.88);
   --nav-active: #1a1a1a;
+  --banner-fallback: #000;
+  --banner-fallback-fg: #fff;
+  --banner-fallback-fg-muted: #e4e4e7;
+  --banner-mark: rgba(255, 255, 255, 0.3);
   --shadow-xs: none;
   --shadow-sm: none;
   --shadow-md: none;
@@ -197,6 +204,10 @@
   --fg-on-inverse: #fafafa;
   --scrim: rgba(9, 9, 11, 0.45);
   --nav-active: rgba(9, 9, 11, 0.06);
+  --banner-fallback: color-mix(in srgb, var(--primary) 10%, #fff);
+  --banner-fallback-fg: #18181b;
+  --banner-fallback-fg-muted: #52525b;
+  --banner-mark: color-mix(in srgb, var(--primary) 16%, transparent);
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
   --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-md: 0 8px 20px -6px rgba(16, 24, 40, 0.14), 0 2px 4px rgba(16, 24, 40, 0.05);

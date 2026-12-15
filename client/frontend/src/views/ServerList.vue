@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import CopyButton from '@/components/server/CopyButton.vue'
+import GameBanner from '@/components/server/GameBanner.vue'
 import StatusPill from '@/components/server/StatusPill.vue'
 import { clamp, formatBytes, formatPercent, serverAddress } from '@/utils/format'
 import { countByStatus, filterServers, meterLevel, nodesOf, STATUS_FILTERS } from '@/utils/serverList'
@@ -53,6 +54,13 @@ const nodes = computed(() => nodesOf(servers.value))
 const hasFilters = computed(() => query.value !== '' || status.value !== 'all' || node.value !== 'all')
 
 watch(view, v => localStorage.setItem(VIEW_KEY, v))
+
+// phones always get the tiles: the view toggle is hidden there and a table
+// would scroll sideways
+const phoneQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 767px)') : null
+const isPhone = ref(phoneQuery ? phoneQuery.matches : false)
+const onPhoneChange = (e) => { isPhone.value = e.matches }
+const activeView = computed(() => isPhone.value ? 'grid' : view.value)
 
 // background requests must not raise error toasts every few seconds
 const silent = { onError: () => ({ data: null }) }
@@ -195,6 +203,7 @@ onMounted(() => {
   statusTimer = setInterval(() => refreshStatus(), STATUS_INTERVAL)
   statsTimer = setInterval(() => refreshStats(), STATS_INTERVAL)
   document.addEventListener('visibilitychange', onVisibility)
+  if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener('change', onPhoneChange)
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) maybeLoadMore()
@@ -213,6 +222,7 @@ onUnmounted(() => {
   clearInterval(statsTimer)
   syncApiQuery.cancel()
   document.removeEventListener('visibilitychange', onVisibility)
+  if (phoneQuery && phoneQuery.removeEventListener) phoneQuery.removeEventListener('change', onPhoneChange)
   window.removeEventListener('scroll', maybeLoadMore)
   if (observer) observer.disconnect()
 })
@@ -266,14 +276,16 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- first load: skeletons -->
-    <div v-if="loading && servers.length === 0" :class="['server-collection', 'view-' + view]" aria-busy="true">
-      <div v-for="i in 6" :key="i" class="server-card card is-skeleton">
-        <span class="skeleton" style="width: 60%; height: 1.25rem" />
-        <span class="skeleton" style="width: 40%" />
-        <span class="skeleton" style="width: 100%; height: 0.375rem; margin-top: auto" />
-      </div>
-    </div>
+    <!-- first load: skeletons in the final geometry -->
+    <ul v-if="loading && servers.length === 0" class="server-grid" aria-busy="true">
+      <li v-for="i in 6" :key="i" class="server-tile is-skeleton">
+        <span class="skeleton skeleton-banner" />
+        <div class="server-tile-body">
+          <span class="skeleton" style="width: 55%" />
+          <span class="skeleton" style="width: 35%" />
+        </div>
+      </li>
+    </ul>
 
     <!-- nothing at all -->
     <div v-else-if="servers.length === 0 && !hasFilters && apiQuery === ''" class="card empty-state">
@@ -291,45 +303,46 @@ onUnmounted(() => {
     </div>
 
     <template v-else>
-      <!-- grid of cards -->
-      <ul v-if="view === 'grid'" v-hotkey="'l'" class="server-collection view-grid" @hotkey="focusList()">
-        <li v-for="server in filtered" :key="server.id" class="server-card card" :data-online="server.online">
-          <div class="server-card-head">
-            <span class="server-avatar" :data-type="server.icon || 'none'" aria-hidden="true"><icon name="server" /></span>
-            <div class="server-card-title">
-              <router-link :ref="setFirstEntry" class="server-name stretched-link" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
-              <span class="server-meta text-subtle">{{ server.type }}</span>
+      <!-- grid of tiles -->
+      <ul v-if="activeView === 'grid'" v-hotkey="'l'" class="server-grid" @hotkey="focusList()">
+        <li v-for="server in filtered" :key="server.id" class="server-tile" :data-online="server.online">
+          <game-banner :server="server">
+            <status-pill v-if="server.canGetStatus" class="banner-status" :status="server.online" />
+            <div class="server-tile-title">
+              <router-link :ref="setFirstEntry" class="server-tile-name stretched-link" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
+              <span class="server-tile-type">{{ server.type }}</span>
             </div>
-            <status-pill v-if="server.canGetStatus" :status="server.online" />
-          </div>
-          <dl class="server-facts">
-            <div class="fact">
-              <dt><icon name="address" /><span class="sr-only" v-text="t('servers.Address')" /></dt>
-              <dd class="text-mono address">
+          </game-banner>
+          <div class="server-tile-body">
+            <div class="server-tile-facts">
+              <span class="address">
+                <span class="sr-only" v-text="t('servers.Address')" />
                 <span class="truncate">{{ serverAddress(server) }}</span>
                 <copy-button class="above-link" :text="serverAddress(server)" :label="t('servers.CopyAddress')" />
-              </dd>
+              </span>
+              <span v-if="server.node" class="server-tile-node" :title="server.node.name">
+                <icon name="node" /><span class="sr-only" v-text="t('servers.Node')" />
+                <span class="truncate">{{ server.node.name }}</span>
+              </span>
             </div>
-            <div class="fact">
-              <dt><icon name="node" /><span class="sr-only" v-text="t('servers.Node')" /></dt>
-              <dd class="truncate">{{ server.node ? server.node.name : '' }}</dd>
-            </div>
-          </dl>
-          <div v-if="stats[server.id]" class="server-usage">
-            <div>
-              <div class="meter-label"><span>{{ t('servers.CPU') }}</span><span class="value">{{ formatPercent(cpuPercent(server), locale) }}</span></div>
-              <div :class="['meter', meterLevel(cpuPercent(server))]" role="meter" :aria-label="t('servers.CPU')" :aria-valuenow="Math.round(clamp(cpuPercent(server), 0, 100))" aria-valuemin="0" aria-valuemax="100" :style="{ '--value': clamp(cpuPercent(server), 0, 100) + '%' }">
-                <div class="meter-fill" />
+            <div class="server-tile-foot">
+              <dl class="usage-inline">
+                <div :class="stats[server.id] ? '' : 'is-empty'">
+                  <dt v-text="t('servers.CPU')" />
+                  <dd>{{ stats[server.id] ? formatPercent(cpuPercent(server), locale) : '-' }}</dd>
+                  <div v-if="stats[server.id]" :class="['meter', meterLevel(cpuPercent(server))]" role="meter" :aria-label="t('servers.CPU')" :aria-valuenow="Math.round(clamp(cpuPercent(server), 0, 100))" aria-valuemin="0" aria-valuemax="100" :style="{ '--value': clamp(cpuPercent(server), 0, 100) + '%' }"><div class="meter-fill" /></div>
+                </div>
+                <div :class="stats[server.id] ? '' : 'is-empty'">
+                  <dt v-text="t('servers.Memory')" />
+                  <dd>{{ stats[server.id] ? formatBytes(stats[server.id].memory, locale, 1) : '-' }}</dd>
+                </div>
+              </dl>
+              <div class="server-row-actions above-link">
+                <btn v-if="canControl.start && server.online === 'offline'" variant="icon" class="quick-start" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
+                <btn v-if="canControl.stop && server.online === 'online'" variant="icon" class="quick-stop" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
+                <router-link class="button icon quick-console" :to="serverRoute(server, '#console')" :data-tooltip="t('servers.OpenConsole')" :aria-label="t('servers.OpenConsole')"><icon name="console" /></router-link>
               </div>
             </div>
-            <div class="memory">
-              <div class="meter-label"><span>{{ t('servers.Memory') }}</span><span class="value">{{ formatBytes(stats[server.id].memory, locale, 1) }}</span></div>
-            </div>
-          </div>
-          <div class="server-actions above-link">
-            <btn v-if="canControl.start && server.online === 'offline'" variant="icon" class="quick-start" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
-            <btn v-if="canControl.stop && server.online === 'online'" variant="icon" class="quick-stop" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
-            <router-link class="button icon quick-console" :to="serverRoute(server, '#console')" :data-tooltip="t('servers.OpenConsole')" :aria-label="t('servers.OpenConsole')"><icon name="console" /></router-link>
           </div>
         </li>
       </ul>
@@ -343,37 +356,42 @@ onUnmounted(() => {
               <th scope="col" v-text="t('servers.Status')" />
               <th scope="col" class="hide-sm" v-text="t('servers.Address')" />
               <th scope="col" class="hide-sm" v-text="t('servers.Node')" />
-              <th scope="col" class="hide-md" v-text="t('servers.CPU')" />
-              <th scope="col" class="hide-md" v-text="t('servers.Memory')" />
+              <th scope="col" class="hide-md num" v-text="t('servers.CPU')" />
+              <th scope="col" class="hide-md num" v-text="t('servers.Memory')" />
               <th scope="col" class="actions-col"><span class="sr-only" v-text="t('servers.Actions')" /></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="server in filtered" :key="server.id" :data-online="server.online">
               <td class="name-cell">
-                <router-link :ref="setFirstEntry" class="server-name" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
-                <span class="text-subtle">{{ server.type }}</span>
+                <div class="server-name-wrap">
+                  <game-banner :server="server" size="thumb" aria-hidden="true" />
+                  <div class="server-name-text">
+                    <router-link :ref="setFirstEntry" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
+                    <span class="text-subtle">{{ server.type }}</span>
+                  </div>
+                </div>
               </td>
-              <td><status-pill v-if="server.canGetStatus" :status="server.online" /></td>
-              <td class="hide-sm text-mono">
+              <td class="status-cell"><status-pill v-if="server.canGetStatus" :status="server.online" /></td>
+              <td class="hide-sm">
                 <span class="address"><span class="truncate">{{ serverAddress(server) }}</span><copy-button :text="serverAddress(server)" :label="t('servers.CopyAddress')" /></span>
               </td>
               <td class="hide-sm">{{ server.node ? server.node.name : '' }}</td>
-              <td class="hide-md usage-cell">
-                <template v-if="stats[server.id]">
-                  <div :class="['meter', meterLevel(cpuPercent(server))]" role="meter" :aria-label="t('servers.CPU')" :aria-valuenow="Math.round(clamp(cpuPercent(server), 0, 100))" aria-valuemin="0" aria-valuemax="100" :style="{ '--value': clamp(cpuPercent(server), 0, 100) + '%' }"><div class="meter-fill" /></div>
+              <td class="hide-md num usage-cell">
+                <span v-if="stats[server.id]" class="usage-cell-inner">
                   <span class="value">{{ formatPercent(cpuPercent(server), locale) }}</span>
-                </template>
+                  <span :class="['meter', meterLevel(cpuPercent(server))]" role="meter" :aria-label="t('servers.CPU')" :aria-valuenow="Math.round(clamp(cpuPercent(server), 0, 100))" aria-valuemin="0" aria-valuemax="100" :style="{ '--value': clamp(cpuPercent(server), 0, 100) + '%' }"><span class="meter-fill" style="display: block" /></span>
+                </span>
                 <span v-else class="text-subtle">-</span>
               </td>
-              <td class="hide-md">
+              <td class="hide-md num">
                 <span v-if="stats[server.id]" class="value">{{ formatBytes(stats[server.id].memory, locale, 1) }}</span>
                 <span v-else class="text-subtle">-</span>
               </td>
               <td class="actions-col">
-                <div class="server-actions">
-                  <btn v-if="canControl.start && server.online === 'offline'" variant="icon" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
-                  <btn v-if="canControl.stop && server.online === 'online'" variant="icon" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
+                <div class="server-row-actions">
+                  <btn v-if="canControl.start && server.online === 'offline'" variant="icon" class="quick-start" :tooltip="t('servers.Start')" @click="action(server, 'start')"><icon name="play" /><span class="sr-only" v-text="t('servers.Start')" /></btn>
+                  <btn v-if="canControl.stop && server.online === 'online'" variant="icon" class="quick-stop" :tooltip="t('servers.Stop')" @click="action(server, 'stop')"><icon name="stop" /><span class="sr-only" v-text="t('servers.Stop')" /></btn>
                   <router-link class="button icon" :to="serverRoute(server, '#console')" :data-tooltip="t('servers.OpenConsole')" :aria-label="t('servers.OpenConsole')"><icon name="console" /></router-link>
                 </div>
               </td>
