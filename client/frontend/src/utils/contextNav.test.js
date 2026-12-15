@@ -86,6 +86,11 @@ describe('accountSections', () => {
       .toEqual(['account', 'preferences', 'appearance', 'console', 'notifications'])
   })
 
+  it('adds sessions with login, matching the tab on the account page', () => {
+    expect(accountSections(scopes(['login'])).map(s => s.id)).toContain('sessions')
+    expect(accountSections(scopes([])).map(s => s.id)).not.toContain('sessions')
+  })
+
   it('adds password and security with self.edit, oauth with self.clients', () => {
     expect(accountSections(scopes(['self.edit'])).map(s => s.id)).toContain('security')
     expect(accountSections(scopes(['self.edit'])).map(s => s.id)).not.toContain('oauth')
@@ -104,7 +109,7 @@ describe('accountSections', () => {
   it('groups personal before security and drops empty groups', () => {
     const all = groupAccountSections(accountSections(() => true))
     expect(all.map(g => g.id)).toEqual(['personal', 'security'])
-    expect(all[1].sections.map(s => s.id)).toEqual(['changepassword', 'security', 'oauth'])
+    expect(all[1].sections.map(s => s.id)).toEqual(['changepassword', 'security', 'sessions', 'oauth'])
     expect(groupAccountSections(accountSections(scopes([]))).map(g => g.id)).toEqual(['personal'])
   })
 })

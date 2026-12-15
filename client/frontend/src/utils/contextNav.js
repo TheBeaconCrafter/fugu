@@ -47,6 +47,7 @@ export const ACCOUNT_SECTIONS = [
   { id: 'notifications', group: 'personal', tkey: 'users.profile.Notifications', icon: 'notifications', hotkey: 't n' },
   { id: 'changepassword', group: 'security', tkey: 'users.Password', icon: 'lock', hotkey: 't p', scope: 'self.edit' },
   { id: 'security', group: 'security', tkey: 'users.Security', icon: '2fa', hotkey: 't 2', scope: 'self.edit' },
+  { id: 'sessions', group: 'security', tkey: 'users.sessions.Sessions', icon: 'sessions', scope: 'login' },
   { id: 'oauth', group: 'security', tkey: 'oauth.Clients', icon: 'api', hotkey: 't o', scope: 'self.clients' }
 ]
 
