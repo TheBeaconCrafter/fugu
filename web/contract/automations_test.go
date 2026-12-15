@@ -140,6 +140,8 @@ func (f *fakeServers) CreateBackup(_ context.Context, t *automations.Target, nam
 	return t.ID + ".tar.gz", nil
 }
 
+var automationUsers int
+
 // newAutomationsUser creates a user holding the automation scopes and the given scopes on ownedServer.
 func newAutomationsUser(t *testing.T, name string, serverScopes []*scopes.Scope) *fixture {
 	t.Helper()
@@ -147,6 +149,8 @@ func newAutomationsUser(t *testing.T, name string, serverScopes []*scopes.Scope)
 	if err != nil {
 		t.Fatal(err)
 	}
+	automationUsers++
+	name = fmt.Sprintf("%s%d", name, automationUsers)
 	f := &fixture{User: &models.User{Username: name, Email: name + "@contract.test"}, Password: name + "-pw"}
 	if err = f.User.SetPassword(f.Password); err != nil {
 		t.Fatal(err)
