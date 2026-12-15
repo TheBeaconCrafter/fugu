@@ -14,6 +14,7 @@ services:
     environment:
       FUGU_DEMO: "1"
       FUGU_DEMO_SEED: "${FUGU_DEMO_SEED:-1}"
+      FUGU_DEMO_PASSWORD: "${FUGU_DEMO_PASSWORD:-fugudemo}"
     volumes:
       - fugu-demo-data:/var/lib/fugu
     mem_limit: 256m
