@@ -6,6 +6,7 @@ import conditions from '@/plugins/conditions'
 import configPlugin from '@/plugins/config'
 import events from '@/plugins/events'
 import hotkeys from '@/plugins/hotkeys'
+import preferences from '@/plugins/preferences'
 import theme from '@/plugins/theme'
 import toast from '@/plugins/toast'
 import userSettings from '@/plugins/userSettings'
@@ -61,6 +62,7 @@ async function mountApp(config) {
     .use(conditions)
     .use(await makeI18n())
     .use(theme(config))
+    .use(preferences)
     .use(toast)
     .use(validators)
     .use(makeRouter(apiClient))

@@ -1,9 +1,9 @@
 <script setup>
-import { ref, inject, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, inject, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
-import { CommandHistory, ConsoleBuffer, DEFAULT_MAX_LINES, isScrolledToBottom } from '@/utils/console'
+import { CommandHistory, ConsoleBuffer, isScrolledToBottom } from '@/utils/console'
 import { createFrameBatcher } from '@/utils/timing'
 
 import ConsoleWorker from '@/utils/consoleWorker.js?worker&inline'
@@ -15,6 +15,9 @@ const props = defineProps({
 const { t } = useI18n()
 const config = inject('config')
 const panelName = config.branding.name
+// font size, line wrapping and scrollback from the account preferences
+const preferences = inject('preferences', null)
+const consolePrefs = computed(() => preferences ? preferences.state.console : { fontSize: 'md', wrap: true, scrollback: 2000 })
 
 const canRead = props.server.hasScope('server.console')
 const canSend = props.server.hasScope('server.console.send')
@@ -29,7 +32,7 @@ const command = ref('')
 const following = ref(true)
 const unseen = ref(0)
 const empty = ref(true)
-const buffer = new ConsoleBuffer(DEFAULT_MAX_LINES)
+const buffer = new ConsoleBuffer(consolePrefs.value.scrollback)
 const historyKey = `fugu.console.history.${props.server.id}`
 const history = new CommandHistory(100)
 try {
@@ -161,7 +164,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="console-card">
+  <section :class="['console-card', 'console-size-' + consolePrefs.fontSize, consolePrefs.wrap ? '' : 'console-nowrap']">
     <div class="console-toolbar">
       <h2 class="sr-only" v-text="t('servers.Console')" />
       <span :class="['console-follow', following ? 'is-following' : '']" v-text="following ? t('servers.ConsoleLive') : t('servers.ConsolePaused')" />

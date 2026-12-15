@@ -20,6 +20,8 @@ export default {
     options: { type: Array, default: () => [] },
     type: { type: String, default: () => 'text' },
     icon: { type: String, default: () => undefined },
+    // type to filter the options (long lists such as time zones)
+    searchable: { type: Boolean, default: () => false },
     modelValue: { type: [String, Number, Object], default: () => '' }
   },
   emits: ['update:modelValue', 'change'],
@@ -40,7 +42,7 @@ export default {
   <div class="dropdown-wrapper">
     <div :class="['dropdown', error ? 'error' : '']">
       <icon v-if="icon" class="pre" :name="icon" />
-      <multiselect :id="id" ref="ms" :model-value="modelValue" :label="labelProp"  mode="single" :can-deselect="false" :can-clear="false" :options="options" :object="object" :placeholder="label" @input="$emit('update:modelValue', $event); $emit('change', $event)" @open="$nextTick(() => isOpen = true)" @close="isOpen = false">
+      <multiselect :id="id" ref="ms" :model-value="modelValue" :label="labelProp"  mode="single" :can-deselect="false" :can-clear="false" :searchable="searchable" :options="options" :object="object" :placeholder="label" @input="$emit('update:modelValue', $event); $emit('change', $event)" @open="$nextTick(() => isOpen = true)" @close="isOpen = false">
         <template v-for="(index, name) in $slots" #[name]="data">
           <slot :name="name" v-bind="data"></slot>
         </template>

@@ -73,6 +73,7 @@
     "groups": {
       "main": "Overview",
       "admin": "Administration"
-    }
+    },
+    "ServerSections": "Server sections"
   }
 }

@@ -6657,6 +6657,21 @@ $mdi-icons: (
 .icon-nav-menu {
   @include icon-name(menu);
 }
+.icon-theme {
+  @include icon-name(palette-outline);
+}
+.icon-notifications {
+  @include icon-name(bell-outline);
+}
+.icon-camera {
+  @include icon-name(camera-outline);
+}
+.icon-minus {
+  @include icon-name(minus);
+}
+.icon-arrow-back {
+  @include icon-name(arrow-left);
+}
 .icon-menu {
   @include icon-name(dots-horizontal);
 }
@@ -6794,6 +6809,9 @@ html[dir="ltr"] {
 html[dir="rtl"] {
   .icon-back {
     @include icon-name(chevron-right);
+  }
+  .icon-arrow-back {
+    @include icon-name(arrow-right);
   }
 }
 

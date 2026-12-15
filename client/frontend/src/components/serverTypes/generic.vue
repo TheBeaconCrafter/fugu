@@ -11,6 +11,7 @@ import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
+import { notificationFor } from '@/utils/preferences'
 
 // every tab is its own chunk and is only mounted once it was opened, so e.g.
 // chart.js (statistics) is not downloaded until the tab is visited
@@ -27,6 +28,8 @@ const Admin = lazy(() => import('../server/Admin.vue'))
 
 const { t } = useI18n()
 const events = inject('events')
+const shellServer = inject('shellServer', null)
+const preferences = inject('preferences', null)
 const route = useRoute()
 const router = useRouter()
 const http = ref(false)
@@ -43,6 +46,29 @@ const props = defineProps({
 
 function onTabChanged(key) {
   visited.add(key)
+}
+
+// browser notification while this tab is in the background, see
+// views/self/Notifications.vue
+function notify(prev, next) {
+  if (!preferences || typeof window === 'undefined' || !('Notification' in window)) return
+  if (Notification.permission !== 'granted' || !document.hidden) return
+  const kind = notificationFor(prev, next, preferences.state.notifications)
+  if (!kind) return
+  try {
+    new Notification(props.server.name, {
+      body: t(kind === 'stopped' ? 'users.profile.NotifyStoppedBody' : 'users.profile.NotifyInstalledBody'),
+      tag: 'fugu-server-' + props.server.id
+    })
+  } catch {
+    // some mobile browsers only allow notifications from a service worker
+  }
+}
+
+function onStatus(s) {
+  notify(status.value, s)
+  status.value = s
+  if (shellServer && shellServer.server === props.server) shellServer.status = s
 }
 
 let task = null
@@ -84,7 +110,7 @@ onUnmounted(() => {
 
 <template>
   <div :class="['server-page', http ? 'http-fallback' : '']">
-    <server-header :server="server" @status="status = $event">
+    <server-header :server="server" @status="onStatus">
       <stat-cards v-if="server.hasScope('server.stats')" :server="server" :status="status" />
     </server-header>
 
@@ -93,6 +119,8 @@ onUnmounted(() => {
       <btn variant="icon" :aria-label="t('common.Close')" @click="httpWarnDismissed = true"><icon name="close" /></btn>
     </div>
 
+    <!-- the visible tabs and their scopes must match SERVER_SECTIONS in
+         utils/contextNav.js, which the contextual sidebar renders -->
     <tabs anchors class="server-tabs" @tabChanged="onTabChanged">
       <tab
         v-if="server.hasScope('server.console') || server.hasScope('server.console.send')"

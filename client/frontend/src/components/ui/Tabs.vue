@@ -1,5 +1,6 @@
 <script>
-import { ref, onMounted, onUnmounted, provide, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, provide, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 
 export default {
@@ -19,23 +20,45 @@ export default {
     const activeKey = ref('')
     provide('activeKey', activeKey)
 
-    function setActive(key) {
+    // anchored tabs are driven by the route hash, so other parts of the app
+    // (the contextual sidebar) can switch them with a plain router link
+    const route = props.anchors ? useRoute() : null
+    const router = props.anchors ? useRouter() : null
+    const ownPath = route ? route.path : null
+
+    function setActive(key, fromRoute = false) {
       activeKey.value = key
 
-      if (props.anchors) {
-        history.replaceState(history.state, '', '#' + key)
+      if (props.anchors && !fromRoute && route.hash !== '#' + key) {
+        router.replace({ path: route.path, query: route.query, hash: '#' + key })
       }
 
       // deferring emit to next tick to ensure the tab content has changed
-      nextTick(() => emit('tabChanged', key))
+      nextTick(() => {
+        emit('tabChanged', key)
+        revealActive()
+      })
     }
 
     function onResizeOrScroll() {
+      if (!tabButtons.value) return
       if (tabButtons.value.scrollWidth > tabButtons.value.offsetWidth) {
         needsLeftScroller.value = tabButtons.value.scrollLeft > 5
         const leftMax = tabButtons.value.scrollWidth - tabButtons.value.offsetWidth
         needsRightScroller.value = (leftMax - tabButtons.value.scrollLeft) > 5
       }
+    }
+
+    // keep the active tab visible when the bar scrolls sideways (phones),
+    // e.g. after the section was picked from the navigation drawer
+    function revealActive() {
+      const bar = tabButtons.value
+      if (!bar || bar.scrollWidth <= bar.clientWidth) return
+      const el = bar.querySelector('.tab-button.active')
+      if (!el) return
+      const left = el.offsetLeft - bar.offsetLeft
+      if (left < bar.scrollLeft) bar.scrollLeft = left - 16
+      else if (left + el.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left + el.offsetWidth - bar.clientWidth + 16
     }
 
     function scroll(dir) {
@@ -46,10 +69,24 @@ export default {
       })
     }
 
+    if (route) {
+      watch(() => route.hash, hash => {
+        if (route.path !== ownPath || !hash) return
+        const tab = tabs.value.find(e => e.key === hash.substring(1))
+        if (tab && tab.key !== activeKey.value) setActive(tab.key, true)
+      })
+    }
+
+    // the element is kept here because template refs are already cleared
+    // when onUnmounted runs
+    let buttonsEl = null
+
     onMounted(() => {
       window.addEventListener('resize', onResizeOrScroll)
       nextTick(() => {
-        tabButtons.value.addEventListener('scroll', onResizeOrScroll)
+        buttonsEl = tabButtons.value
+        if (!buttonsEl) return
+        buttonsEl.addEventListener('scroll', onResizeOrScroll)
         onResizeOrScroll()
       })
 
@@ -77,7 +114,7 @@ export default {
 
     onUnmounted(() => {
       window.removeEventListener('resize', onResizeOrScroll)
-      tabButtons.value.removeEventListener('scroll', onResizeOrScroll)
+      if (buttonsEl) buttonsEl.removeEventListener('scroll', onResizeOrScroll)
     })
 
     return { tabButtons, needsLeftScroller, needsRightScroller, tabs, activeKey, setActive, scroll }

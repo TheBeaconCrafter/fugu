@@ -5,8 +5,12 @@ import OAuth from '@/components/ui/OAuth.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 
+import Appearance from './self/Appearance.vue'
+import ConsolePrefs from './self/ConsolePrefs.vue'
+import Notifications from './self/Notifications.vue'
 import Password from './self/Password.vue'
 import Preferences from './self/Preferences.vue'
+import Profile from './self/Profile.vue'
 import Security from './self/Security.vue'
 import UserDetails from './self/Details.vue'
 
@@ -23,12 +27,26 @@ const api = inject('api')
       </div>
     </div>
     <div class="self">
+      <!-- ids, scopes and order match ACCOUNT_SECTIONS in utils/contextNav.js,
+           which the contextual sidebar renders -->
       <tabs anchors class="self-tabs">
+        <tab id="account" :title="t('users.Profile')" icon="account" hotkey="t a">
+          <div class="self-stack">
+            <profile />
+            <user-details v-if="api.auth.hasScope('self.edit')" />
+          </div>
+        </tab>
         <tab id="preferences" :title="t('users.Preferences')" icon="settings" hotkey="t s">
           <preferences />
         </tab>
-        <tab v-if="api.auth.hasScope('self.edit')" id="account" :title="t('users.Profile')" icon="account" hotkey="t a">
-          <user-details />
+        <tab id="appearance" :title="t('users.profile.Appearance')" icon="theme" hotkey="t l">
+          <appearance />
+        </tab>
+        <tab id="console" :title="t('users.profile.ConsoleTitle')" icon="console" hotkey="t c">
+          <console-prefs />
+        </tab>
+        <tab id="notifications" :title="t('users.profile.Notifications')" icon="notifications" hotkey="t n">
+          <notifications />
         </tab>
         <tab v-if="api.auth.hasScope('self.edit')" id="changepassword" :title="t('users.Password')" icon="lock" hotkey="t p">
           <password />

@@ -1,5 +1,7 @@
 // Small, locale aware formatters shared by the server, file and stats views.
 
+import { formatDateTimeWith } from './preferences'
+
 const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
 
 const formatters = new Map()
@@ -85,12 +87,13 @@ export function formatRelativeTime(date, locale = 'en', now = Date.now()) {
   return ''
 }
 
-export function formatDateTime(date, locale = 'en') {
-  const d = date instanceof Date ? date : new Date(date)
-  if (!Number.isFinite(d.getTime())) return ''
-  try {
-    return new Intl.DateTimeFormat([normalizeLocale(locale), 'en'], { dateStyle: 'medium', timeStyle: 'short' }).format(d)
-  } catch {
-    return d.toISOString()
-  }
+// time zone and date/time format chosen in the account preferences, set by
+// plugins/preferences.js; empty means "follow the browser and language"
+let dateTimePrefs = {}
+export function setDateTimePrefs(prefs) {
+  dateTimePrefs = { ...(prefs || {}) }
+}
+
+export function formatDateTime(date, locale = 'en', prefs = dateTimePrefs) {
+  return formatDateTimeWith(date, normalizeLocale(locale), prefs)
 }

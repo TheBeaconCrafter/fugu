@@ -49,7 +49,7 @@ async function submit() {
 <template>
   <section class="card self-section accountdetails">
     <header class="self-section-header">
-      <h2 class="self-section-title" v-text="t('users.Profile')" />
+      <h2 class="self-section-title" v-text="t('users.profile.AccountDetails')" />
       <p class="self-section-description" v-text="t('users.ProfileDescription')" />
     </header>
     <div v-if="loading" class="self-section-loading"><loader small /></div>
