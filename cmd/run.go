@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -138,6 +139,9 @@ func internalRun() (terminate chan bool, success bool) {
 			SameSite: sameSiteId,
 		})
 		router.Use(sessions.Sessions("session", sessionStore))
+
+		//prunes the audit log, expired sessions and spent reset/invite tokens; stops with the process
+		services.StartMaintenance(context.Background(), db)
 
 		if config.DaemonEnabled.Value() {
 			services.SyncNodeToConfig()
