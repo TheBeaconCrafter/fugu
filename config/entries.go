@@ -32,6 +32,7 @@ var EmailKey = asString("panel.email.key", "")
 var EmailUsername = asString("panel.email.username", "")
 var EmailPassword = asString("panel.email.password", "")
 var CompanyName = asString("panel.settings.companyName", "Fugu")
+
 // DefaultTheme stays "PufferPanel": it is the identifier of the bundled client theme, not branding.
 var DefaultTheme = asString("panel.settings.defaultTheme", "PufferPanel")
 var ThemeSettings = asString("panel.settings.themeSettings", "{}")
