@@ -48,7 +48,8 @@ func (ps *Permission) GetForUserAndServer(userId uint, serverId string) (*models
 		ServerIdentifier: id,
 	}
 
-	err := ps.DB.Preload(clause.Associations).Where(map[string]interface{}{
+	//no associations are preloaded: every caller only needs the scopes (this runs on every authorized request)
+	err := ps.DB.Where(map[string]interface{}{
 		"user_id":           userId,
 		"server_identifier": id,
 	}).First(permissions).Error
@@ -64,7 +65,7 @@ func (ps *Permission) HasPermission(userId uint, serverId string, permission *sc
 	var query *gorm.DB
 
 	if serverId != "" {
-		query = ps.DB.Preload(clause.Associations).Where(map[string]interface{}{
+		query = ps.DB.Where(map[string]interface{}{
 			"user_id":           userId,
 			"server_identifier": serverId,
 		}).Or(map[string]interface{}{
@@ -72,7 +73,7 @@ func (ps *Permission) HasPermission(userId uint, serverId string, permission *sc
 			"server_identifier": nil,
 		})
 	} else {
-		query = ps.DB.Preload(clause.Associations).Where(map[string]interface{}{
+		query = ps.DB.Where(map[string]interface{}{
 			"user_id":           userId,
 			"server_identifier": nil,
 		})
