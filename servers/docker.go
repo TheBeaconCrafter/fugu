@@ -336,7 +336,7 @@ func (d *Docker) createContainer(environment *pufferpanel.Environment, data puff
 		if !valid {
 			continue
 		}
-		if strings.HasPrefix(key, "PUFFER_") {
+		if config.IsPanelEnvVar(key) {
 			continue
 		}
 		envVars[key] = value

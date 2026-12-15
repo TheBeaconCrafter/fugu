@@ -55,7 +55,7 @@ func (t *tty) ExecuteAsyncImpl(environment *pufferpanel.Environment, steps puffe
 		if !valid {
 			continue
 		}
-		if strings.HasPrefix(key, "PUFFER_") {
+		if config.IsPanelEnvVar(key) {
 			continue
 		}
 		envVars[key] = value

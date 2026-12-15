@@ -21,7 +21,7 @@ var containerMountSource string
 
 func InitContainerMountSource() (err error) {
 	containerMountSource = config.DockerRootPath.Value()
-	if containerMountSource != "" || os.Getenv("PUFFER_PLATFORM") == "" {
+	if containerMountSource != "" || !isContainerPlatform() {
 		// either the path was set from env or we're not in a container
 		return
 	}
@@ -116,4 +116,10 @@ func InitContainerMountSource() (err error) {
 	containerMountSource = dataMount.Source
 	logging.Debug.Printf("Found own container id %s and host path %s\n", self.ID, dataMount.Source)
 	return
+}
+
+// isContainerPlatform reports whether FUGU_PLATFORM or PUFFER_PLATFORM is set (the Docker image sets it).
+func isContainerPlatform() bool {
+	_, ok := config.LookupEnv("PLATFORM")
+	return ok
 }
