@@ -23,24 +23,26 @@ const api = inject('api')
       </div>
     </div>
     <div class="self">
-      <tabs anchors>
+      <tabs anchors class="self-tabs">
         <tab id="preferences" :title="t('users.Preferences')" icon="settings" hotkey="t s">
           <preferences />
         </tab>
-        <tab v-if="api.auth.hasScope('self.edit')" id="account" :title="t('users.ChangeInfo')" icon="account" hotkey="t a">
+        <tab v-if="api.auth.hasScope('self.edit')" id="account" :title="t('users.Profile')" icon="account" hotkey="t a">
           <user-details />
         </tab>
-        <tab v-if="api.auth.hasScope('self.edit')" id="changepassword" :title="t('users.ChangePassword')" icon="lock" hotkey="t p">
+        <tab v-if="api.auth.hasScope('self.edit')" id="changepassword" :title="t('users.Password')" icon="lock" hotkey="t p">
           <password />
         </tab>
-        <tab v-if="api.auth.hasScope('self.edit')" id="security" :title="t('users.2fa')" icon="2fa" hotkey="t 2">
+        <tab v-if="api.auth.hasScope('self.edit')" id="security" :title="t('users.Security')" icon="2fa" hotkey="t 2">
           <security />
         </tab>
         <tab v-if="api.auth.hasScope('self.clients')" id="oauth" :title="t('oauth.Clients')" icon="api" hotkey="t o">
-          <div class="oauth">
-            <h1 v-text="t('oauth.Clients')" />
+          <section class="card self-section oauth-section">
+            <header class="self-section-header">
+              <h2 class="self-section-title" v-text="t('oauth.Clients')" />
+            </header>
             <o-auth />
-          </div>
+          </section>
         </tab>
       </tabs>
     </div>

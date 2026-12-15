@@ -2,6 +2,7 @@
 @use "./icons" as *;
 @use "./pages/server-list";
 @use "./pages/nodes";
+@use "./pages/account";
 @use "./pages/users";
 @use "./pages/server";
 
@@ -420,28 +421,28 @@
 }
 
 .auth-card {
-  width: min(100%, 26rem);
-  padding: var(--space-8);
+  width: min(100%, 24rem);
+  padding: var(--space-8) var(--space-6) var(--space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  box-shadow: var(--shadow-md);
+  gap: var(--space-6);
+  box-shadow: none;
   @include breakpoint-only(xs) {
-    padding: var(--space-6) var(--space-5);
+    padding: var(--space-6) var(--space-4) var(--space-4);
   }
   .auth-brand {
     display: flex;
     justify-content: center;
-    font-size: 2rem;
     color: var(--fg);
+    margin-bottom: calc(var(--space-2) * -1);
     .brand {
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
     }
     .brand-mark {
-      width: 2.75rem;
-      height: 2.75rem;
+      width: 2.5rem;
+      height: 2.5rem;
       color: var(--accent);
     }
     .brand-wordmark {
@@ -477,15 +478,21 @@
     }
   }
   .auth-submit {
-    margin: var(--space-3) 0 0;
+    margin: var(--space-2) 0 0;
     .loader {
       margin: 0;
     }
   }
+  .auth-form {
+    position: relative;
+  }
+  // sits on the email label row instead of taking a row of its own
   .change-email {
-    align-self: flex-end;
-    margin: calc(var(--space-2) * -1) 0 var(--space-2);
+    position: absolute;
+    top: 0;
+    right: 0;
     font-size: var(--text-sm);
+    line-height: 1rem;
   }
   .second-factor {
     display: flex;

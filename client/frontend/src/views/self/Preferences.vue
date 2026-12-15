@@ -47,22 +47,31 @@ function updateThemeSetting(name, newSetting) {
 </script>
 
 <template>
-  <div v-if="loading" class="preferences loading"><loader /></div>
-  <div v-else class="preferences">
-    <h1 v-text="t('users.Preferences')" />
-    <dropdown v-model="selectedLocale" class="locale-select" :options="locales" :label="t('common.Language')" :hint="`[${t('common.HelpTranslate')}](https://translate.pufferpanel.com)`">
-      <template #singlelabel="{ value }">
-        <div class="multiselect-single-label">
-          <span :data-locale="value.value" /> {{ value.label }}
-        </div>
-      </template>
+  <section class="card self-section preferences">
+    <header class="self-section-header">
+      <h2 class="self-section-title" v-text="t('users.Preferences')" />
+      <p class="self-section-description" v-text="t('users.PreferencesDescription')" />
+    </header>
+    <div v-if="loading" class="self-section-loading"><loader small /></div>
+    <template v-else>
+      <div class="self-form-grid">
+        <dropdown v-model="selectedLocale" class="locale-select" :options="locales" :label="t('common.Language')" :hint="`[${t('common.HelpTranslate')}](https://translate.pufferpanel.com)`">
+          <template #singlelabel="{ value }">
+            <div class="multiselect-single-label">
+              <span :data-locale="value.value" /> {{ value.label }}
+            </div>
+          </template>
 
-      <template #option="{ option }">
-        <span :data-locale="option.value" /> {{ option.label }}
-      </template>
-    </dropdown>
-    <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('common.theme.Theme')" @change="themeChanged()" />
-    <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
-    <btn color="primary" @click="savePreferences()"><icon name="save" />{{ t('users.SavePreferences') }}</btn>
-  </div>
+          <template #option="{ option }">
+            <span :data-locale="option.value" /> {{ option.label }}
+          </template>
+        </dropdown>
+        <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('common.theme.Theme')" @change="themeChanged()" />
+        <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
+      </div>
+      <footer class="self-section-actions">
+        <btn color="primary" @click="savePreferences()"><icon name="save" />{{ t('users.SavePreferences') }}</btn>
+      </footer>
+    </template>
+  </section>
 </template>

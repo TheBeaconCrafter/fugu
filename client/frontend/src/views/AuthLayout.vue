@@ -16,7 +16,7 @@ const brandName = config.branding.isDefault ? undefined : config.branding.name
   <div class="page auth-page">
     <div class="auth-card card">
       <div class="auth-brand">
-        <brand-mark :name="brandName" />
+        <brand-mark :wordmark="false" :name="brandName" />
       </div>
       <div class="auth-heading">
         <h1 class="auth-title" v-text="title" />
