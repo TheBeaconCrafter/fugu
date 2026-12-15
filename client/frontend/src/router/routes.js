@@ -30,6 +30,16 @@ export default (api) => [
     }
   },
   {
+    path: '/auth/reset-password',
+    component: () => import('@/views/ResetPassword.vue'),
+    name: 'ResetPassword',
+    meta: {
+      noAuth: true,
+      // opening a link while signed in (e.g. an admin checking it) still works
+      anyAuth: true
+    }
+  },
+  {
     path: '/servers',
     component: () => import('@/views/ServerList.vue'),
     name: 'ServerList',
@@ -91,6 +101,22 @@ export default (api) => [
     path: '/users/view/:id',
     component: () => import('@/views/UserView.vue'),
     name: 'UserView'
+  },
+  {
+    path: '/users/roles',
+    component: () => import('@/views/RoleList.vue'),
+    name: 'RoleList'
+  },
+  {
+    path: '/audit',
+    component: () => import('@/views/AuditLog.vue'),
+    name: 'AuditLog',
+    meta: {
+      tkey: 'users.audit.Title',
+      permission: 'audit.view',
+      icon: 'audit',
+      hotkey: 'g l'
+    }
   },
   {
     path: '/templates',
