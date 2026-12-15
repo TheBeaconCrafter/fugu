@@ -41,6 +41,10 @@ var SessionKey = asString("panel.sessionKey", "")
 var RegistrationEnabled = asBool("panel.registrationEnabled", true)
 var PrivateKey = asString("panel.token", "")
 
+// PanelImagesFolder holds custom server banners and icons uploaded through the panel (Fugu addition).
+// Relative paths resolve against daemon.data.root like the other data folders.
+var PanelImagesFolder = asDataFolder("panel.data.images", "images")
+
 var DaemonEnabled = asBool("daemon.enable", true)
 var ConsoleBuffer = asInt("daemon.console.buffer", 50)
 var ConsoleForward = asBool("daemon.console.forward", false)
