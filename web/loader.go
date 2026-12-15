@@ -28,11 +28,11 @@ var noHtmlRedirectOn404 = []string{"/api/", "/oauth2/", "/daemon/"}
 var clientFiles fs.ReadFileFS
 
 // RegisterRoutes Registers all routes
-// @title PufferPanel API
+// @title Fugu API
 // @version 3.0
-// @description PufferPanel API interface for both the panel and daemon.
-// @contact.name PufferPanel
-// @contact.url https://pufferpanel.com
+// @description Fugu API interface for both the panel and daemon (compatible with the PufferPanel v3 API).
+// @contact.name Fugu
+// @contact.url https://github.com/TheBeaconCrafter/pufferpanel
 // @license.name Apache 2.0
 // @license.url http://www.apache.org/licenses/LICENSE-2.0.html
 // @Accept json
