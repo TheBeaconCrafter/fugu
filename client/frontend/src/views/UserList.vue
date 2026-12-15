@@ -194,8 +194,8 @@ onUnmounted(() => {
         <p class="page-description" v-text="t('users.ListDescription')" />
       </div>
       <div class="page-actions">
-        <btn v-if="canRoles" class="hide-sm" @click="router.push({ name: 'RoleList' })"><icon name="roles" />{{ t('users.roles.Roles') }}</btn>
-        <btn v-if="canInvite" @click="showInvite = true"><icon name="invite" /><span class="hide-sm">{{ t('users.invite.Invite') }}</span></btn>
+        <btn v-if="canRoles" :aria-label="t('users.roles.Roles')" @click="router.push({ name: 'RoleList' })"><icon name="roles" /><span class="hide-sm">{{ t('users.roles.Roles') }}</span></btn>
+        <btn v-if="canInvite" :aria-label="t('users.invite.Invite')" @click="showInvite = true"><icon name="invite" /><span class="hide-sm">{{ t('users.invite.Invite') }}</span></btn>
         <btn v-if="$api.auth.hasScope('users.info.edit')" v-hotkey="'c'" color="primary" @click="router.push({ name: 'UserCreate' })"><icon name="user-add" /><span>{{ t('users.Add') }}</span></btn>
       </div>
     </div>

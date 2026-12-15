@@ -1304,7 +1304,7 @@ tbody.is-refreshing {
   .audit-ip {
     width: 9rem;
   }
-  th:nth-child(2):not(.audit-ip) {
+  th.audit-actor {
     width: 22%;
   }
   td {
@@ -1458,4 +1458,21 @@ html[dir="rtl"] .drawer {
 .stack-sections > .list-toolbar .button, .audit-toolbar .button {
   width: auto;
   margin: 0;
+}
+
+.show-xs {
+  @include breakpoint(md) {
+    display: none !important;
+  }
+}
+
+@include breakpoint-only(xs) {
+  .user-filters.is-open .button.text {
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding-inline-start: 0;
+  }
+  .audit-rows th.audit-actor {
+    width: 38%;
+  }
 }

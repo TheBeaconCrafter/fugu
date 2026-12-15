@@ -71,8 +71,8 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
       <table class="data-table audit-rows">
         <thead>
           <tr>
-            <th scope="col" class="audit-time" v-text="t('users.audit.Time')" />
-            <th v-if="showActor" scope="col" v-text="t('users.audit.Actor')" />
+            <th scope="col" class="audit-time hide-sm" v-text="t('users.audit.Time')" />
+            <th v-if="showActor" scope="col" class="audit-actor" v-text="t('users.audit.Actor')" />
             <th scope="col" v-text="t('users.audit.Action')" />
             <th v-if="showTarget" scope="col" class="hide-sm" v-text="t('users.audit.Target')" />
             <th scope="col" class="audit-ip hide-sm" v-text="t('users.audit.Ip')" />
@@ -101,7 +101,7 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
             @keydown.enter.prevent="open(entry)"
             @keydown.space.prevent="open(entry)"
           >
-            <td class="audit-time">
+            <td class="audit-time hide-sm">
               <span class="value" :title="formatDateTime(entry.createdAt, locale)" v-text="relative(entry.createdAt)" />
             </td>
             <td v-if="showActor" class="audit-actor">
@@ -112,6 +112,7 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
                 <span class="truncate audit-strong" :title="entry.action" v-text="actionLabel(entry.action)" />
                 <span v-if="entry.success === false" class="badge badge-dot badge-error" v-text="t('users.audit.Failed')" />
               </span>
+              <span class="cell-sub show-xs" v-text="relative(entry.createdAt)" />
             </td>
             <td v-if="showTarget" class="audit-target hide-sm">
               <span class="truncate" :title="auditTarget(entry)" v-text="auditTarget(entry) || '–'" />

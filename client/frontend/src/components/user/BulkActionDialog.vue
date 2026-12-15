@@ -18,6 +18,10 @@ const emit = defineEmits(['close', 'done'])
 const api = inject('api')
 const { t, te } = useI18n()
 
+// the selection as it was when the dialog opened; the list behind it
+// changes once the action ran
+const targets = props.users.slice()
+
 const def = computed(() => BULK_ACTIONS.find(a => a.action === props.action) || {})
 const reason = ref('')
 const roleIds = ref([])
@@ -26,10 +30,10 @@ const typed = ref('')
 const running = ref(false)
 const result = ref(null)
 
-const count = computed(() => props.users.length)
-const names = computed(() => props.users.slice(0, 6).map(u => u.username))
+const count = computed(() => targets.length)
+const names = computed(() => targets.slice(0, 6).map(u => u.username))
 const more = computed(() => Math.max(0, count.value - names.value.length))
-const includesSelf = computed(() => props.selfId != null && props.users.some(u => u.id === props.selfId))
+const includesSelf = computed(() => props.selfId != null && targets.some(u => u.id === props.selfId))
 const selfMatters = computed(() => ['suspend', 'lock', 'delete'].includes(props.action))
 const confirmWord = computed(() => t('users.bulk.DeleteWord'))
 
@@ -41,7 +45,7 @@ const canRun = computed(() => {
 })
 
 const summary = computed(() => result.value ? summarizeBulk(result.value) : null)
-const nameById = computed(() => new Map(props.users.map(u => [u.id, u.username])))
+const nameById = computed(() => new Map(targets.map(u => [u.id, u.username])))
 
 function errorText(code) {
   return te('errors.' + code) ? t('errors.' + code) : code
@@ -61,7 +65,7 @@ async function run() {
       options.roleIds = roleIds.value
       options.mode = mode.value
     }
-    result.value = await api.user.bulk(props.action, props.users.map(u => u.id), options)
+    result.value = await api.user.bulk(props.action, targets.map(u => u.id), options)
     emit('done', result.value)
   } finally {
     running.value = false
