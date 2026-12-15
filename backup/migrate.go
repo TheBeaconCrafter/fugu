@@ -158,10 +158,11 @@ func ReadMigrationState(p string) (*MigrationState, error) {
 
 // MarkRolledBack records that the switch-over to Fugu was undone, so that the next
 // migration copies the PufferPanel data again instead of reporting "already complete".
-// It returns false when there is no migration state.
+// It returns false (and changes nothing) unless a completed migration is recorded; an
+// interrupted migration stays resumable.
 func MarkRolledBack(statePath string) (bool, error) {
 	s, err := ReadMigrationState(statePath)
-	if err != nil || s == nil {
+	if err != nil || s == nil || s.Status != MigrationComplete {
 		return false, err
 	}
 	s.Status = MigrationRolledBack
@@ -338,10 +339,14 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	if err != nil {
 		return rep, err
 	}
-	if len(preview.Conflicts) > 0 && !restoreOpts.Force && pristineTarget(preview) {
-		o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
-		rep.ReplacedPristine = true
-		restoreOpts.Force = true
+	if len(preview.Conflicts) > 0 && !restoreOpts.Force {
+		if ok, reason := pristineTarget(preview); ok {
+			o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
+			rep.ReplacedPristine = true
+			restoreOpts.Force = true
+		} else {
+			o.logf("target is not a fresh Fugu install: %s", reason)
+		}
 	}
 
 	if o.DryRun {
@@ -532,31 +537,32 @@ func firstNonEmpty(s ...string) string {
 
 // pristineTarget reports whether every conflicting path of plan only holds what a fresh
 // install of the fugu package creates: the packaged config.json (no keys generated yet), a
-// sqlite database without user data, empty folders and copies of /etc/skel files.
-func pristineTarget(plan *RestorePlan) bool {
+// sqlite database without user data (plus the copies "db upgrade" leaves next to it),
+// empty folders and copies of /etc/skel files. reason names the first offending path.
+func pristineTarget(plan *RestorePlan) (ok bool, reason string) {
 	l := plan.Layout
 	if l == nil {
-		return false
+		return false, "no target layout"
 	}
 	for _, c := range plan.Conflicts {
 		switch {
 		case c == "database":
-			return false
+			return false, "the target database holds data"
 		case c == plan.ConfigPath:
 			if !pristineConfig(c) {
-				return false
+				return false, c + " has generated keys or node credentials"
 			}
 		case l.SQLitePath != "" && c == l.SQLitePath:
-			if !pristineSQLite(l) {
-				return false
+			if !pristineSQLite(l.SQLitePath) {
+				return false, c + " holds data"
 			}
 		default:
-			if !pristineDir(c, l) {
-				return false
+			if ok, reason := pristineDir(c, l); !ok {
+				return false, reason
 			}
 		}
 	}
-	return true
+	return true, ""
 }
 
 func pristineConfig(p string) bool {
@@ -576,11 +582,12 @@ func pristineConfig(p string) bool {
 	return true
 }
 
-func pristineSQLite(l *Layout) bool {
-	if _, err := os.Stat(l.SQLitePath); os.IsNotExist(err) {
+// pristineSQLite reports whether the sqlite file at p has no user data.
+func pristineSQLite(p string) bool {
+	if _, err := os.Stat(p); os.IsNotExist(err) {
 		return true
 	}
-	db, err := OpenDatabase(l)
+	db, err := OpenDatabase(&Layout{DBDialect: "sqlite3", SQLitePath: p})
 	if err != nil {
 		return false
 	}
@@ -589,13 +596,29 @@ func pristineSQLite(l *Layout) bool {
 	return err == nil && !hasData
 }
 
-func pristineDir(dir string, l *Layout) bool {
+// isSQLiteCompanion reports whether name (relative to the database file name) is a sqlite
+// side file ("-wal", "-shm", "-journal") or a copy made by "db upgrade" (".<n>.backup").
+func isSQLiteCompanion(suffix string) (sideFile, upgradeCopy bool) {
+	switch suffix {
+	case "", "-wal", "-shm", "-journal":
+		return true, false
+	}
+	if strings.HasPrefix(suffix, ".") && strings.HasSuffix(suffix, ".backup") {
+		n := strings.TrimSuffix(strings.TrimPrefix(suffix, "."), ".backup")
+		if n != "" && strings.Trim(n, "0123456789") == "" {
+			return false, true
+		}
+	}
+	return false, false
+}
+
+func pristineDir(dir string, l *Layout) (bool, string) {
 	fi, err := os.Lstat(dir)
 	if err != nil || !fi.IsDir() {
-		return false
+		return false, dir + " is not a directory"
 	}
 	sqliteChecked := false
-	ok := true
+	reason := ""
 	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -603,15 +626,22 @@ func pristineDir(dir string, l *Layout) bool {
 		if d.IsDir() {
 			return nil
 		}
-		if l.SQLitePath != "" && strings.HasPrefix(p, l.SQLitePath) {
-			switch strings.TrimPrefix(p, l.SQLitePath) {
-			case "", "-wal", "-shm", "-journal":
+		if l.SQLitePath != "" && strings.HasPrefix(p, l.SQLitePath) && d.Type().IsRegular() {
+			side, upgradeCopy := isSQLiteCompanion(strings.TrimPrefix(p, l.SQLitePath))
+			switch {
+			case side:
 				if !sqliteChecked {
 					sqliteChecked = true
-					if !pristineSQLite(l) {
-						ok = false
+					if !pristineSQLite(l.SQLitePath) {
+						reason = l.SQLitePath + " holds data"
 						return filepath.SkipAll
 					}
+				}
+				return nil
+			case upgradeCopy:
+				if !pristineSQLite(p) {
+					reason = p + " holds data"
+					return filepath.SkipAll
 				}
 				return nil
 			}
@@ -619,10 +649,13 @@ func pristineDir(dir string, l *Layout) bool {
 		if filepath.Dir(p) == dir && d.Type().IsRegular() && sameAsSkel(p) {
 			return nil
 		}
-		ok = false
+		reason = p + " was not created by the fugu package"
 		return filepath.SkipAll
 	})
-	return err == nil && ok
+	if err != nil {
+		return false, err.Error()
+	}
+	return reason == "", reason
 }
 
 // skelDir is where useradd takes the home directory skeleton from.

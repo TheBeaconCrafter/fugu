@@ -337,6 +337,8 @@ func freshPackageInstall(t *testing.T, e *migrateEnv) {
 		t.Fatal(err)
 	}
 	CloseDatabase(db)
+	// "fugu db upgrade" (package postinstall) leaves a copy of the database next to it
+	writeFile(t, filepath.Join(e.opts.ToRoot, "database.db.0.backup"), readFile(t, filepath.Join(e.opts.ToRoot, "database.db")), 0644)
 	skelDir = filepath.Join(e.dst, "skel")
 	t.Cleanup(func() { skelDir = "/etc/skel" })
 	writeFile(t, filepath.Join(skelDir, ".profile"), "# profile\n", 0644)
@@ -383,6 +385,9 @@ func TestPristineDetection(t *testing.T) {
 		}},
 		{"extra file", func(t *testing.T, e *migrateEnv) {
 			writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "x.json"), "{}", 0644)
+		}},
+		{"unrelated backup-like file", func(t *testing.T, e *migrateEnv) {
+			writeFile(t, filepath.Join(e.opts.ToRoot, "database.db.old.backup"), "x", 0644)
 		}},
 		{"modified skeleton file", func(t *testing.T, e *migrateEnv) {
 			writeFile(t, filepath.Join(e.opts.ToRoot, ".profile"), "# mine\n", 0644)
@@ -442,5 +447,32 @@ func TestMigrateAfterRollbackCopiesAgain(t *testing.T) {
 	}
 	if found, err := MarkRolledBack(filepath.Join(e.dst, "none.json")); found || err != nil {
 		t.Fatalf("missing state: %v %v", found, err)
+	}
+	// an interrupted migration stays resumable
+	if err := writeMigrationState(statePath, &MigrationState{Status: MigrationInProgress, Source: e.src.ConfigPath}); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := MarkRolledBack(statePath); found || err != nil {
+		t.Fatalf("in-progress state must not be marked: %v %v", found, err)
+	}
+	if st, _ := ReadMigrationState(statePath); st.Status != MigrationInProgress {
+		t.Fatalf("state changed: %+v", st)
+	}
+}
+
+func TestIsSQLiteCompanion(t *testing.T) {
+	tests := []struct {
+		suffix            string
+		side, upgradeCopy bool
+	}{
+		{"", true, false}, {"-wal", true, false}, {"-shm", true, false}, {"-journal", true, false},
+		{".0.backup", false, true}, {".12.backup", false, true},
+		{".backup", false, false}, {".x.backup", false, false}, {"-old", false, false}, {".0.backup2", false, false},
+	}
+	for _, tt := range tests {
+		side, up := isSQLiteCompanion(tt.suffix)
+		if side != tt.side || up != tt.upgradeCopy {
+			t.Errorf("%q: got %v,%v want %v,%v", tt.suffix, side, up, tt.side, tt.upgradeCopy)
+		}
 	}
 }

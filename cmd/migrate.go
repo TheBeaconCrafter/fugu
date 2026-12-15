@@ -59,7 +59,7 @@ func runMigrate(cmd *cobra.Command, args []string) {
 			fail("%s", err)
 		}
 		if !found {
-			fmt.Printf("No migration state at %s, nothing to mark\n", statePath)
+			fmt.Printf("No completed migration recorded in %s, nothing to mark\n", statePath)
 			return
 		}
 		fmt.Printf("Marked the migration in %s as rolled back\n", statePath)
