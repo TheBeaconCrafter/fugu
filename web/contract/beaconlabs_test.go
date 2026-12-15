@@ -448,6 +448,28 @@ func TestContractBeaconLabs(t *testing.T) {
 		expectStatus(t, res, http.StatusBadRequest)
 	})
 
+	t.Run("LiveQueriesAllowedReadOnly", func(t *testing.T) {
+		res := call(t, http.MethodGet, "/api/beaconlabs/live", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		for i, q := range expectArray(t, res) {
+			path := fmt.Sprintf("$[%d]", i)
+			assertShape(t, path, asObject(t, path, q), shape{"name": "string", "command": "string", "description": "string"})
+		}
+
+		res = call(t, http.MethodGet, "/api/beaconlabs/live/players?waitMs=100", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		assertShape(t, "$", expectObject(t, res), shape{"server": "string", "command": "string", "output": "array"})
+		if got := gw.LastCommand(); got != ownedServer+":plist" {
+			t.Errorf("live query sent %q", got)
+		}
+		gw.Commands = nil
+
+		res = call(t, http.MethodGet, "/api/beaconlabs/live/ban", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusBadRequest)
+		res = call(t, http.MethodGet, "/api/beaconlabs/live/players", nil, loginOnlyUser.Token)
+		expectStatus(t, res, http.StatusForbidden)
+	})
+
 	t.Run("ReadOnlyBlocksWrites", func(t *testing.T) {
 		writes := []struct {
 			method, path string
