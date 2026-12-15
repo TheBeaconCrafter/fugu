@@ -1,35 +1,31 @@
 @use "../icons" as *;
 @use "../mixins" as *;
 
+// Collapse.vue: a quiet disclosure row (14px label + chevron), content below
 .collapse {
   position: relative;
-  margin-top: .5rem;
-  padding: .5rem;
-  transition: all .1s ease-in-out;
-  &.open {
-    @include card;
-    & {
-      transition: all .1s ease-in-out;
-    }
-  }
+  margin-top: var(--space-2);
   .title {
-    font-size: 1.25rem;
-    font-weight: bold;
-    font-family: var(--headline-font);
     @include clickable;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 2rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--fg-muted);
+    user-select: none;
+    &:hover {
+      color: var(--fg);
+    }
   }
   .title::after {
     @include icon-base;
     @include icon-name-base('chevron-down');
-    font-size: 1.75rem;
-    position: absolute;
-    top: .25rem;
-    right: 0;
-    transition: right .1s ease-in-out, all .2s ease-in-out;
+    font-size: 1rem;
+    transition: transform var(--duration-normal) var(--ease-standard);
   }
   &.open .title::after {
-    top: .5rem;
-    right: .5rem;
     transform: rotate(180deg);
   }
   .content {
@@ -37,10 +33,11 @@
     overflow-x: visible;
     overflow-y: hidden;
     opacity: 0;
-    transition: all .1s ease-in-out;
+    transition: opacity var(--duration-normal) var(--ease-standard);
   }
   &.open .content {
-    height: 100%;
+    height: auto;
+    padding-top: var(--space-2);
     opacity: 1;
   }
 }

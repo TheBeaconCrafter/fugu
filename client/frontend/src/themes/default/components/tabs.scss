@@ -17,10 +17,10 @@
       border-radius: 50%;
       position: absolute;
       left: -0.325em;
-      top: 0.625em;
+      top: 0.4rem;
       z-index: 2;
       text-align: center;
-      font-size: 1.8em;
+      font-size: 1.25rem;
     }
     &:hover::after {
       content: '';
@@ -51,10 +51,10 @@
       border-radius: 50%;
       position: absolute;
       right: -0.325em;
-      top: 0.625em;
+      top: 0.4rem;
       z-index: 1;
       text-align: center;
-      font-size: 1.8em;
+      font-size: 1.25rem;
     }
     &:hover::after {
       content: '';
@@ -102,9 +102,13 @@
   }
 }
 
+// a row of content-width tabs over one rule: icon and title on one line,
+// the active tab in full ink with a 2px underline (no accent, see DESIGN.md)
 .tab-buttons {
   display: flex;
-  margin-bottom: 1em;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
   overflow-x: auto;
 
   -ms-overflow-style: none;  /* hide scrollbar on IE and Edge */
@@ -116,46 +120,38 @@
   .tab-button {
     @include clickable;
     @include interactive-transition(background-color, border-color, color);
-    flex-basis: 0;
-    flex-grow: 1;
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 2.25rem;
+    margin-bottom: -1px;
+    padding: 0 var(--space-3);
     color: var(--fg-muted);
-    text-align: center;
-    padding: 0.625em 0.75em;
     font-size: var(--text-base);
     font-weight: var(--weight-medium);
-    border-bottom: 2px solid var(--border);
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     white-space: nowrap;
-    .icon::before {
-      color: var(--fg-subtle);
-    }
-    &.active {
-      color: var(--fg);
-      border-bottom-color: var(--accent);
-      .title {
-        color: var(--fg);
+    .icon {
+      font-size: 1rem;
+      &::before {
+        color: var(--fg-subtle);
       }
-      .icon::before {
-        color: var(--accent-text);
-      }
-    }
-    &:hover {
-      background-color: var(--surface-hover);
     }
     .title {
       color: inherit;
+      font-size: inherit;
     }
-
-    &.has-icon {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.125rem;
-      .icon {
-        font-size: 1.35em;
-      }
-      .title {
-        font-size: var(--text-xs);
+    &:hover {
+      color: var(--fg);
+      background-color: var(--surface-hover);
+    }
+    &.active {
+      color: var(--fg);
+      border-bottom-color: var(--fg);
+      .icon::before {
+        color: var(--fg);
       }
     }
   }
