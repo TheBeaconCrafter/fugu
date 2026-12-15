@@ -28,9 +28,19 @@ export function templateEnvironments(template) {
   return template.environment ? [template.environment] : []
 }
 
+// 'standard' and 'tty' are older names of the host environment
+export function normalizeEnvType(type) {
+  return type === 'standard' || type === 'tty' ? 'host' : type
+}
+
+// the template's settings for an environment type (legacy names included)
+export function templateEnvironment(template, type) {
+  return templateEnvironments(template).find(e => normalizeEnvType(e.type) === type)
+}
+
 // environments both the template and the node support
 export function sharedEnvironments(template, features) {
-  const types = templateEnvironments(template).map(e => e.type)
+  const types = templateEnvironments(template).map(e => normalizeEnvType(e.type))
   return nodeEnvironments(features).filter(env => types.indexOf(env) !== -1)
 }
 
@@ -106,6 +116,7 @@ export function subsetVariables(data, groups, names) {
     result.groups = groups
       .map(g => ({ ...g, variables: (g.variables || []).filter(v => names.indexOf(v) !== -1) }))
       .filter(g => g.variables.length > 0)
+      .sort((a, b) => (a.order || 0) - (b.order || 0))
   }
   return result
 }

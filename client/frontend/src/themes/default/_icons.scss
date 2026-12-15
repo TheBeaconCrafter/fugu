@@ -6863,7 +6863,8 @@ $fugu-page-icons: (
   "resources": chip,
   "variables": tune-variant,
   "review": text-box-check-outline,
-  "game": gamepad-variant-outline
+  "game": gamepad-variant-outline,
+  "info": information-outline
 );
 
 @each $name, $icon in $fugu-page-icons {

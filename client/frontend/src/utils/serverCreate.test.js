@@ -10,6 +10,7 @@ import {
   runsSomewhere,
   setDockerLimits,
   sharedEnvironments,
+  templateEnvironment,
   splitVariables,
   stepState,
   subsetVariables,
@@ -54,6 +55,14 @@ describe('template environments', () => {
     const tpl = { supportedEnvironments: [{ type: 'docker' }, { type: 'host' }] }
     expect(sharedEnvironments(tpl, linuxDocker)).toEqual(['docker', 'host'])
     expect(sharedEnvironments({ supportedEnvironments: [{ type: 'docker' }] }, linuxNoDocker)).toEqual([])
+  })
+
+  it('treats standard and tty as host', () => {
+    const tpl = { supportedEnvironments: [{ type: 'standard' }] }
+    expect(sharedEnvironments(tpl, linuxNoDocker)).toEqual(['host'])
+    expect(templateEnvironment(tpl, 'host')).toEqual({ type: 'standard' })
+    expect(templateEnvironment({ environment: { type: 'tty' } }, 'host')).toEqual({ type: 'tty' })
+    expect(templateEnvironment(tpl, 'docker')).toBeUndefined()
   })
 })
 
