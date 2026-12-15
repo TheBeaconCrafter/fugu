@@ -16,6 +16,13 @@ const props = defineProps({
   disabled: { type: Boolean, default: () => false },
   afterIcon: { type: String, default: () => undefined },
   afterHint: { type: String, default: () => undefined },
+  // passed to the input as is, mostly for password managers and mobile
+  // keyboards (autocomplete="username", inputmode="numeric", ...)
+  autocomplete: { type: String, default: () => undefined },
+  inputmode: { type: String, default: () => undefined },
+  maxlength: { type: [String, Number], default: () => undefined },
+  spellcheck: { type: String, default: () => undefined },
+  autocapitalize: { type: String, default: () => undefined },
   modelValue: { type: [String, Number], default: () => '' }
 })
 
@@ -56,7 +63,7 @@ defineExpose({focus})
   <div class="input-field-wrapper" @click="input.focus()">
     <div :class="['input-field', 'input-' + type, error ? 'error' : '', disabled ? 'disabled' : '']">
       <icon v-if="icon" class="pre" :name="icon" />
-      <input :id="id" ref="input" :value="modelValue" :type="showPassword ? 'text' : type" :placeholder="label" :name="name" :disabled="disabled" @input="onInput($event)" @blur="onBlur($event)" @focus="onFocus($event)" />
+      <input :id="id" ref="input" :value="modelValue" :type="showPassword ? 'text' : type" :placeholder="label" :name="name" :disabled="disabled" :autocomplete="autocomplete" :inputmode="inputmode" :maxlength="maxlength" :spellcheck="spellcheck" :autocapitalize="autocapitalize" @input="onInput($event)" @blur="onBlur($event)" @focus="onFocus($event)" />
       <icon v-if="type === 'password'" class="post btn" :name="showPassword ? 'eye-off' : 'eye'" @click="showPassword = !showPassword" />
       <template v-else><icon class="post" :name="afterIcon" /><span v-if="afterHint" class="post-tooltip" :data-tooltip="afterHint" /></template>
       <label v-if="label" :for="id"><span v-text="label" /></label>

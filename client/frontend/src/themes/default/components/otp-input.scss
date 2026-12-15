@@ -1,49 +1,16 @@
-// OtpInput.vue: one 40x44 box per digit, tabular figures, 8px apart
+// OtpInput.vue: one regular text field (label, icon) with the code in
+// tabular figures and a little tracking so the six digits read as a code
 .otp-input {
-  position: relative;
-  display: flex;
-  flex-direction: row;
-  justify-content: center;
-  gap: var(--space-2);
-  margin: var(--space-2) auto;
+  width: 100%;
+  max-width: 20rem;
+  .input-field-wrapper {
+    margin: 0;
+  }
   input {
-    box-sizing: border-box;
-    width: 2.5rem;
-    height: 2.75rem;
-    padding: 0;
-    text-align: center;
-    font-size: var(--text-md);
-    font-weight: var(--weight-medium);
     font-variant-numeric: tabular-nums;
-    color: var(--fg);
-    background-color: var(--field-bg, var(--surface));
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    outline: none;
-    transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
-    -moz-appearance: textfield;
-    appearance: textfield;
-    &::-webkit-outer-spin-button, &::-webkit-inner-spin-button {
-      -webkit-appearance: none;
-      margin: 0;
-    }
-    &:hover:not(:disabled) {
-      border-color: color-mix(in srgb, var(--fg) 35%, transparent);
-    }
-    &:disabled {
-      background-color: var(--surface-inset);
-      color: var(--fg-muted);
-    }
-  }
-  input:focus {
-    caret-color: var(--accent);
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft-strong);
-  }
-  @media (max-width: 360px) {
-    gap: var(--space-1);
-    input {
-      width: 2.25rem;
+    letter-spacing: 0.18em;
+    &::placeholder {
+      letter-spacing: normal;
     }
   }
 }

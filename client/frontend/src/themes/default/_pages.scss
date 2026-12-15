@@ -498,6 +498,21 @@
     flex-direction: column;
     align-items: center;
     gap: var(--space-2);
+    > .otp-input, > .input-field-wrapper {
+      align-self: stretch;
+      max-width: none;
+    }
+  }
+  // present for password managers on the email step, never shown
+  .login-hidden-password {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+    clip-path: inset(50%);
   }
   .auth-footer {
     display: flex;

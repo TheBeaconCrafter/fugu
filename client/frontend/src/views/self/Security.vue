@@ -197,8 +197,7 @@ async function setPasswordless(e) {
           <p v-text="t('users.OtpSetupHint')" />
           <div class="otp-enroll-secret-label" v-text="t('users.OtpSecret')" />
           <code class="otp-enroll-secret" v-text="otpSecret" />
-          <div class="otp-enroll-confirm" v-text="t('users.OtpConfirm')" />
-          <otp-input @update:modelValue="token = $event" @complete="token = $event; confirmOtpEnroll()" />
+          <otp-input :label="t('users.OtpConfirm')" @update:modelValue="token = $event" @complete="token = $event; confirmOtpEnroll()" />
         </div>
       </div>
       <div class="overlay-actions otp-enroll-actions">
@@ -211,9 +210,8 @@ async function setPasswordless(e) {
     <overlay v-model="regeneratingRecoveryCodes" class="recovery-code-regeneration" :title="t('users.RegenerateRecoveryCodes')" closable @close="resetRegenerateRecoveryCodes()">
       <div class="otp-confirm-content recovery-code-regeneration-content">
         <p class="text-muted" v-text="t('users.RegenerateRecoveryCodesHint')" />
-        <div class="otp-confirm-label" v-text="t('users.OtpConfirm')" />
-        <otp-input v-if="!otpRecovery" @update:modelValue="token = $event" @complete="token = $event; confirmRegenerateRecoveryCodes()" />
-        <text-field v-else v-model="token" autofocus />
+        <otp-input v-if="!otpRecovery" :label="t('users.OtpConfirm')" @update:modelValue="token = $event" @complete="token = $event; confirmRegenerateRecoveryCodes()" />
+        <text-field v-else id="recovery-code" v-model="token" :label="t('users.RecoveryCode')" icon="recovery-code" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus />
         <btn variant="text" @click="otpRecovery = !otpRecovery; token = ''" v-text="otpRecovery ? t('users.OtpUseAuthenticator') : t('users.OtpUseRecovery')" />
       </div>
       <div class="overlay-actions recovery-code-regeneration-actions">
@@ -225,9 +223,8 @@ async function setPasswordless(e) {
     <!-- Confirm Disabling OTP -->
     <overlay v-model="otpDisabling" class="otp-deactivation" :title="t('users.OtpDisable')" closable @close="resetOtpDeactivation()">
       <div class="otp-confirm-content otp-deactivation-content">
-        <div class="otp-confirm-label" v-text="t('users.OtpConfirm')" />
-        <otp-input v-if="!otpRecovery" @update:modelValue="token = $event" @complete="token = $event; confirmOtpDeactivation()" />
-        <text-field v-else v-model="token" autofocus />
+        <otp-input v-if="!otpRecovery" :label="t('users.OtpConfirm')" @update:modelValue="token = $event" @complete="token = $event; confirmOtpDeactivation()" />
+        <text-field v-else id="recovery-code" v-model="token" :label="t('users.RecoveryCode')" icon="recovery-code" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus />
         <btn variant="text" @click="otpRecovery = !otpRecovery; token = ''" v-text="otpRecovery ? t('users.OtpUseAuthenticator') : t('users.OtpUseRecovery')" />
       </div>
       <div class="overlay-actions otp-deactivation-actions">
