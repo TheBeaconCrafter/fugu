@@ -102,3 +102,31 @@ func TestRestorePreservesArchivedOwnership(t *testing.T) {
 		t.Errorf("explicit owner ignored: %d:%d", uid, gid)
 	}
 }
+
+// TestRestoreOwnerFollowsSymlinkedDataRoot: --owner reaches the files of a data root that
+// is a symlink to another disk.
+func TestRestoreOwnerFollowsSymlinkedDataRoot(t *testing.T) {
+	requireRoot(t)
+	base := t.TempDir()
+	fi := newFakeInstall(t, filepath.Join(base, "src"))
+	bigDisk := filepath.Join(base, "bigdisk", "pufferpanel")
+	if err := os.MkdirAll(filepath.Dir(bigDisk), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(fi.DataRoot, bigDisk); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bigDisk, fi.DataRoot); err != nil {
+		t.Fatal(err)
+	}
+	archive := filepath.Join(base, "archives", "b.tar.gz")
+	createBackup(t, fi, archive, nil)
+	if _, err := Restore(RestoreOptions{Archive: archive, Force: true, Owner: "4400:4401", Log: t.Logf}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{bigDisk, filepath.Join(bigDisk, "servers", "abcd1234", "start.sh"), filepath.Join(bigDisk, "database.db")} {
+		if uid, gid := statOwner(t, p); uid != 4400 || gid != 4401 {
+			t.Errorf("%s owned by %d:%d, want 4400:4401", p, uid, gid)
+		}
+	}
+}

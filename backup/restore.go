@@ -1208,7 +1208,15 @@ func chownTargets(plan *RestorePlan, ownerSpec string, created map[string]bool) 
 	var recursive, single []string
 	for _, t := range plan.Targets {
 		if t.Skip == "" && t.Component.Role != RoleDBJSONL && t.Target != "" {
-			recursive = append(recursive, t.Target)
+			p := t.Target
+			if t.Component.Kind == TypeDir {
+				// restored into the folder a symlinked target points at (WalkDir would
+				// stop at the link)
+				if real, err := filepath.EvalSymlinks(p); err == nil {
+					p = real
+				}
+			}
+			recursive = append(recursive, p)
 		}
 	}
 	single = append(single, generatedFiles(plan)...)
