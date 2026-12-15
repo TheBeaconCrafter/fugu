@@ -228,6 +228,13 @@ add a note saying so.
   server websockets close when the client goes away.
 - File manager listings stat entries relative to the listed directory;
   `Lstat` reports the correct file mode.
+- Files can be moved and renamed: `POST /api/servers/{id}/file/{path}` with
+  `{"action":"move","to":...,"overwrite":false}` is implemented by the daemon
+  (upstream answers `501`; the route, scope and other methods are unchanged),
+  advertised as the `fugu-file-move` feature. The file manager moves rows by
+  drag and drop onto folders and breadcrumbs, has a *Move or rename* action,
+  and uploads empty folders dropped from the OS. Row menus open next to
+  their button on every screen width. See `docs/features/file-manager.md`.
 - Fixes: console buffer panic on oversized writes, failure to reopen a cached
   download. Linux build constraints on kernel feature detection.
 - Sessions are validated without association preloads, sqlite connections
