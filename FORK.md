@@ -74,6 +74,10 @@ add a note saying so.
   rate limit, allowed server types, backups per server, allow user avatars.
   Setting writes are validated and applied all or nothing
   (`config/settings.go`).
+- The schema also lists the user management settings (lockout attempts and
+  minutes, audit log retention); the configured session lifetime applies to
+  sessions that record their origin, and admin two-factor enforcement works
+  with routes accepting several scopes. Merged into `v3` on 2026-12-15.
 
 ### Backup and migration tooling
 
