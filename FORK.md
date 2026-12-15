@@ -219,3 +219,5 @@ add a note saying so.
 - New global scopes `beaconlabs.view`, `beaconlabs.ips.view`,
   `beaconlabs.manage`, `beaconlabs.settings`. See
   `docs/features/beaconlabs.md`.
+  The JS API client gains `client/api/src/beaconlabs.js`. Merged into `v3`
+  on 2026-12-15.
