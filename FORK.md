@@ -106,6 +106,8 @@ add a note saying so.
   server, optional `?format=`/`?live=true` on backup creation and new
   `backup/status` and `backup/upload` endpoints advertised as the
   `fugu-backups` feature. Upstream nodes keep working with reduced features.
+- The JS API client gains `client/api/src/backups.js`. Merged into `v3` on
+  2026-12-15.
 
 ### Compatibility tests
 
