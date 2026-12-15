@@ -48,6 +48,11 @@ do_start() {
 	user=$(unit_value User)
 	wd=$(unit_value WorkingDirectory)
 	[ -n "$wd" ] || wd=/
+	if [ -n "$user" ] && ! command -v setpriv >/dev/null 2>&1; then
+		# minimal images (fedora) lack util-linux: run as root rather than not at all
+		echo "fake systemctl: setpriv missing, running $unit as root" >>"$STATE/$unit.log"
+		user=
+	fi
 	# shellcheck disable=SC2086
 	if [ -n "$user" ]; then
 		local group
