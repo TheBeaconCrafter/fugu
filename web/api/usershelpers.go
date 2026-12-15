@@ -102,9 +102,32 @@ func hasExactScope(list []*scopes.Scope, scope *scopes.Scope) bool {
 	return false
 }
 
+// guardAdminTarget refuses account actions by a non-admin on an admin's account. Without it, a holder of e.g.
+// users.security.edit could fetch an admin's password reset link (or suspend them) and take over the panel.
+func guardAdminTarget(db *gorm.DB, actor, user *models.User) error {
+	if actor.ID == user.ID {
+		return nil
+	}
+	actorAdmin, err := services.HasGlobalScope(db, actor.ID, scopes.ScopeAdmin)
+	if err != nil || actorAdmin {
+		return err
+	}
+	perms, err := (&services.Permission{DB: db}).GetForUserAndServer(user.ID, "")
+	if err != nil {
+		return err
+	}
+	if hasExactScope(perms.Scopes, scopes.ScopeAdmin) {
+		return pufferpanel.ErrNoPermission
+	}
+	return nil
+}
+
 func doSetStatus(c *gin.Context, db *gorm.DB, actor, user *models.User, status, reason string) error {
 	if !models.IsValidUserStatus(status) {
 		return pufferpanel.ErrInvalidUserStatus
+	}
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
 	}
 	reason = strings.TrimSpace(reason)
 	if status != models.UserStatusActive {
@@ -134,6 +157,9 @@ func doSetStatus(c *gin.Context, db *gorm.DB, actor, user *models.User, status, 
 func doDeleteUser(c *gin.Context, db *gorm.DB, actor, user *models.User) error {
 	if user.ID == actor.ID {
 		return pufferpanel.ErrCannotModifySelf
+	}
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
 	}
 	if err := services.CheckAdminRemoval(db, user.ID); err != nil {
 		return err
@@ -232,7 +258,10 @@ func doChangeScopes(c *gin.Context, db *gorm.DB, actor, user *models.User, add, 
 	return doSetGlobalScopes(c, db, actor, user, desired)
 }
 
-func doRevokeSessions(c *gin.Context, db *gorm.DB, user *models.User, exceptToken string) error {
+func doRevokeSessions(c *gin.Context, db *gorm.DB, actor, user *models.User, exceptToken string) error {
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
+	}
 	n, err := (&services.Session{DB: db}).RevokeAllForUser(user.ID, exceptToken)
 	if err != nil {
 		return err
@@ -241,7 +270,10 @@ func doRevokeSessions(c *gin.Context, db *gorm.DB, user *models.User, exceptToke
 	return nil
 }
 
-func doRequirePasswordReset(c *gin.Context, db *gorm.DB, user *models.User, required bool) error {
+func doRequirePasswordReset(c *gin.Context, db *gorm.DB, actor, user *models.User, required bool) error {
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
+	}
 	if err := (&services.UserSecurity{DB: db}).SetPasswordResetRequired(user.ID, required); err != nil {
 		return err
 	}

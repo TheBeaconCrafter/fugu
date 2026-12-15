@@ -193,7 +193,7 @@ func setUserPasswordResetRequired(c *gin.Context) {
 	if err := c.ShouldBindJSON(req); response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
-	if handleDoError(c, doRequirePasswordReset(c, middleware.GetDatabase(c), user, req.Required)) {
+	if handleDoError(c, doRequirePasswordReset(c, middleware.GetDatabase(c), currentUser(c), user, req.Required)) {
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -234,6 +234,9 @@ func sendUserToken(c *gin.Context, purpose string) {
 	}
 	db := middleware.GetDatabase(c)
 	actor := currentUser(c)
+	if handleDoError(c, guardAdminTarget(db, actor, user)) {
+		return
+	}
 
 	lifetime := services.ResetTokenLifetime
 	template := "passwordReset"
@@ -307,7 +310,11 @@ func resetUserTwoFactor(c *gin.Context) {
 	resetOtp := req.Otp == nil || *req.Otp
 	resetPasskeys := req.Passkeys == nil || *req.Passkeys
 
-	us := &services.User{DB: middleware.GetDatabase(c)}
+	db := middleware.GetDatabase(c)
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
+	us := &services.User{DB: db}
 	hadOtp := user.OtpActive || user.OtpSecret != ""
 	if resetOtp && hadOtp {
 		if err := us.DisableOtp(user.ID); response.HandleError(c, err, http.StatusInternalServerError) {
@@ -354,7 +361,7 @@ func revokeUserSessions(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if handleDoError(c, doRevokeSessions(c, middleware.GetDatabase(c), user, middleware.GetToken(c))) {
+	if handleDoError(c, doRevokeSessions(c, middleware.GetDatabase(c), currentUser(c), user, middleware.GetToken(c))) {
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -377,7 +384,11 @@ func revokeUserSession(c *gin.Context) {
 		response.HandleError(c, pufferpanel.ErrInvalidField("sessionId"), http.StatusBadRequest)
 		return
 	}
-	if response.HandleError(c, (&services.Session{DB: middleware.GetDatabase(c)}).RevokeForUser(user.ID, sessionId), http.StatusInternalServerError) {
+	db := middleware.GetDatabase(c)
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
+	if response.HandleError(c, (&services.Session{DB: db}).RevokeForUser(user.ID, sessionId), http.StatusInternalServerError) {
 		return
 	}
 	audit.Record(c, userEntry("user.session.revoke", user, map[string]interface{}{"sessionId": sessionId}))
@@ -422,6 +433,9 @@ func revokeUserClient(c *gin.Context) {
 		return
 	}
 	db := middleware.GetDatabase(c)
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
 	client, err := (&services.OAuth2{DB: db}).Get(c.Param("clientId"))
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
@@ -651,9 +665,9 @@ func bulkUsers(c *gin.Context) {
 			case "removeScopes":
 				err = doChangeScopes(c, db, actor, user, nil, scopeList)
 			case "revokeSessions":
-				err = doRevokeSessions(c, db, user, middleware.GetToken(c))
+				err = doRevokeSessions(c, db, actor, user, middleware.GetToken(c))
 			case "requirePasswordReset":
-				err = doRequirePasswordReset(c, db, user, true)
+				err = doRequirePasswordReset(c, db, actor, user, true)
 			}
 		}
 		if err != nil {
