@@ -3,6 +3,7 @@ package beaconlabs
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -47,9 +48,12 @@ var secretPaths = map[string][][]string{
 	"abuse.yml":  {{"abuse", "antibot", "api-key"}, {"abuse", "antibot", "webhook-url"}},
 }
 
+// parseDoc parses a plugin file the way SnakeYAML reads it (see
+// yamlcompat.go). Duplicate keys are kept so every occurrence can be redacted;
+// lookup returns the last one, which is the value the plugin uses.
 func parseDoc(content []byte) (*yaml.Node, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(content, &doc); err != nil {
+	doc, err := parseYAMLPositions(content)
+	if err != nil {
 		return nil, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
 	}
 	if len(doc.Content) == 0 {
@@ -76,6 +80,23 @@ func lookup(n *yaml.Node, path ...string) *yaml.Node {
 		n = next
 	}
 	return n
+}
+
+// lookupAll is lookup over every duplicate key on the way.
+func lookupAll(n *yaml.Node, path ...string) []*yaml.Node {
+	if len(path) == 0 {
+		return []*yaml.Node{n}
+	}
+	if n == nil || n.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out []*yaml.Node
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		if n.Content[i].Value == path[0] {
+			out = append(out, lookupAll(n.Content[i+1], path[1:]...)...)
+		}
+	}
+	return out
 }
 
 // replaceScalar rewrites a single-line scalar token in the raw text, keeping
@@ -127,6 +148,12 @@ func replaceScalar(lines []string, n *yaml.Node, replacement string) bool {
 		}
 		end = start + i + 1
 	case 0:
+		// a plain scalar is its value verbatim; this also ends it before a
+		// flow indicator like "}" or ","
+		if n.Value != "" && strings.HasPrefix(rest, n.Value) {
+			end = start + len(n.Value)
+			break
+		}
 		if idx := strings.Index(rest, " #"); idx >= 0 {
 			end = start + idx
 		}
@@ -166,15 +193,36 @@ func RedactConfig(name string, content []byte) ([]byte, []string, error) {
 	}
 	lines := strings.Split(string(content), "\n")
 	redacted := []string{}
+	type target struct {
+		n    *yaml.Node
+		path []string
+	}
+	var targets []target
 	for _, p := range paths {
-		n := lookup(root, p...)
-		if n == nil || n.Kind != yaml.ScalarNode || n.Value == "" {
-			continue
+		found := false
+		// every occurrence, so a duplicate key cannot leak an older secret
+		for _, n := range lookupAll(root, p...) {
+			if n == nil || n.Kind != yaml.ScalarNode || n.Value == "" {
+				continue
+			}
+			targets = append(targets, target{n, p})
+			found = true
 		}
-		if !replaceScalar(lines, n, `"`+RedactedValue+`"`) {
-			return nil, nil, pufferpanel.CreateError("cannot redact "+strings.Join(p, ".")+" (use a single-line value)", ErrInvalidYAML.Code)
+		if found {
+			redacted = append(redacted, strings.Join(p, "."))
 		}
-		redacted = append(redacted, strings.Join(p, "."))
+	}
+	// bottom up, right to left, so earlier positions stay valid
+	sort.Slice(targets, func(i, j int) bool {
+		if targets[i].n.Line != targets[j].n.Line {
+			return targets[i].n.Line > targets[j].n.Line
+		}
+		return targets[i].n.Column > targets[j].n.Column
+	})
+	for _, tg := range targets {
+		if !replaceScalar(lines, tg.n, `"`+RedactedValue+`"`) {
+			return nil, nil, pufferpanel.CreateError("cannot redact "+strings.Join(tg.path, ".")+" (use a single-line value)", ErrInvalidYAML.Code)
+		}
 	}
 	return []byte(strings.Join(lines, "\n")), redacted, nil
 }
@@ -202,15 +250,22 @@ func RestoreSecrets(name string, edited, original []byte) ([]byte, error) {
 	}
 	var reps []rep
 	for _, p := range paths {
-		n := lookup(newRoot, p...)
-		if n == nil || n.Kind != yaml.ScalarNode || n.Value != RedactedValue {
-			continue
+		olds := lookupAll(oldRoot, p...)
+		for i, n := range lookupAll(newRoot, p...) {
+			if n == nil || n.Kind != yaml.ScalarNode || n.Value != RedactedValue {
+				continue
+			}
+			// the same occurrence of a duplicate key, else the effective (last) one
+			old := ""
+			o := lookup(oldRoot, p...)
+			if i < len(olds) {
+				o = olds[i]
+			}
+			if o != nil && o.Kind == yaml.ScalarNode {
+				old = o.Value
+			}
+			reps = append(reps, rep{n, old})
 		}
-		old := ""
-		if o := lookup(oldRoot, p...); o != nil && o.Kind == yaml.ScalarNode {
-			old = o.Value
-		}
-		reps = append(reps, rep{n, old})
 	}
 	sort.Slice(reps, func(i, j int) bool {
 		if reps[i].n.Line != reps[j].n.Line {
@@ -233,7 +288,7 @@ func ParseConfig(name string, content []byte) (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{}
-	if err = yaml.Unmarshal(redacted, &out); err != nil {
+	if err = decodeYAML(redacted, &out); err != nil {
 		return nil, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
 	}
 	return out, nil
@@ -401,25 +456,54 @@ type PluginDBConfig struct {
 	Database string `json:"database"`
 	Username string `json:"username"`
 	Password string `json:"-"`
+	// Path is the file that was read (relative to the server root).
+	Path string `json:"path,omitempty"`
+	// Warning is set when the rest of config.yml did not parse and only the
+	// database section was read.
+	Warning string `json:"warning,omitempty"`
 }
 
-// ReadPluginDBConfig extracts the database section of config.yml.
+type pluginDBSection struct {
+	Enabled  bool   `yaml:"enabled"`
+	Host     string `yaml:"host"`
+	Port     int    `yaml:"port"`
+	Database string `yaml:"database"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
+}
+
+// ReadPluginDBConfig extracts the database section of config.yml. It reads
+// what SnakeYAML (the plugin's parser) accepts; when another part of the
+// file is broken it still reads the database section on its own and sets
+// Warning.
 func ReadPluginDBConfig(content []byte) (PluginDBConfig, error) {
 	var cfg struct {
-		Database struct {
-			Enabled  bool   `yaml:"enabled"`
-			Host     string `yaml:"host"`
-			Port     int    `yaml:"port"`
-			Database string `yaml:"database"`
-			Username string `yaml:"username"`
-			Password string `yaml:"password"`
-		} `yaml:"database"`
+		Database pluginDBSection `yaml:"database"`
 	}
-	if err := yaml.Unmarshal(content, &cfg); err != nil {
-		return PluginDBConfig{}, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
+	warning := ""
+	err := decodeYAML(content, &cfg)
+	if err != nil {
+		warning = "only the database section was read, the rest of config.yml has an error: " + err.Error()
+		cfg.Database = pluginDBSection{}
+		section := extractSection(content, "database")
+		if section == nil {
+			return PluginDBConfig{}, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
+		}
+		if serr := decodeYAML(section, &cfg); serr != nil {
+			// last resort: plain "key: value" lines
+			v := scrapeSection(content, "database")
+			if v["host"] == "" && v["database"] == "" && v["username"] == "" {
+				return PluginDBConfig{}, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
+			}
+			port, _ := strconv.Atoi(v["port"])
+			cfg.Database = pluginDBSection{
+				Enabled: strings.EqualFold(v["enabled"], "true"), Host: v["host"], Port: port,
+				Database: v["database"], Username: v["username"], Password: v["password"],
+			}
+		}
 	}
 	d := cfg.Database
-	out := PluginDBConfig{Enabled: d.Enabled, Host: d.Host, Port: d.Port, Database: d.Database, Username: d.Username, Password: d.Password}
+	out := PluginDBConfig{Enabled: d.Enabled, Host: d.Host, Port: d.Port, Database: d.Database, Username: d.Username, Password: d.Password, Warning: warning}
 	if out.Host == "" {
 		out.Host = "localhost"
 	}
@@ -482,7 +566,9 @@ func ReadPluginState(configYml, abuseYml, punishmentsYml []byte) PluginState {
 			ProxyID string `yaml:"proxy-id"`
 		} `yaml:"redis"`
 	}
-	if configYml != nil && yaml.Unmarshal(configYml, &cfg) == nil {
+	if configYml != nil {
+		// a broken section elsewhere (e.g. the MOTD) must not hide the toggles
+		_ = decodeYAMLSections(configYml, &cfg, "lobby-server", "limbo-server", "database", "maintenance", "whitelist", "legal", "feather", "redis")
 		st.DatabaseEnabled = cfg.Database.Enabled
 		st.MaintenanceEnabled = cfg.Maintenance.Enabled
 		st.WhitelistEnabled = cfg.Whitelist.Enabled
@@ -502,7 +588,7 @@ func ReadPluginState(configYml, abuseYml, punishmentsYml []byte) PluginState {
 			} `yaml:"antibot"`
 		} `yaml:"abuse"`
 	}
-	if abuseYml != nil && yaml.Unmarshal(abuseYml, &abuse) == nil {
+	if abuseYml != nil && decodeYAML(abuseYml, &abuse) == nil {
 		st.AbuseModuleEnabled = abuse.Abuse.ModuleEnabled == nil || *abuse.Abuse.ModuleEnabled
 		if abuse.Abuse.DefenseMode != "" {
 			st.DefenseMode = strings.ToLower(abuse.Abuse.DefenseMode)
@@ -557,7 +643,7 @@ func ReadBadwords(content []byte) ([]string, error) {
 	var v struct {
 		Badwords []string `yaml:"badwords"`
 	}
-	if err := yaml.Unmarshal(content, &v); err != nil {
+	if err := decodeYAML(content, &v); err != nil {
 		return nil, pufferpanel.CreateError(ErrInvalidYAML.Message+": "+err.Error(), ErrInvalidYAML.Code)
 	}
 	if v.Badwords == nil {
