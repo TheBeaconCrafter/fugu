@@ -68,6 +68,9 @@ type CreateOptions struct {
 	// recordConfigPath, when set, is recorded as the config location instead of ConfigPath
 	// (which then is a temporary file holding the config of a restore target).
 	recordConfigPath string
+	// directCopy: the stream is extracted right away (migration without a backup), the
+	// progress messages say "copying" instead of "archiving".
+	directCopy bool
 }
 
 // CreateResult is returned by Create.
@@ -128,64 +131,12 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 		}
 	}()
 
-	hostname, _ := os.Hostname()
-	m := &Manifest{
-		FormatVersion: FormatVersion,
-		CreatedAt:     time.Now().UTC().Truncate(time.Second),
-		ToolVersion:   pufferpanel.Version,
-		Hostname:      hostname,
-		Options: ManifestOpts{
-			IncludeServers:  opts.IncludeServers,
-			IncludeBackups:  opts.IncludeBackups,
-			IncludeCache:    opts.IncludeCache,
-			IncludeBinaries: opts.IncludeBinaries,
-		},
-		Database: DatabaseInfo{Format: DBFormatNone},
-	}
-
-	var plan []walkPlan
-	if len(opts.Paths) > 0 {
-		plan, err = planPaths(opts.Paths)
-		m.SourceProduct = ProductFugu
-		if opts.SourceProduct != "" {
-			m.SourceProduct = opts.SourceProduct
-		}
-		m.SourceVersion = opts.SourceVersion
-	} else {
-		plan, err = planInstallation(&opts, m, workDir)
-	}
-	if err != nil {
-		return nil, err
-	}
-
-	// never archive our own output / scratch files
-	skip := []string{out, workDir}
-	for _, p := range opts.ExcludePaths {
-		if abs, err := filepath.Abs(p); err == nil {
-			skip = append(skip, abs)
-		}
-	}
-
 	gz, err := gzip.NewWriterLevel(f, gzip.DefaultCompression)
 	if err != nil {
 		return nil, err
 	}
-	tw := tar.NewWriter(gz)
-	w := &archiveWriter{tw: tw, m: m, opts: &opts, skip: skip}
-
-	if err := w.writeMarker(); err != nil {
-		return nil, err
-	}
-	for _, p := range plan {
-		m.Components = append(m.Components, p.comp)
-		if err := w.writeComponent(p); err != nil {
-			return nil, fmt.Errorf("archiving %s (%s): %w", p.comp.Name, p.root, err)
-		}
-	}
-	if err := w.writeManifest(); err != nil {
-		return nil, err
-	}
-	if err := tw.Close(); err != nil {
+	m, err := writeArchive(gz, &opts, workDir, []string{out, workDir})
+	if err != nil {
 		return nil, err
 	}
 	if err := gz.Close(); err != nil {
@@ -209,6 +160,68 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 		return nil, err
 	}
 	return &CreateResult{Output: out, Manifest: m, Size: fi.Size()}, nil
+}
+
+// writeArchive writes the archive entries (marker, components, manifest) as an
+// uncompressed tar stream to w. Scratch files (database snapshots) go to workDir; skip
+// lists paths that are never archived (the output and workDir itself).
+func writeArchive(w io.Writer, opts *CreateOptions, workDir string, skip []string) (*Manifest, error) {
+	hostname, _ := os.Hostname()
+	m := &Manifest{
+		FormatVersion: FormatVersion,
+		CreatedAt:     time.Now().UTC().Truncate(time.Second),
+		ToolVersion:   pufferpanel.Version,
+		Hostname:      hostname,
+		Options: ManifestOpts{
+			IncludeServers:  opts.IncludeServers,
+			IncludeBackups:  opts.IncludeBackups,
+			IncludeCache:    opts.IncludeCache,
+			IncludeBinaries: opts.IncludeBinaries,
+		},
+		Database: DatabaseInfo{Format: DBFormatNone},
+	}
+
+	var plan []walkPlan
+	var err error
+	if len(opts.Paths) > 0 {
+		plan, err = planPaths(opts.Paths)
+		m.SourceProduct = ProductFugu
+		if opts.SourceProduct != "" {
+			m.SourceProduct = opts.SourceProduct
+		}
+		m.SourceVersion = opts.SourceVersion
+	} else {
+		plan, err = planInstallation(opts, m, workDir)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// never archive our own output / scratch files
+	for _, p := range opts.ExcludePaths {
+		if abs, err := filepath.Abs(p); err == nil {
+			skip = append(skip, abs)
+		}
+	}
+
+	tw := tar.NewWriter(w)
+	aw := &archiveWriter{tw: tw, m: m, opts: opts, skip: skip}
+	if err := aw.writeMarker(); err != nil {
+		return nil, err
+	}
+	for _, p := range plan {
+		m.Components = append(m.Components, p.comp)
+		if err := aw.writeComponent(p); err != nil {
+			return nil, fmt.Errorf("archiving %s (%s): %w", p.comp.Name, p.root, err)
+		}
+	}
+	if err := aw.writeManifest(); err != nil {
+		return nil, err
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // PlanBackup returns the manifest header and components Create would produce for opts,
@@ -533,7 +546,11 @@ func (w *archiveWriter) notice(p, reason string) {
 }
 
 func (w *archiveWriter) writeComponent(p walkPlan) error {
-	w.opts.logf("archiving %s from %s", p.comp.Name, p.comp.SourcePath)
+	if w.opts.directCopy {
+		w.opts.logf("copying %s from %s", p.comp.Name, p.comp.SourcePath)
+	} else {
+		w.opts.logf("archiving %s from %s", p.comp.Name, p.comp.SourcePath)
+	}
 	w.ownerFrom = nil
 	if p.temp && p.comp.Role == RoleDBSQLite {
 		if fi, err := os.Stat(p.comp.SourcePath); err == nil {

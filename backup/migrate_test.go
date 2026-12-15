@@ -119,15 +119,12 @@ func TestMigrateFakePufferPanel(t *testing.T) {
 	if strings.Join(e.sys.calls, ";") != "is-active --quiet pufferpanel;stop pufferpanel" {
 		t.Fatalf("unexpected systemctl calls %v", e.sys.calls)
 	}
-	if rep.Backup == "" || !strings.HasPrefix(rep.Backup, e.opts.BackupDir) {
-		t.Fatalf("no backup: %q", rep.Backup)
+	// no backup by default: the copy is the only disk space the migration uses
+	if rep.Backup != "" || len(archivesIn(t, e.opts.BackupDir)) != 0 {
+		t.Fatalf("unexpected backup %q %v", rep.Backup, archivesIn(t, e.opts.BackupDir))
 	}
-	vr, err := Verify(rep.Backup)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if vr.Manifest.SourceProduct != ProductPufferPanel {
-		t.Fatalf("source product %s", vr.Manifest.SourceProduct)
+	if rep.Estimate == nil || rep.Estimate.Bytes == 0 || rep.Estimate.Files == 0 {
+		t.Fatalf("no copy estimate: %+v", rep.Estimate)
 	}
 	if !rep.DBUpgraded || rep.State.Status != MigrationComplete {
 		t.Fatalf("incomplete: %+v", rep)
@@ -168,7 +165,7 @@ func TestMigrateFakePufferPanel(t *testing.T) {
 		t.Fatal("source database changed")
 	}
 	text := rep.Text()
-	for _, want := range []string{"Rollback", "systemctl enable --now pufferpanel", rep.Backup, "daemon.data.root"} {
+	for _, want := range []string{"Rollback", "systemctl enable --now pufferpanel", "No backup was taken", "daemon.data.root"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report misses %q", want)
 		}
@@ -188,18 +185,90 @@ func TestMigrateFakePufferPanel(t *testing.T) {
 		t.Error("report does not say already complete")
 	}
 
-	// --force migrates again and keeps a safety backup of the Fugu data
+	// --force migrates again and moves the Fugu data aside instead of archiving it
 	writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "fugu-only.json"), "{}", 0644)
 	e.opts.Force = true
 	rep3, err := Migrate(e.opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep3.Restore == nil || rep3.Restore.SafetyBackup == "" {
-		t.Fatal("forced re-migration must take a safety backup")
+	if rep3.Restore == nil || rep3.Restore.SafetyBackup != "" || len(archivesIn(t, e.opts.BackupDir)) != 0 {
+		t.Fatalf("forced re-migration must not archive the replaced data: %+v", rep3.Restore)
 	}
 	if _, err := os.Stat(filepath.Join(e.opts.ToRoot, "servers", "fugu-only.json")); !os.IsNotExist(err) {
 		t.Fatal("forced re-migration should replace target data")
+	}
+	moved := movedTo(t, rep3, e.opts.ToRoot)
+	eq(t, readFile(t, filepath.Join(moved, "servers", "fugu-only.json")), "{}")
+	if !strings.HasPrefix(moved, e.opts.ToRoot+".replaced-") {
+		t.Fatalf("moved to %s", moved)
+	}
+	if !strings.Contains(rep3.Text(), "rm -rf -- ") || !strings.Contains(rep3.Text(), moved) {
+		t.Errorf("report does not say where the data went:\n%s", rep3.Text())
+	}
+	movedCfg := movedTo(t, rep3, e.opts.ToConfig)
+	if !strings.Contains(readFile(t, movedCfg), fakeSessionKey) {
+		t.Fatal("the replaced config was not kept")
+	}
+}
+
+// archivesIn lists the tar.gz files in dir.
+func archivesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(dir, "*.tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// movedTo returns where the migration moved from aside.
+func movedTo(t *testing.T, rep *MigrateReport, from string) string {
+	t.Helper()
+	if rep.Restore != nil {
+		for _, m := range rep.Restore.MovedAside {
+			if m.From == from {
+				return m.To
+			}
+		}
+	}
+	t.Fatalf("%s was not moved aside: %+v", from, rep.Restore)
+	return ""
+}
+
+func TestMigrateWithBackup(t *testing.T) {
+	e := newMigrateEnv(t)
+	e.opts.Backup = true
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Backup == "" || !strings.HasPrefix(rep.Backup, e.opts.BackupDir) {
+		t.Fatalf("no backup: %q", rep.Backup)
+	}
+	vr, err := Verify(rep.Backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vr.Manifest.SourceProduct != ProductPufferPanel {
+		t.Fatalf("source product %s", vr.Manifest.SourceProduct)
+	}
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "abcd1234", "server.properties")), "motd=hello\n")
+	if dbCounts(t, e.opts.ToConfig)["users"] != 1 {
+		t.Fatal("users not migrated")
+	}
+	if st, _ := ReadMigrationState(rep.StatePath); st.Backup != rep.Backup {
+		t.Fatalf("state does not record the backup: %+v", st)
+	}
+	if !strings.Contains(rep.Text(), "Full backup of the PufferPanel installation: "+rep.Backup) {
+		t.Errorf("report misses the backup:\n%s", rep.Text())
+	}
+	var backupSpace bool
+	for _, s := range rep.Estimate.Space {
+		backupSpace = backupSpace || strings.Contains(s.What, "backup")
+	}
+	if !backupSpace {
+		t.Fatalf("space check ignores the backup: %+v", rep.Estimate.Space)
 	}
 }
 
@@ -363,8 +432,15 @@ func TestMigrateOverFreshPackageInstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.ReplacedPristine || rep.Restore.SafetyBackup == "" {
-		t.Fatalf("expected replacement with safety backup: %+v", rep)
+	// fresh package defaults are neither archived nor moved aside
+	if !rep.ReplacedPristine || rep.Restore.SafetyBackup != "" || len(rep.Restore.MovedAside) != 0 {
+		t.Fatalf("expected a plain replacement: %+v %+v", rep, rep.Restore)
+	}
+	if a := archivesIn(t, e.opts.BackupDir); len(a) != 0 {
+		t.Fatalf("fresh defaults were backed up: %v", a)
+	}
+	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(e.opts.ToRoot), "*.replaced-*")); len(m) != 0 {
+		t.Fatalf("fresh defaults were moved aside: %v", m)
 	}
 	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "abcd1234", "server.properties")), "motd=hello\n")
 	if dbCounts(t, e.opts.ToConfig)["users"] != 1 {
@@ -437,9 +513,10 @@ func TestMigrateAfterRollbackCopiesAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.AlreadyDone || rep.Restore == nil || rep.Restore.SafetyBackup == "" {
-		t.Fatalf("expected a fresh copy with safety backup: %+v", rep)
+	if rep.AlreadyDone || rep.Restore == nil || rep.Restore.SafetyBackup != "" || !rep.ReplaceExisting {
+		t.Fatalf("expected a fresh copy, the old one moved aside: %+v", rep)
 	}
+	movedTo(t, rep, e.opts.ToRoot)
 	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "after-rollback.json")), "{}")
 	st, _ = ReadMigrationState(statePath)
 	if st.Status != MigrationComplete {

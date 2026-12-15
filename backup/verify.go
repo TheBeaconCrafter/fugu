@@ -67,14 +67,19 @@ func invalid(format string, args ...interface{}) error {
 
 // readMarker consumes and checks the first entry.
 func (a *archiveReader) readMarker() error {
-	hdr, err := a.tr.Next()
+	return readMarker(a.tr)
+}
+
+// readMarker consumes and checks the first entry of a tar stream.
+func readMarker(tr *tar.Reader) error {
+	hdr, err := tr.Next()
 	if err != nil {
 		return invalid("cannot read first entry: %v", err)
 	}
 	if hdr.Name != MarkerName || hdr.Typeflag != tar.TypeReg {
 		return invalid("first entry is %q, expected %s (not a Fugu backup?)", hdr.Name, MarkerName)
 	}
-	body, err := io.ReadAll(io.LimitReader(a.tr, 128))
+	body, err := io.ReadAll(io.LimitReader(tr, 128))
 	if err != nil {
 		return invalid("cannot read marker: %v", err)
 	}
