@@ -8,6 +8,8 @@ import { ServerApi } from './servers'
 import { TemplateApi } from './templates'
 import { SettingsApi } from './settings'
 import { AutomationApi } from './automations'
+import { RoleApi } from './roles'
+import { AuditApi } from './audit'
 
 export class ApiClient {
   _axios = null
@@ -20,6 +22,8 @@ export class ApiClient {
   user = null
   template = null
   automation = null
+  role = null
+  audit = null
 
   constructor(
     host,
@@ -38,6 +42,8 @@ export class ApiClient {
     this.template = new TemplateApi(this)
     this.settings = new SettingsApi(this)
     this.automation = new AutomationApi(this)
+    this.role = new RoleApi(this)
+    this.audit = new AuditApi(this)
   }
 
   _handleError(e) {

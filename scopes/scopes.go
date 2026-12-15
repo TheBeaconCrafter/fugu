@@ -81,6 +81,15 @@ var (
 	ScopeAutomationsView = registerNonServerScope("automations.view") //can you view automations and their runs
 	ScopeAutomationsEdit = registerNonServerScope("automations.edit") //can you create, edit and delete automations
 	ScopeAutomationsRun  = registerNonServerScope("automations.run")  //can you run automations manually and cancel runs
+	// Fugu additions for user management and auditing. None of them is granted by default: only "admin"
+	// (which implies every scope) or an explicit grant gives access.
+	ScopeUserStatusEdit   = registerNonServerScope("users.status.edit")   //can you suspend, lock and reactivate users
+	ScopeUserSecurityEdit = registerNonServerScope("users.security.edit") //can you force password resets, reset 2FA and send invite/reset emails
+	ScopeUserSessionsView = registerNonServerScope("users.sessions.view") //can you view other users' sessions and OAuth2 clients
+	ScopeUserSessionsEdit = registerNonServerScope("users.sessions.edit") //can you revoke other users' sessions and OAuth2 clients
+	ScopeUserRolesView    = registerNonServerScope("users.roles.view")    //can you view permission roles
+	ScopeUserRolesEdit    = registerNonServerScope("users.roles.edit")    //can you create, edit and delete permission roles
+	ScopeAuditView        = registerNonServerScope("audit.view")          //can you read the audit log
 
 	ScopePanel = registerNonServerScope("panel")
 )
@@ -127,6 +136,23 @@ func registerNonServerScope(s string) *Scope {
 }
 func registerServerScope(s string) *Scope {
 	return registerScope(&Scope{Value: s, ForServer: true})
+}
+
+// Lookup returns the registered scope with the given name, and false if no such scope exists.
+func Lookup(str string) (*Scope, bool) {
+	for _, v := range allScopes {
+		if v.Is(str) {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+// All returns a copy of every registered scope.
+func All() []*Scope {
+	result := make([]*Scope, len(allScopes))
+	copy(result, allScopes)
+	return result
 }
 
 func GetScope(str string) *Scope {

@@ -72,7 +72,7 @@ func RegisterPost(c *gin.Context) {
 		logging.Error.Printf("Error sending email: %s", err.Error())
 	}
 
-	createSession(c, user)
+	createLoginSession(c, user)
 }
 
 type registerRequestData struct {
