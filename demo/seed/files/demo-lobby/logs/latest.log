@@ -1,0 +1,15 @@
+[21:58:02] [Server thread/INFO]: Starting Fugu demo server version 1.0.0
+[21:58:02] [Server thread/INFO]: Loading properties
+[21:58:02] [Server thread/INFO]: MOTD: Welcome to the Fugu lobby!
+[21:58:02] [Server thread/INFO]: Preparing level "lobby"
+[21:58:03] [Server thread/INFO]: Done! For help, type "help"
+[21:58:21] [Server thread/INFO]: Takifugu joined the game
+[21:59:40] [Server thread/INFO]: Bubbles joined the game
+[22:00:12] [Server thread/INFO]: <Bubbles> anyone seen the reef boss?
+[22:00:30] [Server thread/INFO]: <Takifugu> it's in the trench, bring a sponge
+[22:04:55] [Server thread/INFO]: Saving chunks for level 'lobby'
+[22:11:02] [Server thread/INFO]: Bubbles left the game
+[22:15:47] [Server thread/INFO]: Stopping the server
+[22:15:47] [Server thread/INFO]: Saving players
+[22:15:47] [Server thread/INFO]: Saving worlds
+[22:15:48] [Server thread/INFO]: Closing Server
