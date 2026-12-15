@@ -52,7 +52,8 @@ func (ss *Server) Search(searchCriteria ServerSearch) (records []*models.Server,
 		return nil, 0, err
 	}
 
-	err = query.Preload(clause.Associations).Offset(int((searchCriteria.Page - 1) * searchCriteria.PageSize)).Limit(int(searchCriteria.PageSize)).Order("servers.name").Find(&records).Error
+	//the server list does not show the timestamps, and parsing them was the most expensive part of scanning the rows
+	err = query.Omit("created_at", "updated_at").Preload(clause.Associations).Offset(int((searchCriteria.Page - 1) * searchCriteria.PageSize)).Limit(int(searchCriteria.PageSize)).Order("servers.name").Find(&records).Error
 
 	return
 }
