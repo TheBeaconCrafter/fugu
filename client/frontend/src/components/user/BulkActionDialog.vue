@@ -4,7 +4,9 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
+import TransferServers from '@/components/user/TransferServers.vue'
 import { BULK_ACTIONS, summarizeBulk } from '@/utils/users'
+import { transferReady, transferTo } from '@/utils/userTransfer'
 
 // Confirms a bulk action on the selected users, runs it and shows the
 // result per user (the server applies the safety rules per entry).
@@ -21,6 +23,10 @@ const { t, te } = useI18n()
 // the selection as it was when the dialog opened; the list behind it
 // changes once the action ran
 const targets = props.users.slice()
+// your own account is skipped by the server; don't list its servers either
+const deleteTargets = targets.filter(u => u.id !== props.selfId)
+// nothing to ask when only your own account is selected
+const transfer = ref({ mode: deleteTargets.length ? 'transfer' : 'drop', target: null })
 
 const def = computed(() => BULK_ACTIONS.find(a => a.action === props.action) || {})
 const reason = ref('')
@@ -41,6 +47,7 @@ const canRun = computed(() => {
   if (running.value || count.value === 0) return false
   if (props.action === 'assignRoles' && roleIds.value.length === 0) return false
   if (props.action === 'delete' && typed.value.trim().toLowerCase() !== confirmWord.value.toLowerCase()) return false
+  if (props.action === 'delete' && !transferReady(transfer.value)) return false
   return true
 })
 
@@ -65,6 +72,7 @@ async function run() {
       options.roleIds = roleIds.value
       options.mode = mode.value
     }
+    if (props.action === 'delete' && transferTo(transfer.value)) options.transferTo = transferTo(transfer.value)
     result.value = await api.user.bulk(props.action, targets.map(u => u.id), options)
     emit('done', result.value)
   } finally {
@@ -110,6 +118,8 @@ async function run() {
             <span class="field-hint" v-text="t('users.roles.modeHint.' + mode)" />
           </div>
         </template>
+
+        <transfer-servers v-if="action === 'delete' && deleteTargets.length" v-model="transfer" :users="deleteTargets" />
 
         <label v-if="action === 'delete'" class="field">
           <span class="field-label" v-text="t('users.bulk.TypeToConfirm', { word: confirmWord })" />

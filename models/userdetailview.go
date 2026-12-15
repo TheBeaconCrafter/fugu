@@ -28,6 +28,8 @@ type UserDetailView struct {
 	UpdatedAt              time.Time  `json:"updatedAt"`
 	Admin                  bool       `json:"admin"`
 	Roles                  []*RoleRef `json:"roles"`
+	// Avatar says which picture to show (Fugu addition, optional).
+	Avatar *AvatarRef `json:"avatar,omitempty"`
 } //@name UserDetails
 
 type UserDetailSearchResponse struct {
@@ -124,6 +126,8 @@ type BulkUserRequest struct {
 	RoleIds []uint   `json:"roleIds"`
 	Mode    string   `json:"mode"`
 	Scopes  []string `json:"scopes"`
+	// TransferTo, for delete: move each user's server access to this user first (needs users.perms.edit).
+	TransferTo uint `json:"transferTo,omitempty"`
 } //@name BulkUserRequest
 
 type BulkUserResult struct {

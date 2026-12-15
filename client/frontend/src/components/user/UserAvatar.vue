@@ -1,23 +1,21 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import md5 from 'js-md5'
+import { listAvatarSrc } from '@/utils/avatar'
 
-// A person's picture: their Gravatar when they have one, otherwise the first
-// letter of their name on a pale tint that stays the same for that person.
+// A person's picture: the one the API says to show (`avatar`, the AvatarRef
+// of user lists: an uploaded picture, their Gravatar or initials), else their
+// Gravatar, otherwise the first letter of their name on a pale tint that
+// stays the same for that person.
 const props = defineProps({
   name: { type: String, default: '' },
   email: { type: String, default: '' },
+  avatar: { type: Object, default: () => undefined },
   size: { type: Number, default: 32 }
 })
 
 const failed = ref(false)
-watch(() => props.email, () => { failed.value = false })
-
-const src = computed(() => {
-  const mail = (props.email || '').trim().toLowerCase()
-  if (!mail) return null
-  return 'https://www.gravatar.com/avatar/' + md5(mail) + '?d=404&s=' + (props.size * 2)
-})
+const src = computed(() => listAvatarSrc(props.avatar, props.email, props.size))
+watch(src, () => { failed.value = false })
 
 const initial = computed(() => ((props.name || props.email || '?').trim()[0] || '?').toUpperCase())
 
@@ -33,6 +31,6 @@ const hue = computed(() => {
 <template>
   <span class="user-avatar" :style="{ '--avatar-size': size + 'px', '--avatar-hue': hue }" aria-hidden="true">
     <span class="user-avatar-initial">{{ initial }}</span>
-    <img v-if="src && !failed" :src="src" alt="" loading="lazy" :width="size" :height="size" @error="failed = true" />
+    <img v-if="src && !failed" :src="src" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" :width="size" :height="size" @error="failed = true" />
   </span>
 </template>

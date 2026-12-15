@@ -5,6 +5,7 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
+import UserAvatar from '@/components/user/UserAvatar.vue'
 
 const { t, te, locale } = useI18n()
 const toast = inject('toast')
@@ -136,7 +137,7 @@ onMounted(async () => {
     <ul v-else class="item-list user-list">
       <li v-for="user in users" :key="user.email" :class="['user', user.open ? 'open' : 'closed']">
         <button type="button" class="item-row user-toggle" :aria-expanded="!!user.open" @click="user.open = !user.open">
-          <span class="item-avatar" aria-hidden="true" v-text="(user.username || user.email || '?').charAt(0).toUpperCase()" />
+          <user-avatar :name="user.username || user.email" :email="user.email" :avatar="user.avatar" :size="28" />
           <span class="item-text">
             <span class="item-title truncate" v-text="user.username || user.email" />
             <span class="item-sub text-subtle truncate" v-text="user.email" />

@@ -200,7 +200,9 @@ func updateUser(c *gin.Context) {
 // @Failure 403 {object} pufferpanel.ErrorResponse
 // @Failure 404 {object} pufferpanel.ErrorResponse
 // @Failure 500 {object} pufferpanel.ErrorResponse
+// @Description Deletes a user. With transferTo (Fugu addition, needs users.perms.edit as well), the user's server access is first moved to that user (scopes are merged where they already have access), in the same transaction; deleting your own account or the last admin is refused then.
 // @Param id path uint true "User ID"
+// @Param transferTo query uint false "Move the user's server access to this user before deleting"
 // @Router /api/users/{id} [delete]
 // @Security OAuth2Application[users.info.edit]
 func deleteUser(c *gin.Context) {
@@ -216,6 +218,27 @@ func deleteUser(c *gin.Context) {
 
 	user, err := us.GetById(id)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+
+	//Fugu: with ?transferTo=<user id>, the user's server access moves to that user in the same transaction.
+	//Without it, the upstream behaviour below is unchanged.
+	if raw, ok := c.GetQuery("transferTo"); ok {
+		transferTo, err := cast.ToUintE(raw)
+		if err != nil || transferTo == 0 {
+			response.HandleError(c, pufferpanel.ErrInvalidField("transferTo"), http.StatusBadRequest)
+			return
+		}
+		actor := c.MustGet("user").(*models.User)
+		target, err := transferTarget(db, actor, transferTo)
+		if err != nil {
+			handleDoError(c, err)
+			return
+		}
+		if handleDoError(c, doDeleteUserTransfer(c, db, actor, user, target)) {
+			return
+		}
+		c.Status(http.StatusNoContent)
 		return
 	}
 

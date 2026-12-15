@@ -26,4 +26,6 @@ type UserPermissionsView struct {
 	Username string          `json:"username,omitempty"`
 	Email    string          `json:"email"`
 	Scopes   []*scopes.Scope `json:"scopes"`
+	// Avatar says which picture to show (Fugu addition, optional).
+	Avatar *AvatarRef `json:"avatar,omitempty"`
 }

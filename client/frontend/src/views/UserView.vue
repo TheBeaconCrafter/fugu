@@ -9,6 +9,7 @@ import Tab from '@/components/ui/Tab.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
 import UserStatusBadge from '@/components/user/UserStatusBadge.vue'
 import StatusDialog from '@/components/user/StatusDialog.vue'
+import DeleteUserDialog from '@/components/user/DeleteUserDialog.vue'
 import UserProfile from '@/components/user/tabs/UserProfile.vue'
 import UserPermissions from '@/components/user/tabs/UserPermissions.vue'
 import UserServers from '@/components/user/tabs/UserServers.vue'
@@ -23,7 +24,6 @@ const route = useRoute()
 const router = useRouter()
 const api = inject('api')
 const toast = inject('toast')
-const events = inject('events')
 const pageTitle = inject('pageTitle', null)
 
 const user = ref(null)
@@ -70,22 +70,15 @@ function onTabChanged(key) {
   if (!visited.value.has(key)) visited.value = new Set([...visited.value, key])
 }
 
+const deleting = ref(false)
+
 function deleteUser() {
-  events.emit(
-    'confirm',
-    { title: t('users.ConfirmDelete', { name: user.value.username }), body: t('users.security.DeleteBody') },
-    {
-      text: t('users.Delete'),
-      icon: 'remove',
-      color: 'error',
-      action: async () => {
-        await api.user.delete(id.value)
-        toast.success(t('users.DeleteSuccess'))
-        router.push({ name: 'UserList' })
-      }
-    },
-    { color: 'neutral' }
-  )
+  deleting.value = true
+}
+
+function onDeleted() {
+  deleting.value = false
+  router.push({ name: 'UserList' })
 }
 
 async function reactivate() {
@@ -120,7 +113,7 @@ onMounted(() => {
     <template v-else>
       <div class="page-header">
         <div class="user-header page-heading">
-          <user-avatar v-if="user" :name="user.username" :email="user.email" :size="40" />
+          <user-avatar v-if="user" :name="user.username" :email="user.email" :avatar="user.avatar" :size="40" />
           <span v-else class="skeleton" style="width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none" />
           <div class="page-heading">
             <h1 class="page-title user-title">
@@ -175,6 +168,7 @@ onMounted(() => {
       </tabs>
     </template>
 
+    <delete-user-dialog v-if="deleting && user" :user="user" @close="deleting = false" @done="onDeleted()" />
     <status-dialog v-if="statusKind && user" :user="user" :status="statusKind" @close="statusKind = null" @done="statusKind = null; load()" />
   </div>
 </template>

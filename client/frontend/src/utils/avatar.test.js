@@ -7,6 +7,7 @@ import {
   coverScale,
   encodeWithinLimit,
   gravatarUrl,
+  listAvatarSrc,
   initialsFor,
   sourceRect,
   zoomOffset
@@ -133,5 +134,30 @@ describe('checkUpload', () => {
     [undefined, 'type']
   ])('%o -> %s', (file, expected) => {
     expect(checkUpload(file)).toBe(expected)
+  })
+})
+
+describe('listAvatarSrc', () => {
+  it('uses the uploaded picture url as is', () => {
+    expect(listAvatarSrc({ source: 'upload', url: '/api/users/3/avatar?v=abc' }, 'a@b.c')).toBe('/api/users/3/avatar?v=abc')
+  })
+  it('adds the size to gravatar urls', () => {
+    const url = 'https://www.gravatar.com/avatar/0123?d=404'
+    expect(listAvatarSrc({ source: 'gravatar', url }, '', 20)).toBe(url + '&s=40')
+    expect(listAvatarSrc({ source: 'gravatar', url }, '', 500)).toBe(url + '&s=256')
+  })
+  it('shows initials when the person picked them or nothing is known', () => {
+    expect(listAvatarSrc({ source: 'initials' }, 'a@b.c')).toBe('')
+    expect(listAvatarSrc({ source: 'upload', url: '' }, 'a@b.c')).toBe('')
+    expect(listAvatarSrc(undefined, '')).toBe('')
+  })
+  it('ignores urls that do not belong to the panel or gravatar', () => {
+    expect(listAvatarSrc({ source: 'upload', url: 'https://evil.example/x.png' }, '')).toBe('')
+    expect(listAvatarSrc({ source: 'upload', url: 'javascript:alert(1)' }, '')).toBe('')
+    expect(listAvatarSrc({ source: 'gravatar', url: 'https://evil.example/avatar' }, '')).toBe('')
+    expect(listAvatarSrc({ source: 'other', url: '/api/users/1/avatar' }, '')).toBe('')
+  })
+  it('falls back to the gravatar of the email without an avatar ref', () => {
+    expect(listAvatarSrc(null, ' A@B.c ', 16)).toBe(gravatarUrl('a@b.c', 32))
   })
 })

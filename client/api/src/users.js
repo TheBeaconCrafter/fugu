@@ -49,8 +49,11 @@ export class UserApi {
     return true
   }
 
-  async delete(id) {
-    await this._api.delete(`/api/users/${id}`)
+  // Fugu: transferTo (a user ID) moves the user's server access to that user
+  // first, in the same transaction (needs users.perms.edit too)
+  async delete(id, transferTo) {
+    const params = transferTo ? { transferTo } : {}
+    await this._api.delete(`/api/users/${id}`, params)
     return true
   }
 
@@ -144,7 +147,7 @@ export class UserApi {
   }
 
   // action: suspend | lock | activate | delete | assignRoles | addScopes | removeScopes | revokeSessions | requirePasswordReset
-  // options: { reason, roleIds, mode, scopes }
+  // options: { reason, roleIds, mode, scopes, transferTo (delete only) }
   async bulk(action, userIds, options = {}) {
     const res = await this._api.post('/api/users/bulk', { ...options, action, userIds })
     return res.data

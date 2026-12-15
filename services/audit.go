@@ -76,8 +76,15 @@ func (as *Audit) Search(f AuditFilter) ([]*models.AuditLogView, int64, error) {
 		return nil, 0, err
 	}
 	result := make([]*models.AuditLogView, len(rows))
+	actorIds := map[uint]bool{}
 	for k, v := range rows {
 		result[k] = models.FromAuditLog(v)
+		if v.ActorId != nil && *v.ActorId != 0 && v.ActorType == models.AuditActorUser {
+			actorIds[*v.ActorId] = true
+		}
+	}
+	if err = as.actorAvatars(result, actorIds); err != nil {
+		return nil, 0, err
 	}
 	return result, total, nil
 }
@@ -97,4 +104,33 @@ func (as *Audit) Prune(retentionDays int) (int64, error) {
 	cutoff := now().Add(-time.Duration(retentionDays) * 24 * time.Hour)
 	res := as.DB.Where("created_at < ?", cutoff).Delete(&models.AuditLog{})
 	return res.RowsAffected, res.Error
+}
+
+// actorAvatars fills in the picture of every user actor that still exists, with three queries per page.
+func (as *Audit) actorAvatars(entries []*models.AuditLogView, actorIds map[uint]bool) error {
+	if len(actorIds) == 0 {
+		return nil
+	}
+	ids := make([]uint, 0, len(actorIds))
+	for id := range actorIds {
+		ids = append(ids, id)
+	}
+	var users []*models.User
+	if err := as.DB.Select("id", "email").Where("id IN ?", ids).Find(&users).Error; err != nil {
+		return err
+	}
+	emails := make(map[uint]string, len(users))
+	for _, u := range users {
+		emails[u.ID] = u.Email
+	}
+	avatars, err := AvatarRefs(as.DB, emails)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.ActorType == models.AuditActorUser && e.ActorId != nil {
+			e.ActorAvatar = avatars[*e.ActorId]
+		}
+	}
+	return nil
 }

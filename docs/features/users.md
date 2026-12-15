@@ -109,9 +109,18 @@ Response:
   "lastLoginAt": "2026-12-15T10:00:00Z", "lastLoginIp": "192.0.2.4",
   "createdAt": "...", "updatedAt": "...",
   "admin": false,
-  "roles": [{"id": 1, "name": "Operators"}]
+  "roles": [{"id": 1, "name": "Operators"}],
+  "avatar": {"source": "upload", "url": "/api/users/4/avatar?v=1f2e3d4c5b6a7980"}
 }
 ```
+
+`avatar` (optional) says which picture to show, so a list needs no request
+per user: `source` is `upload` (`url` is the cacheable picture URL),
+`gravatar` (`url` is the Gravatar URL with `d=404`, so a missing Gravatar
+fails and the UI shows initials) or `initials` (no `url`). See
+[profile-settings.md](profile-settings.md#avatar-in-lists). The same object
+is on the server user list (`GET /api/servers/:id/user`, field `avatar`) and
+on audit entries (`actorAvatar`, user actors that still exist).
 
 `GET /api/users/:id/details` (`users.info.view`) returns one `UserDetails`.
 
@@ -186,6 +195,34 @@ Other users:
 paths without origin tracking (e.g. SFTP logins). `clientId`/`clientName` are
 set for OAuth2 client tokens. `current` marks the session making the request.
 
+### Deleting a user and transferring their servers
+
+Upstream `DELETE /api/users/:id` drops the user's server access with the
+account. Fugu adds an optional query parameter:
+
+`DELETE /api/users/:id?transferTo=<userId>` (`users.info.edit` **and**
+`users.perms.edit`) → 204.
+
+In one transaction, every per-server permission set of the user moves to
+`transferTo` (where that user already has access to the server, the scopes
+are merged), then the user is deleted as usual. Global scopes, OAuth2 clients
+and their permissions are not moved. Either everything happens or nothing
+does.
+
+- Without `transferTo` the endpoint behaves exactly as upstream.
+- `transferTo` that is not a number, `0`, an unknown user or the user being
+  deleted: 400 `ErrInvalidField` (`metadata.field` = `transferTo`).
+- Missing `users.perms.edit`: 403 `ErrMissingScope`.
+- The safety rules apply (own account, last admin, admin target).
+- A non-admin may only move scopes they hold themselves on that server
+  (globally or on the server), else 403 `ErrNoPermission` and nothing changes.
+- Audit: `user.servers.transfer` (target: the deleted user, details `to`,
+  `toName`, `servers`) and `user.delete` (details add `transferTo`,
+  `serverCount`).
+
+Bulk delete takes the same option as `transferTo` in the body (see below).
+The UI shows the servers to move from `GET /api/users/:id/servers`.
+
 ### Server access overview
 
 `GET /api/users/:id/servers` (`users.perms.view`):
@@ -240,14 +277,16 @@ description max 1000).
 | action | needs | uses |
 | --- | --- | --- |
 | `suspend`, `lock`, `activate` | `users.status.edit` | `reason` |
-| `delete` | `users.info.edit` | |
+| `delete` | `users.info.edit` (plus `users.perms.edit` with `transferTo`) | `transferTo` (optional) |
 | `assignRoles` | `users.perms.edit` | `roleIds`, `mode` |
 | `addScopes`, `removeScopes` | `users.perms.edit` | `scopes` |
 | `revokeSessions` | `users.sessions.edit` | |
 | `requirePasswordReset` | `users.security.edit` | |
 
 Max 500 users per call. Arguments are validated before any user is touched
-(400). The answer is 200 with a result per user; the safety rules apply per
+(400). `transferTo` is only accepted with `delete`, and must not be one of
+`userIds`; each user's servers then move to it as described above. The
+answer is 200 with a result per user; the safety rules apply per
 entry:
 
 ```json
@@ -273,14 +312,16 @@ entry:
  "actorId": 1, "actorName": "admin", "actorClientId": "abc",
  "action": "user.status.change", "targetType": "user", "targetId": "4",
  "targetName": "alice", "ip": "192.0.2.4", "userAgent": "...", "success": true,
- "details": {"from": "active", "to": "suspended", "reason": "..."}}
+ "details": {"from": "active", "to": "suspended", "reason": "..."},
+ "actorAvatar": {"source": "initials"}}
 ```
 
 `GET /api/audit/actions` (`audit.view`) → distinct recorded action names, for
 a filter dropdown.
 
 Recorded actions include: `auth.login`, `auth.login.failed`,
-`oauth2.token.failed`, `user.create|update|delete`, `user.perms.change`,
+`oauth2.token.failed`, `user.create|update|delete`, `user.servers.transfer`,
+`user.perms.change`,
 `user.status.change`, `user.lock.auto`, `user.password.change|reset|require_reset|reset_email`,
 `user.invite`, `user.2fa.reset`, `user.email.change`, `user.sessions.revoke`,
 `user.session.revoke`, `user.client.revoke`, `user.roles.assign|remove`,

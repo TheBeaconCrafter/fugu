@@ -705,7 +705,7 @@ tbody.is-refreshing {
 
 // --- dialogs ---------------------------------------------------------------
 
-.bulk-dialog .overlay, .invite-dialog .overlay, .status-dialog .overlay, .dialog-sized .overlay {
+.bulk-dialog .overlay, .invite-dialog .overlay, .status-dialog .overlay, .delete-user-dialog .overlay, .dialog-sized .overlay {
   width: 30rem;
 }
 
@@ -834,6 +834,130 @@ tbody.is-refreshing {
 
 .check-hint {
   font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+// --- delete: transfer server access ----------------------------------------
+
+.transfer-servers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  .field-count {
+    margin-inline-start: var(--space-1);
+    font-weight: var(--weight-regular);
+    color: var(--fg-subtle);
+  }
+}
+
+.transfer-list, .picker-results {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 8.25rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  > li + li {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.transfer-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  .transfer-server {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--fg);
+  }
+  .transfer-node, .transfer-owner {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 35%;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+  .transfer-owner {
+    color: var(--fg-muted);
+  }
+}
+
+.user-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  .search-input {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .picker-results {
+    max-height: 8.5rem;
+  }
+}
+
+.picker-option, .picked-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  text-align: start;
+}
+
+.picker-option {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  &:hover {
+    background-color: var(--surface-hover);
+  }
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+}
+
+.picked-user {
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding-inline-end: var(--space-1);
+  > .button {
+    flex: none;
+    width: auto;
+    margin: 0;
+  }
+}
+
+.picked-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.25;
+  .picked-name {
+    font-size: var(--text-sm);
+    color: var(--fg);
+  }
+  .picked-sub {
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+}
+
+.picker-empty {
+  padding: var(--space-2) var(--space-3);
   color: var(--fg-subtle);
 }
 
@@ -1361,6 +1485,12 @@ tbody.is-refreshing {
     .badge {
       flex: none;
     }
+  }
+  .audit-actor-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
   }
   .audit-row {
     cursor: pointer;

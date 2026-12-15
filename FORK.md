@@ -249,6 +249,17 @@ add a note saying so.
   pages; set-password pages for reset and invite links and for a required
   password change; own sessions on the account page; lockout and audit
   retention fields in the settings. Merged into `v3` on 2026-12-15.
+- Deleting a user can move their server access to another user first:
+  `DELETE /api/users/:id?transferTo=<id>` and `transferTo` on bulk delete
+  (needs `users.perms.edit` too, one transaction, audit
+  `user.servers.transfer`). Without the parameter the upstream delete is
+  unchanged. The delete dialogs list the user's servers and offer a
+  searchable user picker.
+- User lists show profile pictures: an optional `avatar` field on
+  `/api/users/details`, `/api/users/:id/details` and `/api/servers/:id/user`,
+  and `actorAvatar` on audit entries, computed per page without extra
+  requests. `/api/users/:id/avatar` also serves the picture uploaded in the
+  web UI (kept in the user settings).
 
 ### Performance and cleanup
 

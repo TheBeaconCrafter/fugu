@@ -75,6 +75,30 @@ Notifications:
 Fallback order for the UI: `avatar.url` (upload or Gravatar), then
 `avatar.gravatarUrl` if the image fails, then `initials` on a coloured circle.
 
+### Avatar in lists
+
+The web UI keeps the picture a user crops on their profile page in the user
+settings (`fugu.avatar`, a PNG/JPEG/WebP data URL of at most 4000 characters)
+and their choice in `fugu.avatarSource` (`auto` = Gravatar, `initials`,
+`upload`). Lists of other users get an optional `AvatarRef` per user,
+computed with two queries per page:
+
+```json
+{"source": "upload" | "gravatar" | "initials", "url": "..."}
+```
+
+1. `fugu.avatarSource` = `initials`: `{"source": "initials"}`.
+2. `upload` with a valid picture: `url` is
+   `/api/users/{id}/avatar?v=<hash of the picture>`.
+3. otherwise a picture uploaded with `POST /api/self/avatar`, if any.
+4. otherwise Gravatar, with `d=404` so the UI falls back to initials.
+
+With `panel.appearance.allowUserAvatars` off, steps 2 and 3 are skipped.
+`GET /api/users/{id}/avatar` serves the picture from step 2 (decoded, checked
+by its magic bytes and re-encoded like an upload) or step 3. It is on
+`GET /api/users/details`, `GET /api/users/{id}/details` (`avatar`),
+`GET /api/servers/{id}/user` (`avatar`) and `GET /api/audit` (`actorAvatar`).
+
 ### Endpoints
 
 | Method and path | Scope | Description |

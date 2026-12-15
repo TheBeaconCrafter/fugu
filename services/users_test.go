@@ -31,7 +31,7 @@ func newUsersDb(tb testing.TB) *gorm.DB {
 	tb.Cleanup(func() { _ = sqlDb.Close() })
 	require.NoError(tb, db.AutoMigrate(
 		&models.Node{}, &models.Server{}, &models.User{}, &models.Permissions{}, &models.Client{}, &models.Session{},
-		&models.WebauthnCredential{},
+		&models.WebauthnCredential{}, &models.UserSetting{}, &models.UserAvatar{},
 		&models.UserSecurity{}, &models.SessionInfo{}, &models.Role{}, &models.UserRole{}, &models.UserToken{}, &models.AuditLog{},
 	))
 	return db

@@ -68,6 +68,9 @@ func statusFor(err error) int {
 	}
 	var perr *pufferpanel.Error
 	if errors.As(err, &perr) {
+		if perr.Code == pufferpanel.ErrMissingScope.Code {
+			return http.StatusForbidden
+		}
 		return http.StatusBadRequest
 	}
 	return http.StatusInternalServerError
@@ -171,6 +174,89 @@ func doDeleteUser(c *gin.Context, db *gorm.DB, actor, user *models.User) error {
 		return err
 	}
 	audit.Record(c, userEntry("user.delete", user, map[string]interface{}{"email": user.Email}))
+	return nil
+}
+
+// transferTarget loads the user named by transferTo (a query or body value) and checks that the caller may move
+// server access: it needs users.perms.edit, and the target must exist.
+func transferTarget(db *gorm.DB, actor *models.User, transferTo uint) (*models.User, error) {
+	allowed, err := services.HasGlobalScope(db, actor.ID, scopes.ScopeUserPermsEdit)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, pufferpanel.CreateErrMissingScope(*scopes.ScopeUserPermsEdit)
+	}
+	target, err := (&services.User{DB: db}).GetById(transferTo)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, pufferpanel.ErrInvalidField("transferTo")
+	}
+	return target, err
+}
+
+// checkTransferGrants refuses a transfer by a non-admin that would grant scopes the caller does not hold on a
+// server themselves (the rule of the upstream permission editors).
+func checkTransferGrants(db *gorm.DB, actor *models.User, perms []*models.Permissions) error {
+	ps := &services.Permission{DB: db}
+	global, err := ps.GetForUserAndServer(actor.ID, "")
+	if err != nil {
+		return err
+	}
+	if scopes.ContainsScope(global.Scopes, scopes.ScopeAdmin) {
+		return nil
+	}
+	for _, p := range perms {
+		own, err := ps.GetForUserAndServer(actor.ID, *p.ServerIdentifier)
+		if err != nil {
+			return err
+		}
+		held := append(append([]*scopes.Scope{}, global.Scopes...), own.Scopes...)
+		for _, s := range p.Scopes {
+			if !scopes.ContainsScope(held, s) {
+				return pufferpanel.ErrNoPermission
+			}
+		}
+	}
+	return nil
+}
+
+// doDeleteUserTransfer deletes a user like doDeleteUser, but first moves their server access to target, all in
+// one transaction.
+func doDeleteUserTransfer(c *gin.Context, db *gorm.DB, actor, user, target *models.User) error {
+	if user.ID == actor.ID {
+		return pufferpanel.ErrCannotModifySelf
+	}
+	if target.ID == user.ID {
+		return pufferpanel.ErrInvalidField("transferTo")
+	}
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
+	}
+	if err := services.CheckAdminRemoval(db, user.ID); err != nil {
+		return err
+	}
+	perms, err := services.ServerPermissionsOf(db, user.ID)
+	if err != nil {
+		return err
+	}
+	if err = checkTransferGrants(db, actor, perms); err != nil {
+		return err
+	}
+	servers, err := services.DeleteUserWithTransfer(db, user, target.ID)
+	if err != nil {
+		return err
+	}
+	//recorded after the commit: the audit log has its own connection
+	audit.Record(c, userEntry("user.servers.transfer", user, map[string]interface{}{
+		"to":      target.ID,
+		"toName":  target.Username,
+		"servers": servers,
+	}))
+	audit.Record(c, userEntry("user.delete", user, map[string]interface{}{
+		"email":       user.Email,
+		"transferTo":  target.ID,
+		"serverCount": len(servers),
+	}))
 	return nil
 }
 
