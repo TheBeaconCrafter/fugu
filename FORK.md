@@ -204,3 +204,18 @@ add a note saying so.
   daemon endpoints, so upstream nodes keep working; the daemon's per-server
   schedules are unchanged. The JS API client gains `client/api/src/automations.js`.
   Merged into `v3` on 2026-12-15.
+
+### BeaconLabs integration
+
+- Optional, disabled-by-default integration with the BeaconLabsVelocity proxy
+  plugin under `/api/beaconlabs` (`beaconlabs/`, `web/api/beaconlabs.go`):
+  reads and writes the plugin's MariaDB database with parameterized queries,
+  runs validated plugin commands on the proxy console, reads/edits the
+  plugin's YAML files (secrets redacted) and filters its log lines. Everything
+  goes through the upstream daemon API, so upstream daemons keep working.
+- New table `fugu_beaconlabs_settings` (additive migration
+  `fugu-beaconlabs-20261215-settings`); the database password is stored
+  AES-GCM sealed and never returned. Read-only safety mode is on by default.
+- New global scopes `beaconlabs.view`, `beaconlabs.ips.view`,
+  `beaconlabs.manage`, `beaconlabs.settings`. See
+  `docs/features/beaconlabs.md`.

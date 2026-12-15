@@ -51,13 +51,20 @@
     "server-backup-view": "View and download backups",
     "server-backup-create": "Create a new backup",
     "server-backup-restore": "Restore server from a backup",
-    "server-backup-delete": "Delete a backup"
+    "server-backup-delete": "Delete a backup",
+    "beaconlabs-view": "View BeaconLabs data, config and logs",
+    "beaconlabs-ips-view": "View IP addresses in BeaconLabs",
+    "beaconlabs-manage": "Run BeaconLabs actions and edit its config",
+    "beaconlabs-settings": "Configure the BeaconLabs integration"
   },
   "hint": {
     "admin": "Grants all permissions",
     "login": "Allows the user to log in",
     "self-edit": "Lets the user change their password, update their email and manage 2FA for their account",
-    "settings-edit": "Allows editing global panel settings like master url, email integration etc"
+    "settings-edit": "Allows editing global panel settings like master url, email integration etc",
+    "beaconlabs-ips-view": "Shows players' IP history and the anti-abuse IP cache",
+    "beaconlabs-manage": "Allows punishing players, changing reports, whitelist and maintenance, and editing the plugin's config files",
+    "beaconlabs-settings": "Allows changing the proxy servers, database credentials and read-only mode"
   },
   "ServersEdit": "Edit the server",
   "ServersInstall": "Install the server",
