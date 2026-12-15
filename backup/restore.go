@@ -342,12 +342,15 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 	if oldL.BaseDir != filepath.Dir(oldL.ConfigPath) {
 		mapper = append(mapper, PathMapping{From: oldL.BaseDir, To: newBase})
 	}
+	// explicitly requested locations, applied even when config.json relies on defaults
+	explicit := map[string]string{}
 	if opts.LogsDir != "" {
 		abs, err := filepath.Abs(opts.LogsDir)
 		if err != nil {
 			return nil, err
 		}
 		mapper = append(mapper, PathMapping{From: oldL.Logs, To: abs})
+		explicit[KeyLogs] = abs
 	}
 	if opts.WebDir != "" {
 		abs, err := filepath.Abs(opts.WebDir)
@@ -355,6 +358,7 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 			return nil, err
 		}
 		mapper = append(mapper, PathMapping{From: oldL.WebFiles, To: abs})
+		explicit[KeyWebFiles] = abs
 	}
 	plan.Mappings = mapper
 	relocateUnmapped := opts.RelocateUnmapped || newRoot != oldL.DataRoot || newConfigPath != oldL.ConfigPath
@@ -378,6 +382,10 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		KeySftpKey: oldL.SftpKey, KeyWebFiles: oldL.WebFiles, KeyEmailTemplates: oldL.EmailTemplates, KeyLogs: oldL.Logs,
 	}
 	for _, key := range sortedKeys(oldPaths) {
+		if v, ok := explicit[key]; ok {
+			setPath(key, v)
+			continue
+		}
 		raw := oldCfg.GetString(key)
 		if raw == "" || !filepath.IsAbs(raw) {
 			continue // relative (or default) values follow the new root / base dir automatically
