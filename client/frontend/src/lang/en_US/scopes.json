@@ -50,7 +50,11 @@
     "server-backup-view": "View and download backups",
     "server-backup-create": "Create a new backup",
     "server-backup-restore": "Restore server from a backup",
-    "server-backup-delete": "Delete a backup"
+    "server-backup-delete": "Delete a backup",
+    "server-backup-schedule": "Edit the backup schedule and retention",
+    "backups-targets-view": "View backup targets",
+    "backups-targets-edit": "Create/Edit/Delete backup targets",
+    "backups-panel": "Manage and download panel backups"
   },
   "hint": {
     "admin": "Grants all permissions",
