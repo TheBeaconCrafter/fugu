@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds a .deb the same way the pufferpanel/build-deb GitHub action used by
-# .github/workflows/build.yml does: the maintainer scripts are inlined into the action's
+# Builds a .deb the same way the pufferpanel/build-deb GitHub action used by upstream
+# .github/workflows/build.yml does (only the upstream package uses it now): the maintainer scripts are inlined into the action's
 # preinst/postinst/prerm/postrm templates (install vs upgrade dispatch included),
 # every file under /etc becomes a conffile, and dpkg-deb -Zxz builds the package.
 #

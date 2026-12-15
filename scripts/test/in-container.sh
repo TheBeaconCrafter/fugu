@@ -109,8 +109,8 @@ mkdir -p /etc/fugu /usr/share/fugu
 cp "$SRC/systemd/fugu/config.fugu.json" /etc/fugu/config.json
 cp "$SRC/systemd/servicefiles/fugu.service" /lib/systemd/system/
 install -m 0755 "$SRC/scripts/migrate-from-pufferpanel.sh" "$SRC/scripts/rollback-to-pufferpanel.sh" /usr/share/fugu/
-sh "$SRC/systemd/fugu/scripts/preinstall.sh"
-sh "$SRC/systemd/fugu/scripts/postinstall.sh" | tee /tmp/postinstall.out
+sh "$SRC/packaging/scripts/preinstall.sh" install
+sh "$SRC/packaging/scripts/postinstall.sh" configure | tee /tmp/postinstall.out
 check "postinstall points at the migration script" contains /tmp/postinstall.out migrate-from-pufferpanel.sh
 check "fugu user exists" getent passwd fugu
 check "fugu data root has no skeleton files" test ! -e /var/lib/fugu/.profile
@@ -212,7 +212,8 @@ check "fugu answers" wait_http
 check "safety backup of the replaced fugu data exists" test -n "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
 
 step "package pre-upgrade backup"
-sh "$SRC/systemd/fugu/scripts/preupgrade.sh"
+# the package preinst on upgrade (stops fugu, backs up with the installed binary)
+sh "$SRC/packaging/scripts/preinstall.sh" upgrade 0.0.0
 check "pre-upgrade backup written" test -n "$(ls /var/backups/fugu/pre-upgrade-*.tar.gz 2>/dev/null)"
 for f in /var/backups/fugu/pre-upgrade-*.tar.gz; do
 	check "pre-upgrade backup $f verifies" fugu backup verify "$f"

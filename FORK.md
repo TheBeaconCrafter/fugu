@@ -73,8 +73,16 @@ add a note saying so.
 - `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
   for Debian hosts, with automatic rollback, and an end-to-end test in
   `scripts/test/`.
-- A separate `fugu` Debian package (`systemd/fugu/`,
-  `systemd/servicefiles/fugu.service`), built in CI next to the `pufferpanel`
+- A separate `fugu` package (`packaging/`, `systemd/fugu/`,
+  `systemd/servicefiles/fugu.service`), see Packaging below.
+
+### Packaging
+
+- `.deb` and `.rpm` packages named `fugu` (amd64, arm64) from a single nfpm
+  definition (`packaging/nfpm.yaml`) replace upstream's separate deb/rpm build
+  actions. Install paths, user and unit are `fugu`; the packages coexist with
+  `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
+  Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
   package.
 
 ### Performance and cleanup

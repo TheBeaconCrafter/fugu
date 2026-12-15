@@ -8,8 +8,8 @@
 # 1. builds the real upstream PufferPanel binary from UPSTREAM_REF (default 296930ac, the
 #    last upstream commit this fork is based on; `git archive`, no extra worktree) and Fugu
 #    from the working tree, both in golang:1.27-bookworm (cgo sqlite, glibc of bookworm)
-# 2. packages both as .deb exactly like .github/workflows/build.yml does (same folders,
-#    config, unit, maintainer scripts; build-deb.sh reproduces the build-deb action)
+# 2. packages upstream as .deb like upstream's build.yml did (build-deb.sh reproduces the
+#    build-deb action) and Fugu with the real nfpm definition (packaging/nfpm.yaml)
 # 3. per distribution: boots a container with real systemd as PID 1 and runs e2e.sh
 #
 # systemd runs without --privileged: it needs a writable cgroup2 tree, given with
@@ -30,6 +30,7 @@ E2E_DISTROS=${E2E_DISTROS:-debian:bookworm ubuntu:24.04}
 E2E_DIST=${E2E_DIST:-$repo/client/frontend/dist}
 E2E_MEMORY=${E2E_MEMORY:-1g}
 GO_IMAGE=${GO_IMAGE:-golang:1.27-bookworm}
+NFPM_IMAGE=${NFPM_IMAGE:-goreleaser/nfpm:v2.49.2}
 work=$(mktemp -d "${TMPDIR:-/tmp}/fugu-e2e.XXXXXX")
 containers=()
 
@@ -85,7 +86,7 @@ go_build "$work/upstream" pufferpanel 3.0.0-e2e "$upstream_sha"
 say "building Fugu ($GO_IMAGE)"
 go_build "$repo" fugu 0.0.0-e2e "$fugu_sha"
 
-say "packaging pufferpanel_3.0.0-e2e and fugu_0.0.0-e2e .deb (layout of .github/workflows/build.yml)"
+say "packaging pufferpanel_3.0.0-e2e (upstream layout) and fugu 0.0.0-e2e (packaging/nfpm.yaml) .deb"
 docker run --rm -v "$work":/w -v "$repo":/repo:ro -v "$here":/e2e:ro debian:bookworm bash -euc "
 	cd /w/upstream
 	D=/w/DEBBUILD
@@ -97,17 +98,15 @@ docker run --rm -v "$work":/w -v "$repo":/repo:ro -v "$here":/e2e:ro debian:book
 	cp systemd/servicefiles/apparmor.conf \$D/etc/apparmor.d/pufferpanel
 	bash /e2e/build-deb.sh \$D pufferpanel 3.0.0-e2e $arch /w/upstream/systemd/scripts /w/debs
 
+	mkdir -p /w/fuguctx/out/build/linux_$arch
 	cd /repo
-	F=/w/FUGUBUILD
-	mkdir -p \$F/usr/sbin \$F/usr/share/fugu \$F/etc/fugu \$F/lib/systemd/system \$F/etc/apparmor.d \
-		\$F/var/lib/fugu/binaries \$F/var/log/fugu \$F/var/www/fugu
-	cp systemd/fugu/config.fugu.json \$F/etc/fugu/config.json
-	cp /w/bin/fugu \$F/usr/sbin/fugu
-	cp systemd/servicefiles/fugu.service \$F/lib/systemd/system/fugu.service
-	cp systemd/servicefiles/fugu-apparmor.conf \$F/etc/apparmor.d/fugu
-	install -m 0755 scripts/migrate-from-pufferpanel.sh scripts/rollback-to-pufferpanel.sh \$F/usr/share/fugu/
-	bash /e2e/build-deb.sh \$F fugu 0.0.0-e2e $arch /repo/systemd/fugu/scripts /w/debs
+	cp -R packaging systemd scripts LICENSE NOTICE /w/fuguctx/
+	cp /w/bin/fugu /w/fuguctx/out/build/linux_$arch/fugu
 "
+# fugu: the real package definition CI uses (packaging/nfpm.yaml), fed the binary built above
+docker run --rm -v "$work/fuguctx":/src -w /src -e VERSION=0.0.0-e2e -e ARCH="$arch" "$NFPM_IMAGE" \
+	pkg -f packaging/nfpm.yaml -p deb -t out/ >/dev/null
+cp "$work"/fuguctx/out/fugu_*.deb "$work/debs/"
 
 failed=()
 for distro in $E2E_DISTROS; do

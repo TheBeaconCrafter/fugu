@@ -71,11 +71,11 @@ jobs:
 
       - name: yarn install, build
         run: |
-          npm install -g yarn
-          yarn install
-          env VITE_CHECK_ENV="true" yarn build
+          yarn install --frozen-lockfile
+          yarn build
         env:
           CI: true
+          VITE_CHECK_ENV: "true"
         working-directory: client
           
       - name: Download APT packages
@@ -93,7 +93,7 @@ jobs:
 
       - name: Build AMD64
         run: |
-          go build -o build-artifacts/pufferpanel_x64 -v github.com/pufferpanel/pufferpanel/v3/cmd
+          go build -o build-artifacts/fugu_x64 -v ./cmd
           go build -o build-artifacts/templatetester_x64 -v github.com/pufferpanel/pufferpanel/v3/tools/templatetester
         env:
           GOOS: linux
@@ -101,7 +101,7 @@ jobs:
 
       - name: Build ARM64
         run: |
-          go build -o build-artifacts/pufferpanel_arm64 -v github.com/pufferpanel/pufferpanel/v3/cmd
+          go build -o build-artifacts/fugu_arm64 -v ./cmd
           go build -o build-artifacts/templatetester_arm64 -v github.com/pufferpanel/pufferpanel/v3/tools/templatetester
         env:
           GOOS: linux
@@ -120,9 +120,11 @@ jobs:
         run: |
           build-artifacts/templatetester_x64 --print
 
+      # run-template-tester.yml needs the upstream self-hosted runners, so only dispatch
+      # there. On the fork the tool binaries are still built and uploaded.
       - name: Trigger tests
         id: trigger
-        if: ${{ ! inputs.no-run-tool }}
+        if: ${{ ! inputs.no-run-tool && github.repository_owner == 'pufferpanel' }}
         uses: peter-evans/repository-dispatch@v2
         with:
           event-type: template-tester
