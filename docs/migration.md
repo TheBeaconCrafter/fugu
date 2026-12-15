@@ -9,6 +9,10 @@ The CLI help is the full reference: `fugu backup --help`,
 `fugu backup <create|verify|restore> --help`, `fugu migrate --help` and
 `/usr/share/fugu/migrate-from-pufferpanel.sh --help`.
 
+In short: `sudo fugu migrate` switches a packaged install from
+`pufferpanel.service` to `fugu.service` with a backup and automatic rollback;
+`fugu migrate --copy-only` only copies the data (offline mode).
+
 ## Supported source versions
 
 - PufferPanel **v3.x**: supported.
@@ -36,43 +40,83 @@ When no `--config` is given, Fugu looks for its config in this order:
 `/etc/pufferpanel/config.json`, `./config.json`. `FUGU_*` environment variables
 override the matching `PUFFER_*` ones, which keep working.
 
-## Debian / Ubuntu: the migration script
+## Packaged installs: `fugu migrate`
 
-This is the recommended path for a host with the official PufferPanel package.
+This is the recommended path for a host where PufferPanel runs as the
+packaged `pufferpanel.service` (Debian/Ubuntu `.deb`, or the `.rpm`).
 
-1. Install the `fugu` `.deb` package. There are no published releases; the
-   package is built by `.github/workflows/build.yml` as
-   `fugu_<version>_<arch>.deb`. Installing it does not start Fugu and does not
-   touch PufferPanel. It installs `/usr/sbin/fugu`, `fugu.service`, an empty
-   Fugu config in `/etc/fugu` and the scripts in `/usr/share/fugu/`.
+1. Install the `fugu` package (see [install.md](install.md)). Installing it
+   does not start Fugu and does not touch PufferPanel. It installs
+   `/usr/sbin/fugu`, `fugu.service`, an empty Fugu config in `/etc/fugu` and
+   the scripts in `/usr/share/fugu/`.
 2. Check what would happen:
 
    ```sh
-   sudo /usr/share/fugu/migrate-from-pufferpanel.sh --dry-run
+   sudo fugu migrate --dry-run
    ```
 
-3. Run it:
+3. Run it (asks for confirmation; `--yes` for unattended runs):
 
    ```sh
-   sudo /usr/share/fugu/migrate-from-pufferpanel.sh
+   sudo fugu migrate
    ```
 
-The script:
+By default `fugu migrate` hands the whole switch-over to systemd. It runs the
+migration script that is built into the binary (the same script as
+`/usr/share/fugu/migrate-from-pufferpanel.sh`, so both give the same result).
+The process is replaced by the script, so Ctrl-C, SIGTERM or a lost SSH
+session go straight to its rollback trap. The script:
 
-1. checks the machine: root, systemd, a PufferPanel install, and free disk
-   space of at least twice the data size;
-2. stops `pufferpanel.service`;
-3. runs `fugu migrate`, which always writes a full backup to
+1. checks the machine: root, systemd, a PufferPanel install with its
+   `pufferpanel.service` unit, `fugu.service` installed and not running, and
+   free disk space of at least twice the data size; it takes the lock
+   `/run/fugu-migrate.lock`, so only one switch-over runs at a time;
+2. stops `pufferpanel.service` and checks that it shut down cleanly
+   (`ActiveState=inactive`, `Result=success`). A crash, a kill after a stop
+   timeout or any other unclean stop aborts before anything is copied, and
+   PufferPanel is started again;
+3. runs `fugu migrate --copy-only`, which always writes a full backup to
    `/var/backups/fugu` first, then copies everything to the Fugu paths and
    runs the database migrations on the copy;
 4. verifies the backup (`fugu backup verify`);
-5. disables `pufferpanel.service`, enables and starts `fugu.service`;
-6. waits until `http://127.0.0.1:<port>/api/config` answers (port from the
-   Fugu config).
+5. disables `pufferpanel.service` (only if it was enabled), enables and starts
+   `fugu.service`;
+6. waits until `http://<web.host>/api/config` answers. The copied
+   `config.json` keeps every PufferPanel setting except the paths, so Fugu
+   listens on the same address and port as PufferPanel did (`0.0.0.0` and
+   `::` are checked on `127.0.0.1`), and the panel stays reachable under the
+   same URL.
 
-If anything fails after PufferPanel was stopped, the script rolls back on its
-own: Fugu is stopped and disabled, and PufferPanel is enabled and started
-again.
+If anything fails after PufferPanel was stopped, or the run is interrupted,
+the script rolls back on its own: Fugu is stopped, its failed state is
+cleared, it is disabled again (unless it was enabled before), PufferPanel is
+re-enabled if it was enabled and started if it was running. The migration is
+marked as rolled back, so the next run copies the current data again. The Fugu
+copy is left in `/var/lib/fugu` for inspection.
+
+`fugu migrate` flags in this mode: `--dry-run`, `-y`/`--yes`, `--force`,
+`--from-config`, `--from-base-dir`, `--backup-dir`, `--service`,
+`--include-cache`, `--health-url`, `--health-timeout` (default 90 seconds).
+Custom target paths (`--to-config`, `--to-root`, `--to-logs`, `--to-web`),
+`--owner` and `--skip-db-upgrade` are refused here, because the `fugu`
+service expects the packaged layout; use `--copy-only` for those.
+`--stop-service=false` is refused as well: the handoff always stops
+PufferPanel.
+
+If PufferPanel has no systemd unit (a container, a hand-made install, a
+stopped machine) the handoff refuses to start and points to `--copy-only`, see
+[Offline copy](#offline-copy-fugu-migrate---copy-only).
+
+### The script directly
+
+The packaged script can also be run by hand. It takes a few options that
+`fugu migrate` does not pass on, such as `--keep-pufferpanel-running` and
+custom target paths:
+
+```sh
+sudo /usr/share/fugu/migrate-from-pufferpanel.sh --dry-run
+sudo /usr/share/fugu/migrate-from-pufferpanel.sh
+```
 
 Options:
 
@@ -110,18 +154,19 @@ meantime stay in Fugu's copy. Other options: `--pufferpanel-config`,
 The rollback script also runs `fugu migrate --mark-rolled-back`, so running
 the migration again later copies the current PufferPanel data again.
 
-## `fugu migrate` on its own
+## Offline copy: `fugu migrate --copy-only`
 
-The script is a wrapper around `fugu migrate`, which also works without the
-Debian package or systemd:
+`--copy-only` copies the data without touching any service. Use it without
+systemd, for a PufferPanel install that is not running, to prepare a copy on
+another machine, or for custom target paths:
 
 ```sh
-fugu migrate --dry-run
-fugu migrate --stop-service
+fugu migrate --copy-only --dry-run
+fugu migrate --copy-only --stop-service
 ```
 
 Steps: detect the install (`--from-config`), optionally stop the PufferPanel
-service (`--stop-service`, `--service`), always write a full backup first
+service (`--stop-service`, `--service`; nothing is started again afterwards), always write a full backup first
 (`--backup-dir`), copy config, database and data to `--to-config`,
 `--to-root`, `--to-logs` and `--to-web`, then run the database migrations on
 the copy (skip with `--skip-db-upgrade`). The download cache is only copied

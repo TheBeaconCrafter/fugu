@@ -34,10 +34,14 @@ safety backup of what is about to be replaced.
 ## Migrating a Debian/Ubuntu PufferPanel install
 
 1. Install the `fugu` package (it does not start the service).
-2. Run `/usr/share/fugu/migrate-from-pufferpanel.sh --dry-run`, then without `--dry-run`.
+2. Run `sudo fugu migrate --dry-run`, then without `--dry-run`. `fugu migrate` runs this
+   script, embedded in the binary (`scripts/migration.go`), and passes its flags on;
+   `/usr/share/fugu/migrate-from-pufferpanel.sh` can also be run directly.
 
 The script checks the machine (root, systemd, PufferPanel present, free disk space of at
-least twice the data size), stops `pufferpanel.service`, runs `fugu migrate` (which always
+least twice the data size; lock `/run/fugu-migrate.lock`), stops `pufferpanel.service` and
+requires a clean stop (`ActiveState=inactive`, `Result=success`), runs
+`fugu migrate --copy-only` (which always
 writes a full backup to `/var/backups/fugu` first and copies everything to `/etc/fugu`,
 `/var/lib/fugu`, `/var/log/fugu`, `/var/www/fugu`), verifies the backup, disables
 `pufferpanel.service`, enables and starts `fugu.service` and waits for
@@ -55,7 +59,8 @@ Running the migration again after a rollback copies the current PufferPanel data
 External MySQL/PostgreSQL databases are shared by both installs rather than copied (the
 schema is unchanged); the backup holds a JSON lines export of them.
 
-`fugu migrate` can also be used on its own, see `fugu migrate --help`.
+`fugu migrate --copy-only` copies without switching services (offline mode, custom paths),
+see `fugu migrate --help`.
 
 ## Tests
 

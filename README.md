@@ -104,9 +104,10 @@ the help list hides, `runService`, `user`, `db`, `version`) Fugu adds
 Fugu reads PufferPanel v3 data as-is. `fugu migrate` takes a full backup,
 then copies a PufferPanel install to Fugu's own paths (`/etc/fugu`,
 `/var/lib/fugu`, ...) without modifying the original, so you can roll back.
-On Debian/Ubuntu, the `fugu` package ships
-`/usr/share/fugu/migrate-from-pufferpanel.sh`, which does the whole switch
-including the systemd services, and `rollback-to-pufferpanel.sh`.
+On a packaged install, `sudo fugu migrate` does the whole switch from
+`pufferpanel.service` to `fugu.service`, with automatic rollback;
+`fugu migrate --copy-only` only copies the data. The package also ships
+`/usr/share/fugu/rollback-to-pufferpanel.sh`.
 `fugu backup create|verify|restore` handles full backups. See
 [docs/migration.md](docs/migration.md).
 

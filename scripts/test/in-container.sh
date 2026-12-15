@@ -122,7 +122,7 @@ if "$MIGRATE" --bogus >/tmp/out 2>&1; then bad "unknown option accepted"; fi
 check "unknown option is reported" contains /tmp/out "unknown option"
 
 step "dry run"
-"$MIGRATE" --dry-run | tee /tmp/dry.out
+fugu migrate --dry-run | tee /tmp/dry.out
 check "dry run lists the steps" contains /tmp/dry.out "dry run, these steps would follow"
 check "dry run shows the config rewrite" contains /tmp/dry.out "/var/lib/fugu"
 check "pufferpanel still running" active pufferpanel
@@ -130,8 +130,19 @@ check "fugu not running" inactive fugu
 check "no migration state written" test ! -e /etc/fugu/migrated-from-pufferpanel.json
 check "no backup written" test -z "$(ls -A /var/backups/fugu)"
 
+step "an unclean shutdown must not start a copy"
+touch "$STATE/unclean-pufferpanel"
+if fugu migrate --yes >/tmp/unclean.out 2>&1; then bad "unclean stop accepted"; fi
+rm -f "$STATE/unclean-pufferpanel"
+check "reports unclean stop" contains /tmp/unclean.out "did not shut down cleanly"
+check "source restarted after failed stop" active pufferpanel
+check "unclean stop left no copy" test ! -e /etc/fugu/migrated-from-pufferpanel.json
+if fugu migrate --yes --to-config /tmp/other.json >/tmp/custom.out 2>&1; then bad "custom target accepted"; fi
+check "custom layout requires copy-only" contains /tmp/custom.out "require --copy-only"
+check "source still running" active pufferpanel
+
 step "happy path"
-"$MIGRATE" --yes | tee /tmp/happy.out
+fugu migrate --yes | tee /tmp/happy.out
 check "fugu running" active fugu
 check "fugu enabled" enabled fugu
 check "pufferpanel stopped" inactive pufferpanel
@@ -194,7 +205,7 @@ check "PufferPanel files untouched" cmp -s /tmp/pp-before /tmp/pp-after
 
 step "failed health check rolls back automatically"
 # point the health check at a port nothing listens on
-if "$MIGRATE" --yes --health-url http://127.0.0.1:1/ --health-timeout 4 >/tmp/hc.out 2>&1; then
+if fugu migrate --yes --health-url http://127.0.0.1:1/ --health-timeout 4 >/tmp/hc.out 2>&1; then
 	cat /tmp/hc.out
 	bad "migration reported success although the health check failed"
 fi

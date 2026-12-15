@@ -91,6 +91,13 @@ cat)
 	[ -f "$unit_file" ] || { echo "No files found for $unit.service." >&2; exit 1; }
 	cat "$unit_file"
 	;;
+show)
+	case "${args[3]}" in
+	ActiveState) if pid_alive; then echo active; else echo inactive; fi ;;
+	Result) if [ -e "$STATE/unclean-$unit" ]; then echo timeout; else echo success; fi ;;
+	*) exit 1 ;;
+	esac
+	;;
 is-active)
 	if pid_alive; then say active; exit 0; fi
 	say inactive

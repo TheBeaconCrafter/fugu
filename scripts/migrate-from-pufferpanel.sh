@@ -21,6 +21,7 @@ SYSTEMD_CHECK_DIR=${FUGU_SYSTEMD_CHECK_DIR:-/run/systemd/system}
 
 FROM_CONFIG=/etc/pufferpanel/config.json
 PP_SERVICE=pufferpanel
+COPY_ARGS=(--copy-only)
 FUGU_SERVICE=fugu
 TO_CONFIG=/etc/fugu/config.json
 TO_ROOT=/var/lib/fugu
@@ -54,6 +55,9 @@ Options:
                              stop it for the switch-over (shorter downtime; changes made
                              during the copy are not carried over)
   --force                    re-copy even if a migration was already completed
+  --service NAME             source systemd service (default pufferpanel)
+  --from-base-dir PATH       base for relative paths in the source config
+  --include-cache            copy the download cache
   --from-config PATH         PufferPanel config (default $FROM_CONFIG)
   --to-config PATH           Fugu config (default $TO_CONFIG)
   --to-root PATH             Fugu data root (default $TO_ROOT)
@@ -83,6 +87,9 @@ while [ $# -gt 0 ]; do
 	-y | --yes) ASSUME_YES=1 ;;
 	--keep-pufferpanel-running) KEEP_RUNNING=1 ;;
 	--force) FORCE=1 ;;
+	--service) need_arg "$@"; PP_SERVICE=${2%.service}; shift ;;
+	--from-base-dir) need_arg "$@"; COPY_ARGS+=(--from-base-dir "$2"); shift ;;
+	--include-cache) COPY_ARGS+=(--include-cache) ;;
 	--from-config) need_arg "$@"; FROM_CONFIG=$2; shift ;;
 	--to-config) need_arg "$@"; TO_CONFIG=$2; shift ;;
 	--to-root) need_arg "$@"; TO_ROOT=$2; shift ;;
@@ -102,11 +109,15 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
+case "$PP_SERVICE" in
+'' | -* | fugu | *[!a-zA-Z0-9_.@-]*) die "invalid PufferPanel service name" ;;
+esac
+
 case "$HEALTH_TIMEOUT" in
 '' | *[!0-9]*) die "--health-timeout must be a number of seconds" ;;
 esac
 
-sc() { "$SYSTEMCTL" "$@"; }
+sc() { "$SYSTEMCTL" "$@" 9>&-; }
 
 unit_known() { sc cat "$1.service" >/dev/null 2>&1; }
 
@@ -230,7 +241,13 @@ trap cleanup EXIT
 
 # ---------------------------------------------------------------- preflight
 log "preflight checks"
+# Protect the whole stop/copy/start sequence, including rollback. The Go
+# archive lock alone ends before the service switch.
 [ "$(id -u)" -eq 0 ] || die "must be run as root"
+if [ "$DRY_RUN" -eq 0 ]; then
+	exec 9>/run/fugu-migrate.lock || die "cannot open migration lock"
+	flock -n 9 || die "another migration is running or flock is unavailable"
+fi
 command -v "$SYSTEMCTL" >/dev/null 2>&1 || die "systemctl not found, this script needs systemd"
 [ -d "$SYSTEMD_CHECK_DIR" ] || die "systemd is not running ($SYSTEMD_CHECK_DIR missing)"
 [ -x "$FUGU_BIN" ] || die "fugu binary not found at $FUGU_BIN (install the fugu package first)"
@@ -240,11 +257,11 @@ if unit_known "$PP_SERVICE"; then
 	sc is-active --quiet "$PP_SERVICE" && PP_WAS_ACTIVE=1
 	sc is-enabled --quiet "$PP_SERVICE" && PP_WAS_ENABLED=1
 else
-	warn "$PP_SERVICE.service not found, continuing without stopping it"
+	die "$PP_SERVICE.service not found; use fugu migrate --copy-only for offline data"
 fi
 sc is-enabled --quiet "$FUGU_SERVICE" && FUGU_WAS_ENABLED=1
 
-migrate_args=(--from-config "$FROM_CONFIG" --to-config "$TO_CONFIG" --to-root "$TO_ROOT"
+migrate_args=("${COPY_ARGS[@]}" --from-config "$FROM_CONFIG" --to-config "$TO_CONFIG" --to-root "$TO_ROOT"
 	--to-logs "$TO_LOGS" --to-web "$TO_WEB" --backup-dir "$BACKUP_DIR" --service "$PP_SERVICE")
 [ "$FORCE" -eq 1 ] && migrate_args+=(--force)
 
@@ -320,11 +337,18 @@ if [ "$ASSUME_YES" -eq 0 ]; then
 	esac
 fi
 
+stop_source() {
+	sc stop "$PP_SERVICE" || fail "could not stop $PP_SERVICE"
+	[ "$(sc show "$PP_SERVICE" -p ActiveState --value)" = inactive ] &&
+		[ "$(sc show "$PP_SERVICE" -p Result --value)" = success ] ||
+		fail "$PP_SERVICE did not shut down cleanly"
+}
+
 # ---------------------------------------------------------------- migrate
 if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 0 ]; then
 	log "stopping $PP_SERVICE"
 	ROLLBACK_ARMED=1
-	sc stop "$PP_SERVICE" || fail "could not stop $PP_SERVICE"
+	stop_source
 fi
 
 log "running fugu migrate (a full backup is written to $BACKUP_DIR first)"
@@ -348,7 +372,7 @@ fi
 ROLLBACK_ARMED=1
 if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 1 ]; then
 	log "stopping $PP_SERVICE"
-	sc stop "$PP_SERVICE" || fail "could not stop $PP_SERVICE"
+	stop_source
 fi
 if [ "$PP_WAS_ENABLED" -eq 1 ]; then
 	log "disabling $PP_SERVICE"

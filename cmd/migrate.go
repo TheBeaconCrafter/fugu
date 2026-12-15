@@ -2,27 +2,28 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
+	"strconv"
+	"syscall"
 
 	"github.com/pufferpanel/pufferpanel/v3/backup"
+	"github.com/pufferpanel/pufferpanel/v3/scripts"
 	"github.com/spf13/cobra"
 )
 
 var migrateCmd = &cobra.Command{
 	Use:   "migrate",
 	Short: "Migrate an existing PufferPanel installation to Fugu",
-	Long: `One-shot migration of a PufferPanel installation into Fugu's layout.
+	Long: `Migrate a packaged PufferPanel installation using systemd.
+After confirmation, stop PufferPanel, back up its configuration and data,
+copy to Fugu's layout, verify the backup, then enable and start Fugu.
+If startup or the health check fails, restore the prior service state.
+The original files stay in place. External databases remain shared.
 
-Steps:
-  1. detect the installation (--from-config, default /etc/pufferpanel/config.json)
-  2. optionally stop pufferpanel.service (--stop-service)
-  3. always write a full backup first (--backup-dir, default /var/backups/fugu)
-  4. copy config, database and all data to /etc/fugu, /var/lib/fugu, /var/log/fugu,
-     /var/www/fugu, rewriting every path in config.json
-  5. run the database migrations on the copy (schema stays PufferPanel compatible)
-
-The PufferPanel installation is only read, so rolling back is: stop fugu, start
-pufferpanel. Re-running after success does nothing; re-running after an interruption
-resumes. External MySQL/PostgreSQL databases are shared, not copied.`,
+Use --dry-run for preflight, --yes for unattended handoff, or --copy-only
+for offline migration without switching services. Custom target layouts
+and skipping database upgrades require --copy-only.`,
 	Args:        cobra.NoArgs,
 	Run:         runMigrate,
 	Annotations: map[string]string{skipConfigLoadAnnotation: "true"},
@@ -31,6 +32,9 @@ resumes. External MySQL/PostgreSQL databases are shared, not copied.`,
 var migrateOpts backup.MigrateOptions
 var migrateOwner string
 var migrateMarkRolledBack bool
+var copyOnly, migrateYes bool
+var healthURL string
+var healthTimeout uint
 
 func init() {
 	f := migrateCmd.Flags()
@@ -42,7 +46,11 @@ func init() {
 	f.StringVar(&migrateOpts.ToWeb, "to-web", backup.DefaultFuguWeb, "Fugu panel.web.files folder")
 	f.StringVar(&migrateOpts.BackupDir, "backup-dir", backup.DefaultFuguBackupDir, "folder for the pre-migration backup")
 	f.BoolVar(&migrateOpts.IncludeCache, "include-cache", false, "also copy the download cache")
-	f.BoolVar(&migrateOpts.StopService, "stop-service", false, "stop the PufferPanel service before copying")
+	f.BoolVar(&copyOnly, "copy-only", false, "copy without switching services")
+	f.BoolVarP(&migrateYes, "yes", "y", false, "confirm the systemd handoff without prompting")
+	f.StringVar(&healthURL, "health-url", "", "override the health check URL (default: web.host + /api/config)")
+	f.UintVar(&healthTimeout, "health-timeout", 90, "seconds to wait for Fugu to respond")
+	f.BoolVar(&migrateOpts.StopService, "stop-service", false, "also stop PufferPanel in --copy-only mode (automatic during handoff)")
 	f.StringVar(&migrateOpts.ServiceName, "service", backup.DefaultPufferPanelService, "systemd service of the PufferPanel installation")
 	f.StringVar(&migrateOwner, "owner", "auto", "owner user[:group] of the migrated files; auto = fugu:fugu when running as root and the user exists, empty = keep")
 	f.BoolVar(&migrateOpts.Force, "force", false, "migrate again although already done, or replace unrelated data in the target (a safety backup is taken first)")
@@ -65,6 +73,15 @@ func runMigrate(cmd *cobra.Command, args []string) {
 		fmt.Printf("Marked the migration in %s as rolled back\n", statePath)
 		return
 	}
+	if !copyOnly {
+		if cmd.Flags().Changed("stop-service") && !migrateOpts.StopService {
+			fail("use --copy-only to migrate without stopping PufferPanel")
+		}
+		if err := handoff(migrateOpts); err != nil {
+			fail("cannot switch services: %s", err)
+		}
+		return
+	}
 	opts := migrateOpts
 	opts.Owner = migrateOwner
 	if opts.Owner == "auto" {
@@ -82,4 +99,66 @@ func runMigrate(cmd *cobra.Command, args []string) {
 		fail("migration failed, the PufferPanel installation was not modified: %s", err)
 	}
 	fmt.Print(rep.Text())
+}
+
+// handoffSettings are the CLI flags of the systemd handoff that are not part
+// of backup.MigrateOptions.
+type handoffSettings struct {
+	exe           string
+	owner         string
+	yes           bool
+	healthURL     string
+	healthTimeout uint
+}
+
+// handoffArgs builds the argv for running the embedded migration script with
+// bash. The script runs the copy itself through `<exe> migrate --copy-only`.
+// User input only travels as separate arguments, never inside the script text.
+func handoffArgs(o backup.MigrateOptions, h handoffSettings) ([]string, error) {
+	if o.ToConfig != backup.DefaultFuguConfig || o.ToRoot != backup.DefaultFuguRoot ||
+		o.ToLogs != backup.DefaultFuguLogs || o.ToWeb != backup.DefaultFuguWeb ||
+		o.SkipDBUpgrade || h.owner != "auto" {
+		return nil, fmt.Errorf("custom targets, --owner and --skip-db-upgrade require --copy-only")
+	}
+	args := []string{"bash", "-c", scripts.Migration, "/usr/share/fugu/migrate-from-pufferpanel.sh",
+		"--fugu-bin", h.exe, "--from-config", o.FromConfig, "--backup-dir", o.BackupDir,
+		"--service", o.ServiceName, "--health-timeout", strconv.FormatUint(uint64(h.healthTimeout), 10)}
+	if o.FromBaseDir != "" {
+		args = append(args, "--from-base-dir", o.FromBaseDir)
+	}
+	if h.healthURL != "" {
+		args = append(args, "--health-url", h.healthURL)
+	}
+	if o.IncludeCache {
+		args = append(args, "--include-cache")
+	}
+	if o.DryRun {
+		args = append(args, "--dry-run")
+	}
+	if o.Force {
+		args = append(args, "--force")
+	}
+	if h.yes {
+		args = append(args, "--yes")
+	}
+	return args, nil
+}
+
+// handoff replaces the CLI process with the migration script, so that
+// signals reach the script's rollback traps directly.
+func handoff(o backup.MigrateOptions) error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	args, err := handoffArgs(o, handoffSettings{exe: exe, owner: migrateOwner, yes: migrateYes,
+		healthURL: healthURL, healthTimeout: healthTimeout})
+	if err != nil {
+		return err
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		return fmt.Errorf("bash not found: %w", err)
+	}
+	return syscall.Exec(bash, args, os.Environ())
 }

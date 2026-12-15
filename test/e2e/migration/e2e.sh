@@ -22,7 +22,7 @@ set -euo pipefail
 
 MIGRATE=/usr/share/fugu/migrate-from-pufferpanel.sh
 ROLLBACK=/usr/share/fugu/rollback-to-pufferpanel.sh
-BASE=http://127.0.0.1:8080
+BASE=http://127.0.0.1:8187
 ADMIN_USER='admin'
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASS='Upstream-Admin-Pass-1!'
@@ -219,7 +219,7 @@ dump_unit pufferpanel.service
 # this container has no user namespaces for the server sandbox (unshare), so turn it off
 # the way an admin would, in the config; the migration has to carry the setting over
 # (PufferPanel rewrites the file on start, with lower-case keys)
-jq '.security.disableUnshare = true' /etc/pufferpanel/config.json >"$T/config.json"
+jq '.security.disableUnshare = true | .web.host = "127.0.0.1:8187"' /etc/pufferpanel/config.json >"$T/config.json"
 cat "$T/config.json" >/etc/pufferpanel/config.json
 
 pufferpanel user add --name "$ADMIN_USER" --email "$ADMIN_EMAIL" --password "$ADMIN_PASS" --admin
@@ -315,7 +315,7 @@ check "migration scripts installed" test -x "$MIGRATE" -a -x "$ROLLBACK"
 dump_unit fugu.service
 
 step "dry run changes nothing"
-"$MIGRATE" --dry-run >"$T/dry.out" 2>&1 || {
+fugu migrate --dry-run >"$T/dry.out" 2>&1 || {
 	show "$T/dry.out"
 	bad "dry run failed"
 }
@@ -407,7 +407,7 @@ mkdir -p /etc/systemd/system/fugu.service.d
 printf '[Service]\nExecStartPre=/bin/false\n' >/etc/systemd/system/fugu.service.d/e2e-fail.conf
 systemctl daemon-reload
 rc=0
-"$MIGRATE" --yes >"$T/startfail.out" 2>&1 || rc=$?
+fugu migrate --yes >"$T/startfail.out" 2>&1 || rc=$?
 show "$T/startfail.out"
 rm -rf /etc/systemd/system/fugu.service.d
 systemctl daemon-reload
@@ -421,7 +421,7 @@ assert_pufferpanel_back
 # ------------------------------------------------------------------------------------
 step "migration"
 rc=0
-"$MIGRATE" --yes >"$T/migrate.out" 2>&1 || rc=$?
+fugu migrate --yes >"$T/migrate.out" 2>&1 || rc=$?
 show "$T/migrate.out"
 check "migration script succeeded" test "$rc" -eq 0
 check "fugu.service active" active fugu
@@ -439,6 +439,7 @@ check "pre-migration backup reported and present" test -f "$backup"
 check "pre-migration backup verifies" fugu backup verify "$backup"
 check "config rewritten to the Fugu layout" contains /etc/fugu/config.json '/var/lib/fugu/database.db'
 check "config no longer mentions /var/lib/pufferpanel" sh -c '! grep -q /var/lib/pufferpanel /etc/fugu/config.json'
+check "custom listening address and port preserved" jqt '.web.host == "127.0.0.1:8187"' /etc/fugu/config.json
 check "other settings carried over (security.disableUnshare)" jqt '.security | (.disableUnshare // .disableunshare) == true' /etc/fugu/config.json
 
 check "admin logs in to Fugu with the PufferPanel password" login "$ADMIN_EMAIL" "$ADMIN_PASS" "$T/fugu.jar"
@@ -466,7 +467,7 @@ for _ in $(seq 1 30); do [ -f "$FUGU_ROOT/servers/$SID/last-run.txt" ] && break;
 check "the migrated server starts under Fugu with its variables" contains "$FUGU_ROOT/servers/$SID/last-run.txt" "migrated with care"
 check "the server process runs as the fugu user" sh -c "ps -o user= -C sleep | grep -qx fugu"
 
-"$MIGRATE" --yes >"$T/again.out" 2>&1
+fugu migrate --yes >"$T/again.out" 2>&1
 check "running the migration again is a no-op" contains "$T/again.out" "nothing to do"
 
 # a change made in Fugu after the switch, must not show up in PufferPanel after rollback
