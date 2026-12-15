@@ -61,5 +61,18 @@
   },
   "NoResults": "No Results",
   "Yes": "Yes",
-  "No": "No"
+  "No": "No",
+  "shell": {
+    "Account": "Account",
+    "Navigation": "Main navigation",
+    "Breadcrumb": "Breadcrumb",
+    "Home": "Home",
+    "ToggleNavigation": "Toggle navigation",
+    "UserMenu": "User menu",
+    "Search": "Search...",
+    "groups": {
+      "main": "Overview",
+      "admin": "Administration"
+    }
+  }
 }

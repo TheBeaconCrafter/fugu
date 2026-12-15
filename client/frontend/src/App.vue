@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, watch, onMounted, onUnmounted, onUpdated } from 'vue'
+import { ref, computed, inject, provide, watch, onMounted, onUnmounted, onUpdated } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
@@ -26,7 +26,31 @@ const showError = ref(false)
 const showHotkeys = ref(false)
 const confirmOpen = ref(false)
 const confirm = ref({})
+const sidebarMini = ref(localStorage.getItem('sidebar.mini') === 'true')
+// views may set this to name the current page in the topbar breadcrumb
+// (e.g. inject('pageTitle').value = server.name), it resets on navigation
+const pageTitle = ref('')
+provide('pageTitle', pageTitle)
 let lastWidth = window.innerWidth
+
+const rootClasses = computed(() => [
+  ...themeClasses.value,
+  allowSidebar.value ? 'shell-has-sidebar' : 'shell-no-sidebar',
+  allowSidebar.value && sidebarMini.value ? 'shell-sidebar-mini' : '',
+  allowSidebar.value && !sidebarClosed.value ? 'shell-sidebar-open' : ''
+])
+
+function toggleMini() {
+  sidebarMini.value = !sidebarMini.value
+  localStorage.setItem('sidebar.mini', sidebarMini.value ? 'true' : 'false')
+}
+
+function onKeydown(e) {
+  // close the mobile navigation drawer with escape
+  if (e.key === 'Escape' && !sidebarClosed.value && window.innerWidth < sidebarClosedBelow.value) {
+    sidebarClosed.value = true
+  }
+}
 
 function showErrorDetails(e) {
   const getCircularReplacer = () => {
@@ -115,6 +139,7 @@ api._errorHandler = e => {
 
 onMounted(async () => {
   window.addEventListener('resize', onResize)
+  window.addEventListener('keydown', onKeydown)
   events.on('confirm', handleConfirm)
 
   document.documentElement.style.setProperty('--inner-height', `${window.innerHeight}px`)
@@ -139,7 +164,13 @@ onUpdated(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', onResize)
+  window.removeEventListener('keydown', onKeydown)
 })
+
+watch(
+  () => route.fullPath,
+  () => { pageTitle.value = '' }
+)
 
 watch(
   () => route.meta,
@@ -218,9 +249,17 @@ function handleConfirm(title, ok, cancel) {
 </script>
 
 <template>
-  <div id="root" v-hotkey="['?', 'Shift+?']" :class="themeClasses" @hotkey="showHotkeys = !showHotkeys">
-    <topbar :class="allowSidebar ? 'sidebar-exists' : ''" :user="user" @toggleSidebar="sidebarClosed = !sidebarClosed" />
-    <sidebar v-if="allowSidebar" :closed="sidebarClosed" :right="!ltr" />
+  <div id="root" v-hotkey="['?', 'Shift+?']" :class="rootClasses" @hotkey="showHotkeys = !showHotkeys">
+    <topbar
+      :class="allowSidebar ? 'sidebar-exists' : ''"
+      :user="user"
+      :has-sidebar="allowSidebar"
+      :sidebar-closed="sidebarClosed"
+      @toggleSidebar="sidebarClosed = !sidebarClosed"
+      @showHotkeys="showHotkeys = true"
+    />
+    <sidebar v-if="allowSidebar" :closed="sidebarClosed" :right="!ltr" :mini="sidebarMini" @toggleMini="toggleMini()" />
+    <div class="sidebar-scrim" aria-hidden="true" @click="sidebarClosed = true" />
     <main class="main" @click="maybeCloseSidebar()">
       <router-view />
     </main>

@@ -6783,6 +6783,9 @@ $mdi-icons: (
 .icon-path-separator {
   @include icon-name(chevron-right);
 }
+.icon-keyboard {
+  @include icon-name(keyboard-outline);
+}
 html[dir="ltr"] {
   .icon-back {
     @include icon-name(chevron-left);

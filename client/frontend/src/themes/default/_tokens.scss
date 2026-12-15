@@ -62,7 +62,8 @@
   --sidebar-width: 16rem;
   --sidebar-width-mini: 4.25rem;
   --topbar-height: 3.75rem;
-  --content-max-width: 80rem;
+  // matches the grid row mixin, use for custom full width containers
+  --content-max-width: 72rem;
   --content-padding: var(--space-6);
 
   // stacking
