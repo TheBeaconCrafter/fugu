@@ -1,0 +1,143 @@
+# nfpm definition of the fugu .deb and .rpm packages (https://nfpm.goreleaser.com).
+#
+# Run from the repository root with:
+#   VERSION=3.1.0 ARCH=amd64 nfpm pkg -f packaging/nfpm.yaml -p deb -t out/
+#   VERSION=3.1.0 ARCH=arm64 nfpm pkg -f packaging/nfpm.yaml -p rpm -t out/
+# or simply `make packages`. VERSION comes from packaging/version.sh (git tags), ARCH is a
+# GOARCH (amd64, arm64; nfpm maps it to x86_64/aarch64 for rpm). The binary is expected at
+# out/build/linux_$ARCH/fugu (packaging/build-binaries.sh).
+#
+# fugu installs next to an existing pufferpanel package on purpose: every path, the user,
+# the unit and the AppArmor profile are named fugu, and there is no Conflicts/Replaces on
+# pufferpanel, so migrating (/usr/share/fugu/migrate-from-pufferpanel.sh) and rolling back
+# both work with the two packages installed.
+
+name: fugu
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: "1"
+section: admin
+priority: optional
+maintainer: Fugu <fugu@localhost>
+vendor: Fugu
+homepage: https://github.com/TheBeaconCrafter/pufferpanel
+license: Apache-2.0
+description: |-
+  Game server management panel
+  Fugu is a web panel and daemon to install, run and manage game servers.
+  It is a fork of PufferPanel (https://github.com/pufferpanel/pufferpanel),
+  licensed under the Apache License 2.0, and reads PufferPanel's
+  configuration, templates and data formats.
+
+# Same optional 32-bit runtime hints as the upstream packages had (some game servers
+# ship 32-bit binaries).
+overrides:
+  deb:
+    depends:
+      - passwd
+    suggests:
+      - lib32gcc-s1
+  rpm:
+    depends:
+      - shadow-utils
+    suggests:
+      - glibc.i686
+      - libstdc++.i686
+
+contents:
+  - src: out/build/linux_${ARCH}/fugu
+    dst: /usr/sbin/fugu
+    expand: true
+    file_info:
+      mode: 0755
+
+  - src: systemd/servicefiles/fugu.service
+    dst: /usr/lib/systemd/system/fugu.service
+    file_info:
+      mode: 0644
+
+  # Never overwritten on upgrade: dpkg conffile / rpm %config(noreplace).
+  - src: systemd/fugu/config.fugu.json
+    dst: /etc/fugu/config.json
+    type: config|noreplace
+    file_info:
+      mode: 0640
+      owner: fugu
+      group: fugu
+
+  # AppArmor profile (unconfined, same as upstream). Only the Debian family uses AppArmor.
+  - src: systemd/servicefiles/fugu-apparmor.conf
+    dst: /etc/apparmor.d/fugu
+    type: config|noreplace
+    packager: deb
+    file_info:
+      mode: 0644
+
+  - src: scripts/migrate-from-pufferpanel.sh
+    dst: /usr/share/fugu/migrate-from-pufferpanel.sh
+    file_info:
+      mode: 0755
+  - src: scripts/rollback-to-pufferpanel.sh
+    dst: /usr/share/fugu/rollback-to-pufferpanel.sh
+    file_info:
+      mode: 0755
+
+  - src: LICENSE
+    dst: /usr/share/doc/fugu/LICENSE
+    file_info:
+      mode: 0644
+  - src: NOTICE
+    dst: /usr/share/doc/fugu/NOTICE
+    file_info:
+      mode: 0644
+
+  # Data folders. Package managers only remove them when empty, so data is never lost on
+  # remove; only `apt purge` deletes them (postremove.sh).
+  - dst: /etc/fugu
+    type: dir
+    file_info:
+      mode: 0750
+      owner: fugu
+      group: fugu
+  - dst: /var/lib/fugu
+    type: dir
+    file_info:
+      mode: 0750
+      owner: fugu
+      group: fugu
+  - dst: /var/lib/fugu/binaries
+    type: dir
+    file_info:
+      mode: 0755
+      owner: fugu
+      group: fugu
+  - dst: /var/log/fugu
+    type: dir
+    file_info:
+      mode: 0755
+      owner: fugu
+      group: fugu
+  - dst: /var/www/fugu
+    type: dir
+    file_info:
+      mode: 0755
+      owner: fugu
+      group: fugu
+
+# One script per phase, shared by deb and rpm; each script tells install, upgrade, remove
+# and purge apart from its arguments.
+scripts:
+  preinstall: packaging/scripts/preinstall.sh
+  postinstall: packaging/scripts/postinstall.sh
+  preremove: packaging/scripts/preremove.sh
+  postremove: packaging/scripts/postremove.sh
+
+deb:
+  compression: xz
+
+rpm:
+  group: Applications/System
+  summary: Game server management panel (fork of PufferPanel)
+  compression: zstd

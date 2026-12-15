@@ -22,7 +22,7 @@ fi
 if [ "${SKIP_SHELLCHECK:-0}" != 1 ]; then
 	echo "### shellcheck"
 	docker run --rm -v "$repo":/mnt:ro -w /mnt koalaman/shellcheck:stable -x \
-		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl systemd/fugu/scripts/*.sh
+		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl packaging/*.sh packaging/scripts/*.sh
 	echo "shellcheck clean"
 fi
 
