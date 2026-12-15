@@ -63,7 +63,11 @@ export const FALLBACK_SETTINGS = [
   { key: 'panel.email.host', group: 'email', type: 'string' },
   { key: 'panel.email.username', group: 'email', type: 'string' },
   { key: 'panel.email.password', group: 'email', type: 'string', secret: true },
-  { key: 'panel.email.key', group: 'email', type: 'string', secret: true }
+  { key: 'panel.email.key', group: 'email', type: 'string', secret: true },
+  // users feature (Fugu); left out when the panel does not know them
+  { key: 'panel.security.lockoutAttempts', group: 'security', type: 'int', min: 0, optional: true },
+  { key: 'panel.security.lockoutMinutes', group: 'security', type: 'int', min: 1, optional: true },
+  { key: 'panel.audit.retentionDays', group: 'audit', type: 'int', min: 0, optional: true }
 ]
 
 export function tabForSetting(setting) {
@@ -125,7 +129,7 @@ export function normalizeSchema(raw) {
 // Schema for a backend without the metadata endpoint. `values` maps keys to
 // what `GET /api/settings/{key}` returned.
 export function fallbackSchema(values = {}) {
-  const settings = FALLBACK_SETTINGS.map(def => {
+  const settings = FALLBACK_SETTINGS.filter(def => !def.optional || (values[def.key] !== undefined && values[def.key] !== null && values[def.key] !== '')).map(def => {
     const v = values[def.key]
     return normalizeSetting({
       ...def,

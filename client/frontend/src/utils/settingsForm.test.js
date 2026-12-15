@@ -224,6 +224,13 @@ describe('fallbackSchema', () => {
     expect(s.settings.find(e => e.key === 'panel.email.password')).toMatchObject({ value: null, hasValue: true })
     expect(s.settings.find(e => e.key === 'panel.email.key').hasValue).toBe(false)
     expect(s.settings.find(e => e.key === 'panel.settings.defaultTheme').tab).toBe('appearance')
+    expect(s.settings.find(e => e.key === 'panel.audit.retentionDays')).toBeUndefined()
+  })
+
+  it('keeps optional keys the panel answered', () => {
+    const s = fallbackSchema({ 'panel.audit.retentionDays': 30, 'panel.security.lockoutAttempts': 0 })
+    expect(s.settings.find(e => e.key === 'panel.audit.retentionDays')).toMatchObject({ value: 30, tab: 'audit', min: 0 })
+    expect(s.settings.find(e => e.key === 'panel.security.lockoutAttempts').tab).toBe('security')
   })
 })
 
