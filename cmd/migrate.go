@@ -23,7 +23,9 @@ The original files stay in place. External databases remain shared.
 
 Use --dry-run for preflight, --yes for unattended handoff, or --copy-only
 for offline migration without switching services. Custom target layouts
-and skipping database upgrades require --copy-only.`,
+and skipping database upgrades require --copy-only.
+
+To switch back to PufferPanel later, run "fugu rollback".`,
 	Args:        cobra.NoArgs,
 	Run:         runMigrate,
 	Annotations: map[string]string{skipConfigLoadAnnotation: "true"},
@@ -56,7 +58,7 @@ func init() {
 	f.BoolVar(&migrateOpts.Force, "force", false, "migrate again although already done, or replace unrelated data in the target (a safety backup is taken first)")
 	f.BoolVar(&migrateOpts.DryRun, "dry-run", false, "only show what would be done")
 	f.BoolVar(&migrateOpts.SkipDBUpgrade, "skip-db-upgrade", false, "do not run database migrations on the copy")
-	f.BoolVar(&migrateMarkRolledBack, "mark-rolled-back", false, "only record that the switch-over was undone, so the next migration copies the PufferPanel data again (used by rollback-to-pufferpanel.sh)")
+	f.BoolVar(&migrateMarkRolledBack, "mark-rolled-back", false, "only record that the switch-over was undone, so the next migration copies the PufferPanel data again (used by fugu rollback)")
 }
 
 func runMigrate(cmd *cobra.Command, args []string) {

@@ -6,7 +6,7 @@
 #
 # Any failure after PufferPanel was stopped rolls back automatically: fugu is stopped and
 # disabled, pufferpanel is re-enabled and started again. The PufferPanel installation is
-# never modified, so a rollback is always possible (see rollback-to-pufferpanel.sh).
+# never modified, so a rollback is always possible ("fugu rollback").
 #
 # Environment overrides (mainly for testing): FUGU_BIN, SYSTEMCTL, FUGU_SYSTEMD_CHECK_DIR.
 
@@ -396,4 +396,4 @@ echo
 log "migration complete: Fugu is running and answering on $HEALTH_URL"
 echo "    pre-migration backup: $backup_file"
 echo "    PufferPanel is stopped and disabled but untouched in $(dirname -- "$FROM_CONFIG") and $src_root"
-echo "    to go back: $(dirname -- "$0")/rollback-to-pufferpanel.sh"
+echo "    to go back to PufferPanel: fugu rollback"

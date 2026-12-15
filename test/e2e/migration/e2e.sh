@@ -13,7 +13,7 @@
 #   3. fugu.service fails to start          -> automatic rollback, PufferPanel serves again
 #   then migrate for real                   -> Fugu serves the same users, passwords,
 #                                              OAuth2 client, servers and files (checksums)
-#   then rollback-to-pufferpanel.sh        -> PufferPanel serves its original data again
+#   then fugu rollback                      -> PufferPanel serves its original data again
 #   then migrate again, upgrade the fugu package in place, purge the pufferpanel package
 #                                            -> Fugu keeps serving everything on its own
 # PufferPanel's own files are checksummed throughout and must never change.
@@ -475,11 +475,34 @@ api "$T/fugu.jar" PUT "/api/servers/$SID/file/made-in-fugu.txt" --data-binary 'f
 check "change made in Fugu" test -f "$FUGU_ROOT/servers/$SID/made-in-fugu.txt"
 
 # ------------------------------------------------------------------------------------
-step "rollback to PufferPanel"
+step "fugu rollback switches back to Fugu when PufferPanel cannot start"
+mkdir -p /etc/systemd/system/pufferpanel.service.d
+printf '[Service]\nExecStartPre=/bin/false\n' >/etc/systemd/system/pufferpanel.service.d/fail.conf
+systemctl daemon-reload
 rc=0
-"$ROLLBACK" --yes >"$T/rollback.out" 2>&1 || rc=$?
+fugu rollback --yes --no-backup --health-timeout 10 >"$T/rollback-fail.out" 2>&1 || rc=$?
+show "$T/rollback-fail.out"
+rm -rf /etc/systemd/system/pufferpanel.service.d
+systemctl daemon-reload
+systemctl reset-failed pufferpanel 2>/dev/null || true
+check "failed rollback reported as failure" test "$rc" -ne 0
+check "switch back to Fugu announced" contains "$T/rollback-fail.out" "switching back to Fugu"
+check "fugu.service active again" active fugu
+check "fugu.service still enabled" enabled fugu
+check "pufferpanel.service inactive" inactive pufferpanel
+check "fugu answers again" wait_http
+check "migration still marked complete" state_is complete
+
+# ------------------------------------------------------------------------------------
+step "rollback to PufferPanel (fugu rollback)"
+rc=0
+fugu rollback --yes >"$T/rollback.out" 2>&1 || rc=$?
 show "$T/rollback.out"
-check "rollback script succeeded" test "$rc" -eq 0
+check "fugu rollback succeeded" test "$rc" -eq 0
+rbackup=$(sed -n 's/^    Fugu backup: //p' "$T/rollback.out")
+check "Fugu was backed up before the switch" test -f "$rbackup"
+check "the Fugu backup verifies" fugu backup verify "$rbackup"
+check "the Fugu backup holds the change made in Fugu" sh -c "tar -tzf '$rbackup' | grep -q made-in-fugu.txt"
 check "migration marked rolled back" state_is rolled-back
 check "the Fugu server process was stopped with fugu" sh -c '! pgrep -u fugu >/dev/null'
 assert_pufferpanel_back
@@ -535,7 +558,7 @@ systemctl restart fugu
 check "fugu restarts without PufferPanel installed" wait_http
 snapshot_api "$T/api-final.json"
 check "Fugu API still returns everything PufferPanel returned" api_subset "$T/api-pp.json" "$T/api-final.json"
-"$ROLLBACK" --yes >"$T/rollback2.out" 2>&1 && bad "rollback claimed success without PufferPanel installed"
+fugu rollback --yes >"$T/rollback2.out" 2>&1 && bad "rollback claimed success without PufferPanel installed"
 check "rollback refuses cleanly once PufferPanel is removed" contains "$T/rollback2.out" "nothing to roll back to"
 check "fugu untouched by the refused rollback" active fugu
 

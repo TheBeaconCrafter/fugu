@@ -171,7 +171,43 @@ check "fugu still running" active fugu
 step "rollback script"
 "$ROLLBACK" --dry-run >/tmp/rb-dry.out
 check "rollback dry run changes nothing" active fugu
-"$ROLLBACK" --yes | tee /tmp/rollback.out
+check "rollback dry run lists the backup" contains /tmp/rb-dry.out "backup create"
+
+step "fugu rollback refuses an unclean Fugu shutdown and keeps Fugu"
+touch "$STATE/unclean-fugu"
+if fugu rollback --yes --no-backup >/tmp/rb-unclean.out 2>&1; then
+	cat /tmp/rb-unclean.out
+	bad "rollback continued although fugu did not stop cleanly"
+fi
+rm -f "$STATE/unclean-fugu"
+cat /tmp/rb-unclean.out
+check "unclean shutdown reported" contains /tmp/rb-unclean.out "did not shut down cleanly"
+check "fugu running again" active fugu
+check "fugu still enabled" enabled fugu
+check "pufferpanel still stopped" inactive pufferpanel
+check "migration still complete" state_is complete
+
+step "fugu rollback switches back to Fugu when PufferPanel cannot start"
+touch "$STATE/fail-start-pufferpanel"
+if fugu rollback --yes >/tmp/rb-fail.out 2>&1; then
+	cat /tmp/rb-fail.out
+	bad "rollback reported success although pufferpanel could not start"
+fi
+rm -f "$STATE/fail-start-pufferpanel"
+cat /tmp/rb-fail.out
+check "switch back announced" contains /tmp/rb-fail.out "switching back to Fugu"
+check "fugu running again" active fugu
+check "fugu still enabled" enabled fugu
+check "pufferpanel stopped" inactive pufferpanel
+check "pufferpanel left disabled" disabled pufferpanel
+check "migration still complete" state_is complete
+check "fugu answers" wait_http
+
+step "fugu rollback"
+fugu rollback --yes | tee /tmp/rollback.out
+rbackup=$(sed -n 's/^    Fugu backup: //p' /tmp/rollback.out)
+check "Fugu backed up before the switch" test -f "$rbackup"
+check "Fugu backup verifies" fugu backup verify "$rbackup"
 check "pufferpanel running again" active pufferpanel
 check "pufferpanel enabled again" enabled pufferpanel
 check "fugu stopped" inactive fugu

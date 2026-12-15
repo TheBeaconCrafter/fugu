@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# Switches a machine migrated with migrate-from-pufferpanel.sh back to PufferPanel:
-# stops and disables fugu, re-enables and starts pufferpanel and checks that it answers.
+# Switches a machine migrated with migrate-from-pufferpanel.sh back to PufferPanel.
+# Run it as "fugu rollback" (the binary embeds this script) or directly.
 #
-# Nothing is deleted: Fugu's files stay in /etc/fugu and /var/lib/fugu. Changes made in
-# Fugu after the migration are NOT carried back to PufferPanel (take a "fugu backup
-# create" first if you need them). The migration is marked as rolled back, so running
-# migrate-from-pufferpanel.sh again copies the current PufferPanel data.
+#   preflight checks -> stop fugu and check that it shut down cleanly
+#   -> full backup of Fugu (so nothing done in Fugu is lost) -> disable fugu
+#   -> enable + start pufferpanel -> health check -> mark the migration rolled back
+#
+# If PufferPanel does not come up, or the script is interrupted, Fugu is started again
+# in the state it was in. Nothing is deleted: Fugu's files stay in /etc/fugu and
+# /var/lib/fugu. Changes made in Fugu are NOT carried back to PufferPanel; they are in
+# the backup. Running "fugu migrate" again copies the current PufferPanel data.
 #
 # Environment overrides (mainly for testing): FUGU_BIN, SYSTEMCTL, FUGU_SYSTEMD_CHECK_DIR.
 
 set -u -o pipefail
-# errors are handled explicitly (no set -e: a failed step must still report what to do
-# next); files this script or fugu creates are never world-readable
+# errors are handled explicitly (a failure after Fugu was stopped must start it again,
+# which set -e would skip); files this script or fugu creates are never world-readable
 umask 027
 
 FUGU_BIN=${FUGU_BIN:-/usr/sbin/fugu}
@@ -22,22 +26,36 @@ PP_CONFIG=/etc/pufferpanel/config.json
 TO_CONFIG=/etc/fugu/config.json
 PP_SERVICE=pufferpanel
 FUGU_SERVICE=fugu
+BACKUP_DIR=/var/backups/fugu
 HEALTH_URL=
 HEALTH_TIMEOUT=90
 DRY_RUN=0
 ASSUME_YES=0
+NO_BACKUP=0
+FORCE=0
+
+FUGU_WAS_ACTIVE=0
+FUGU_WAS_ENABLED=0
+PP_WAS_ENABLED=0
+REVERT_ARMED=0
+BACKUP_FILE=
 
 usage() {
 	cat <<EOF
-Usage: $0 [options]
+Usage: fugu rollback [options]
 
 Stops Fugu and starts the original PufferPanel installation again.
 
 Options:
-  --dry-run                 show what would be done
+  --dry-run                 run all checks and show what would happen, change nothing
   -y, --yes                 do not ask for confirmation
+  --no-backup               skip the backup of Fugu taken before switching
+  --backup-dir PATH         where the Fugu backup goes (default $BACKUP_DIR)
+  --force                   switch even if Fugu did not shut down cleanly
+  --service NAME            PufferPanel systemd service (default $PP_SERVICE)
   --pufferpanel-config PATH PufferPanel config (default $PP_CONFIG)
   --fugu-config PATH        Fugu config (default $TO_CONFIG)
+  --fugu-bin PATH           fugu binary (default $FUGU_BIN)
   --health-url URL          URL that must answer afterwards
                             (default http://127.0.0.1:<port>/api/config)
   --health-timeout SECONDS  default $HEALTH_TIMEOUT
@@ -59,8 +77,13 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--dry-run) DRY_RUN=1 ;;
 	-y | --yes) ASSUME_YES=1 ;;
+	--no-backup) NO_BACKUP=1 ;;
+	--force) FORCE=1 ;;
+	--backup-dir) need_arg "$@"; BACKUP_DIR=$2; shift ;;
+	--service) need_arg "$@"; PP_SERVICE=${2%.service}; shift ;;
 	--pufferpanel-config) need_arg "$@"; PP_CONFIG=$2; shift ;;
 	--fugu-config) need_arg "$@"; TO_CONFIG=$2; shift ;;
+	--fugu-bin) need_arg "$@"; FUGU_BIN=$2; shift ;;
 	--health-url) need_arg "$@"; HEALTH_URL=$2; shift ;;
 	--health-timeout) need_arg "$@"; HEALTH_TIMEOUT=$2; shift ;;
 	-h | --help)
@@ -75,11 +98,16 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
+case "$PP_SERVICE" in
+'' | -* | fugu | *[!a-zA-Z0-9_.@-]*) die "invalid PufferPanel service name" ;;
+esac
+
 case "$HEALTH_TIMEOUT" in
 '' | *[!0-9]*) die "--health-timeout must be a number of seconds" ;;
 esac
 
-sc() { "$SYSTEMCTL" "$@"; }
+# fd 9 is the migration lock; services must not inherit it
+sc() { "$SYSTEMCTL" "$@" 9>&-; }
 
 web_host_of() {
 	awk '
@@ -128,26 +156,96 @@ http_ok() {
 	fi
 }
 
+wait_healthy() {
+	local service=$1 url=$2 deadline
+	deadline=$(($(date +%s) + HEALTH_TIMEOUT))
+	while [ "$(date +%s)" -le "$deadline" ]; do
+		if sc is-active --quiet "$service" && http_ok "$url"; then
+			return 0
+		fi
+		sleep 2
+	done
+	return 1
+}
+
+# revert: put Fugu back the way it was before this script ran
+revert() {
+	[ "$REVERT_ARMED" -eq 1 ] || return 0
+	REVERT_ARMED=0
+	warn "switching back to Fugu"
+	sc stop "$PP_SERVICE" >/dev/null 2>&1 || true
+	sc reset-failed "$PP_SERVICE" >/dev/null 2>&1 || true
+	if [ "$PP_WAS_ENABLED" -eq 0 ]; then
+		sc disable "$PP_SERVICE" >/dev/null 2>&1 || true
+	fi
+	if [ "$FUGU_WAS_ENABLED" -eq 1 ]; then
+		sc enable "$FUGU_SERVICE" >/dev/null 2>&1 || warn "could not re-enable $FUGU_SERVICE"
+	fi
+	if [ "$FUGU_WAS_ACTIVE" -eq 1 ]; then
+		if sc start "$FUGU_SERVICE"; then
+			log "$FUGU_SERVICE is running again, nothing was changed"
+		else
+			warn "could not start $FUGU_SERVICE, check: journalctl -u $FUGU_SERVICE"
+		fi
+	fi
+}
+
+fail() {
+	printf 'ERROR: %s\n' "$*" >&2
+	revert
+	exit 1
+}
+
+trap 'fail "interrupted"' INT TERM HUP
+
+# ---------------------------------------------------------------- preflight
 log "preflight checks"
 [ "$(id -u)" -eq 0 ] || die "must be run as root"
-command -v "$SYSTEMCTL" >/dev/null 2>&1 || die "systemctl not found, this script needs systemd"
+if [ "$DRY_RUN" -eq 0 ]; then
+	# same lock as the migration: never switch in both directions at once
+	exec 9>/run/fugu-migrate.lock || die "cannot open migration lock"
+	flock -n 9 || die "a migration or rollback is already running"
+fi
+command -v "$SYSTEMCTL" >/dev/null 2>&1 || die "systemctl not found, this needs systemd"
 [ -d "$SYSTEMD_CHECK_DIR" ] || die "systemd is not running ($SYSTEMD_CHECK_DIR missing)"
 [ -f "$PP_CONFIG" ] || die "PufferPanel config $PP_CONFIG not found, nothing to roll back to"
-sc cat "$PP_SERVICE.service" >/dev/null 2>&1 || die "$PP_SERVICE.service is not installed (was the pufferpanel package removed? reinstall it, its data is untouched)"
+sc cat "$PP_SERVICE.service" >/dev/null 2>&1 || die "$PP_SERVICE.service is not installed, nothing to roll back to (reinstall the pufferpanel package, its data is untouched)"
+if [ "$NO_BACKUP" -eq 0 ]; then
+	[ -x "$FUGU_BIN" ] || die "fugu binary not found at $FUGU_BIN (or pass --no-backup)"
+	[ -f "$TO_CONFIG" ] || die "Fugu config $TO_CONFIG not found (or pass --no-backup)"
+fi
 [ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$PP_CONFIG")
+
+sc is-active --quiet "$FUGU_SERVICE" && FUGU_WAS_ACTIVE=1
+sc is-enabled --quiet "$FUGU_SERVICE" && FUGU_WAS_ENABLED=1
+sc is-enabled --quiet "$PP_SERVICE" && PP_WAS_ENABLED=1
+
+if [ "$FUGU_WAS_ACTIVE" -eq 0 ] && sc is-active --quiet "$PP_SERVICE"; then
+	log "$PP_SERVICE is already running and $FUGU_SERVICE is stopped, nothing to do"
+	exit 0
+fi
+
+backup_target="$BACKUP_DIR/fugu-before-rollback-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
 
 if [ "$DRY_RUN" -eq 1 ]; then
 	log "dry run, these steps would follow:"
-	echo "  systemctl stop $FUGU_SERVICE && systemctl disable $FUGU_SERVICE"
+	[ "$FUGU_WAS_ACTIVE" -eq 1 ] && echo "  systemctl stop $FUGU_SERVICE (must shut down cleanly)"
+	[ "$NO_BACKUP" -eq 0 ] && echo "  $FUGU_BIN backup create --config $TO_CONFIG --output $backup_target"
+	echo "  systemctl disable $FUGU_SERVICE"
 	echo "  systemctl enable $PP_SERVICE && systemctl start $PP_SERVICE"
+	echo "  health check: $HEALTH_URL (up to ${HEALTH_TIMEOUT}s), Fugu is started again on failure"
 	echo "  $FUGU_BIN migrate --to-config $TO_CONFIG --mark-rolled-back"
-	echo "  health check: $HEALTH_URL (up to ${HEALTH_TIMEOUT}s)"
 	exit 0
 fi
 
 if [ "$ASSUME_YES" -eq 0 ]; then
-	echo "This stops $FUGU_SERVICE and starts $PP_SERVICE again. Changes made in Fugu since the"
-	echo "migration are not carried over to PufferPanel; Fugu's files are kept."
+	echo
+	echo "This stops $FUGU_SERVICE and starts $PP_SERVICE again."
+	if [ "$NO_BACKUP" -eq 0 ]; then
+		echo "Fugu is backed up first; changes made in Fugu are not carried over to PufferPanel."
+	else
+		echo "Changes made in Fugu are not carried over to PufferPanel (no backup: --no-backup)."
+	fi
 	if [ -r /dev/tty ]; then
 		printf 'Proceed? [y/N] '
 		read -r answer </dev/tty || answer=
@@ -160,28 +258,57 @@ if [ "$ASSUME_YES" -eq 0 ]; then
 	esac
 fi
 
-log "stopping and disabling $FUGU_SERVICE"
-sc stop "$FUGU_SERVICE" || warn "could not stop $FUGU_SERVICE"
-sc disable "$FUGU_SERVICE" || warn "could not disable $FUGU_SERVICE"
+# ---------------------------------------------------------------- stop fugu
+REVERT_ARMED=1
+if [ "$FUGU_WAS_ACTIVE" -eq 1 ]; then
+	log "stopping $FUGU_SERVICE"
+	sc stop "$FUGU_SERVICE" || fail "could not stop $FUGU_SERVICE"
+	if ! { [ "$(sc show "$FUGU_SERVICE" -p ActiveState --value)" = inactive ] &&
+		[ "$(sc show "$FUGU_SERVICE" -p Result --value)" = success ]; }; then
+		if [ "$FORCE" -eq 1 ]; then
+			warn "$FUGU_SERVICE did not shut down cleanly, continuing because of --force"
+		else
+			fail "$FUGU_SERVICE did not shut down cleanly (use --force to switch anyway)"
+		fi
+	fi
+fi
 # clear a "failed" state (e.g. fugu crashed), it would keep the system "degraded"
 sc reset-failed "$FUGU_SERVICE" >/dev/null 2>&1 || true
 
-if [ -x "$FUGU_BIN" ]; then
-	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back || warn "could not mark the migration as rolled back"
+if [ "$NO_BACKUP" -eq 0 ]; then
+	log "backing up Fugu to $backup_target"
+	mkdir -p -- "$BACKUP_DIR" || fail "could not create $BACKUP_DIR"
+	# the panel's server backups folder can be huge and is not touched by the switch
+	"$FUGU_BIN" --config "$TO_CONFIG" backup create --output "$backup_target" \
+		--include-backups=false --source-version "$("$FUGU_BIN" version 2>/dev/null | head -n 1)" 9>&- ||
+		fail "backup of Fugu failed (free some space in $BACKUP_DIR or pass --no-backup)"
+	"$FUGU_BIN" backup verify "$backup_target" 9>&- >/dev/null || fail "backup verification failed"
+	BACKUP_FILE=$backup_target
 fi
 
+# ---------------------------------------------------------------- switch over
+log "disabling $FUGU_SERVICE"
+sc disable "$FUGU_SERVICE" || fail "could not disable $FUGU_SERVICE"
 log "enabling and starting $PP_SERVICE"
-sc enable "$PP_SERVICE" || die "could not enable $PP_SERVICE"
-sc start "$PP_SERVICE" || die "could not start $PP_SERVICE, check: journalctl -u $PP_SERVICE"
+sc enable "$PP_SERVICE" || fail "could not enable $PP_SERVICE"
+sc start "$PP_SERVICE" || fail "could not start $PP_SERVICE, check: journalctl -u $PP_SERVICE"
 
 log "waiting for $HEALTH_URL"
-deadline=$(($(date +%s) + HEALTH_TIMEOUT))
-while ! { sc is-active --quiet "$PP_SERVICE" && http_ok "$HEALTH_URL"; }; do
-	if [ "$(date +%s)" -gt "$deadline" ]; then
-		die "$PP_SERVICE did not become healthy within ${HEALTH_TIMEOUT}s, check: journalctl -u $PP_SERVICE"
+if ! wait_healthy "$PP_SERVICE" "$HEALTH_URL"; then
+	if command -v journalctl >/dev/null 2>&1; then
+		journalctl -u "$PP_SERVICE" -n 30 --no-pager 2>/dev/null || true
 	fi
-	sleep 2
-done
+	fail "$PP_SERVICE did not become healthy within ${HEALTH_TIMEOUT}s"
+fi
+REVERT_ARMED=0
+trap - INT TERM HUP
 
+if [ -x "$FUGU_BIN" ]; then
+	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back 9>&- || warn "could not mark the migration as rolled back"
+fi
+
+echo
 log "rollback complete: PufferPanel is running and answering on $HEALTH_URL"
-echo "    Fugu's files were kept in $(dirname -- "$TO_CONFIG"); remove the fugu package when no longer needed."
+[ -n "$BACKUP_FILE" ] && echo "    Fugu backup: $BACKUP_FILE"
+echo "    Fugu's files were kept in $(dirname -- "$TO_CONFIG")"
+echo "    to switch to Fugu again: fugu migrate (copies PufferPanel's current data)"
