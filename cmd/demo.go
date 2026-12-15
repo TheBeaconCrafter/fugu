@@ -69,12 +69,13 @@ func executeDemoSeed(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	pterm.Success.Printfln("Demo data seeded (created/existing): users %d/%d, templates %d/%d, nodes %d/%d, servers %d/%d, server files %d/%d, oauth2 clients %d/%d",
+	pterm.Success.Printfln("Demo data seeded (created/existing): users %d/%d, templates %d/%d, nodes %d/%d, servers %d/%d, server files %d/%d, example files %d/%d, oauth2 clients %d/%d",
 		res.Users.Created, res.Users.Existing,
 		res.Templates.Created, res.Templates.Existing,
 		res.Nodes.Created, res.Nodes.Existing,
 		res.Servers.Created, res.Servers.Existing,
 		res.ServerFiles.Created, res.ServerFiles.Existing,
+		res.ContentFiles.Created, res.ContentFiles.Existing,
 		res.Clients.Created, res.Clients.Existing)
 
 	fmt.Println()
