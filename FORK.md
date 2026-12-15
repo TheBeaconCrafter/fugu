@@ -78,6 +78,14 @@ add a note saying so.
   minutes, audit log retention); the configured session lifetime applies to
   sessions that record their origin, and admin two-factor enforcement works
   with routes accepting several scopes. Merged into `v3` on 2026-12-15.
+- The admin settings page (`client/frontend/src/views/Settings.vue`) is a set
+  of tabs (General, Security, Email, Servers, Backups, Integrations,
+  Appearance, Audit) built from that schema, with inline validation, one
+  unsaved-changes bar with save and discard, write-only secret fields and a
+  leave warning. The Backups tab manages backup targets (with a connection
+  test) and the panel backup schedule and history; the Integrations tab
+  holds the BeaconLabs settings and its database test. Panels without the
+  schema get the upstream keys only.
 - Contextual sidebar: on server and account pages the sidebar switches to
   that context's navigation with a back button; a Classic/Contextual sidebar
   mode is a user preference. Account settings are split into Profile (with

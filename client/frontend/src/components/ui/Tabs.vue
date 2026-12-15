@@ -1,5 +1,5 @@
 <script>
-import { ref, onMounted, onUnmounted, provide, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, provide, nextTick, watch, Fragment } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 
@@ -90,8 +90,9 @@ export default {
         onResizeOrScroll()
       })
 
-      tabs.value = slots
-        .default()
+      // v-for renders the tabs inside a fragment: look into it
+      const flatten = nodes => nodes.flatMap(n => (n && n.type === Fragment && Array.isArray(n.children)) ? flatten(n.children) : [n])
+      tabs.value = flatten(slots.default())
         .filter(e => e && e.props && e.props.title)
         .map(e => {
           return {

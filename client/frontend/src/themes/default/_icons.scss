@@ -6937,3 +6937,23 @@ $fugu-automation-icons: (
     @include icon-name($icon);
   }
 }
+
+// icons of the admin settings tabs (views/Settings.vue)
+$fugu-settings-icons: (
+  "settings-security": shield-lock-outline,
+  "settings-email": email-outline,
+  "settings-integrations": puzzle-outline,
+  "settings-appearance": palette-outline,
+  "settings-audit": history,
+  "settings-info": information-outline,
+  "settings-test-email": email-fast-outline,
+  "settings-database": database-outline,
+  "settings-connection": connection,
+  "settings-target": cloud-outline
+);
+
+@each $name, $icon in $fugu-settings-icons {
+  .icon-#{$name} {
+    @include icon-name($icon);
+  }
+}

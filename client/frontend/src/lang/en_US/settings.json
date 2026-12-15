@@ -34,12 +34,344 @@
   "PanelDescription": "Where the panel is reached, the name it shows and who may sign up.",
   "ThemeDescription": "What users see until they choose their own theme in their account.",
   "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email.",
-  "SecuritySettings": "Security",
-  "SecurityDescription": "Automatic account lockout after failed sign-ins, and how long the audit log is kept.",
-  "LockoutAttempts": "Failed sign-ins before lockout",
-  "LockoutAttemptsHint": "0 turns automatic lockout off",
-  "LockoutMinutes": "Lockout length in minutes",
-  "AuditRetentionDays": "Keep audit log for (days)",
-  "AuditRetentionDaysHint": "0 keeps every entry",
-  "SaveSecuritySettings": "Save Security Settings"
+  "Retry": "Retry",
+  "BrowserLanguage": "Browser language",
+  "FallbackNote": "This panel does not describe its settings yet, so only the settings every panel has are shown.",
+  "TestEmailHint": "Sends a message to your own address.",
+  "TestEmailSaveFirst": "Save your changes to send a test email.",
+  "RemoveEntry": "Remove {name}",
+  "tabs": {
+    "general": "General",
+    "security": "Security",
+    "email": "Email",
+    "servers": "Servers",
+    "backups": "Backups",
+    "integrations": "Integrations",
+    "appearance": "Appearance",
+    "audit": "Audit"
+  },
+  "sections": {
+    "Other": "More settings",
+    "general": {
+      "panel": {
+        "Title": "Panel",
+        "Description": "The name the panel shows, the address it is reached at and its default language."
+      },
+      "registration": {
+        "Title": "Registration",
+        "Description": "Whether visitors can create their own account."
+      },
+      "other": {
+        "Title": "More settings"
+      }
+    },
+    "security": {
+      "passwords": {
+        "Title": "Passwords",
+        "Description": "Rules for new passwords. Existing passwords keep working."
+      },
+      "sessions": {
+        "Title": "Sessions",
+        "Description": "How long a login lasts and what admins need to sign in."
+      },
+      "logins": {
+        "Title": "Login protection",
+        "Description": "Slow down password guessing from one address or against one account."
+      }
+    },
+    "email": {
+      "provider": {
+        "Title": "Outgoing email",
+        "Description": "How the panel sends invitations, password resets and notifications."
+      }
+    },
+    "servers": {
+      "creation": {
+        "Title": "Server creation",
+        "Description": "Which server types can be created from templates."
+      }
+    },
+    "backups": {
+      "limits": {
+        "Title": "Limits",
+        "Description": "Caps that apply to every server's manual backups."
+      }
+    },
+    "appearance": {
+      "theme": {
+        "Title": "Default theme",
+        "Description": "What users see until they choose their own theme in their account."
+      },
+      "profiles": {
+        "Title": "Profiles",
+        "Description": "What users can change about their own profile."
+      }
+    },
+    "audit": {
+      "retention": {
+        "Title": "Retention",
+        "Description": "How long audit entries are kept before they are pruned."
+      }
+    }
+  },
+  "fields": {
+    "settings_companyName": "Panel name",
+    "settings_masterUrl": "Panel URL",
+    "settings_defaultLocale": "Default language",
+    "registrationEnabled": "Allow users to register themselves",
+    "security_passwordMinLength": "Minimum length",
+    "security_passwordComplexity": "Required characters",
+    "security_sessionLifetime": "Session length (minutes)",
+    "security_enforceAdminTwoFactor": "Require two-factor sign-in for admins",
+    "security_loginRateLimit": "Login attempts per minute and address",
+    "security_lockoutAttempts": "Failed logins before lockout",
+    "security_lockoutMinutes": "Lockout length (minutes)",
+    "email_provider": "Provider",
+    "email_from": "Sender address",
+    "email_domain": "Domain",
+    "email_host": "SMTP host",
+    "email_username": "Username",
+    "email_password": "Password",
+    "email_key": "API key",
+    "servers_allowedTypes": "Allowed server types",
+    "backups_maxPerServer": "Backups per server",
+    "appearance_allowUserAvatars": "Allow profile pictures",
+    "audit_retentionDays": "Keep entries for (days)"
+  },
+  "hints": {
+    "settings_masterUrl": "Used in links in emails and by nodes.",
+    "settings_defaultLocale": "Used when a user has not picked a language.",
+    "registrationEnabled": "Self registered users can't do anything until given permissions. Invitations and the Users page still work when this is off.",
+    "security_loginRateLimit": "0 turns the limit off.",
+    "security_lockoutAttempts": "0 turns automatic lockouts off.",
+    "email_from": "The name and address mail is sent from.",
+    "email_host": "Host and port, like smtp.example.com:587",
+    "servers_allowedTypes": "Leave empty to allow every type. Press Enter after each type.",
+    "backups_maxPerServer": "0 means unlimited.",
+    "appearance_allowUserAvatars": "When off, everyone gets their Gravatar.",
+    "audit_retentionDays": "0 keeps entries forever.",
+    "email_provider": "",
+    "email_username": "Leave empty when the server needs no login.",
+    "email_password": "",
+    "email_key": "",
+    "email_domain": "The sending domain set up with the provider."
+  },
+  "options": {
+    "security_passwordComplexity": {
+      "none": "Any characters",
+      "mixed": "Upper and lower case and a digit",
+      "strong": "Mixed case, a digit and a symbol"
+    }
+  },
+  "range": {
+    "Between": "Between {min} and {max}.",
+    "AtLeast": "At least {min}.",
+    "AtMost": "At most {max}."
+  },
+  "errors": {
+    "Required": "Required",
+    "WholeNumber": "Enter a whole number",
+    "Min": "Must be at least {min}",
+    "Max": "Must be at most {max}",
+    "Option": "Pick one of the options",
+    "Url": "Enter a full address starting with http:// or https://",
+    "Email": "Enter an email address",
+    "Json": "Not valid JSON",
+    "List": "Not a list",
+    "EmptyEntry": "Remove the empty entry",
+    "Invalid": "Invalid value"
+  },
+  "secret": {
+    "Set": "Set",
+    "NotSet": "Not set",
+    "Change": "Change",
+    "SetValue": "Set",
+    "Remove": "Remove",
+    "Undo": "Undo",
+    "WillBeRemoved": "Will be removed when you save",
+    "ChangeLabel": "Change {name}",
+    "RemoveLabel": "Remove {name}"
+  },
+  "unsaved": {
+    "Region": "Unsaved changes",
+    "Title": "{n} unsaved change | {n} unsaved changes",
+    "FixErrors": "Fix the highlighted fields first.",
+    "Discard": "Discard",
+    "Save": "Save changes",
+    "Saving": "Saving…",
+    "LeaveTitle": "Leave without saving?",
+    "LeaveBody": "Your changes to the settings will be lost.",
+    "Leave": "Leave",
+    "Stay": "Stay"
+  },
+  "audit": {
+    "Title": "Audit log",
+    "Description": "Logins, account changes and admin actions, newest first.",
+    "Unavailable": "This panel does not record an audit log yet.",
+    "LoadFailed": "The audit log could not be loaded.",
+    "Empty": "No entries match these filters.",
+    "Action": "Action",
+    "AllActions": "All actions",
+    "Actor": "By",
+    "Target": "Target",
+    "Ip": "Address",
+    "When": "When",
+    "Result": "Result",
+    "IpFilter": "Filter by IP address",
+    "System": "System",
+    "Anonymous": "Anonymous",
+    "results": {
+      "all": "All",
+      "success": "Success",
+      "failed": "Failed"
+    },
+    "PageOf": "Page {page} of {pages} · {total} entries",
+    "Newer": "Newer",
+    "Older": "Older"
+  },
+  "beaconlabs": {
+    "Title": "BeaconLabs",
+    "Description": "Moderation, player stats and plugin config for a Velocity proxy running BeaconLabsVelocity.",
+    "On": "On",
+    "Off": "Off",
+    "ReadOnlyBadge": "Read-only",
+    "LoadFailed": "The BeaconLabs settings could not be loaded.",
+    "Enabled": "Show the BeaconLabs page",
+    "EnabledHint": "Adds BeaconLabs to the navigation for users with the BeaconLabs scopes.",
+    "ReadOnly": "Read-only mode",
+    "ReadOnlyHint": "Blocks punishments, whitelist changes and config edits from the panel. Viewing still works.",
+    "ReadOnlyOffTitle": "Allow changes from the panel?",
+    "ReadOnlyOffBody": "Users with the BeaconLabs manage scope will be able to ban players, change reports and edit the plugin's config files.",
+    "ReadOnlyOffConfirm": "Allow changes",
+    "ProxyServers": "Proxy servers",
+    "ProxyServersHint": "The servers that run the Velocity proxy with the plugin. The first one is the default.",
+    "NoServers": "There are no servers on this panel yet.",
+    "Missing": "Deleted",
+    "Database": "Plugin database",
+    "DatabaseHint": "The MariaDB or MySQL database from the database section of the plugin's config.yml.",
+    "Host": "Host",
+    "Port": "Port",
+    "DatabaseName": "Database",
+    "User": "User",
+    "Password": "Password",
+    "Tls": "TLS",
+    "tls": {
+      "false": "Off",
+      "true": "On, verify certificate",
+      "skip-verify": "On, skip verification",
+      "preferred": "When the server offers it"
+    },
+    "Test": "Test connection",
+    "Testing": "Testing…",
+    "TestFailed": "The connection test failed.",
+    "Connected": "Connected",
+    "NotConnected": "Not connected",
+    "TablesFound": "{found} of {total} plugin tables found",
+    "MissingTables": "Missing: {tables}. Pages that need them stay hidden.",
+    "Import": "Import from config.yml",
+    "ImportNeedsProxy": "Save a proxy server first",
+    "Imported": "Copied host, port, database and user from config.yml. Save to keep them; the password is copied only when you save on the server side.",
+    "ImportedDbDisabled": "The plugin's database is switched off in its config.yml.",
+    "Files": "Files",
+    "FilesHint": "Paths inside the proxy server's folder.",
+    "PluginDir": "Plugin folder",
+    "LogFile": "Log file",
+    "errors": {
+      "Port": "Enter a port between 1 and 65535",
+      "RelativePath": "Use a path inside the server folder, like plugins/BeaconLabsVelocity",
+      "TooMany": "Pick at most 32 servers",
+      "ProxyRequired": "Pick the proxy server before turning the page on"
+    }
+  },
+  "backups": {
+    "TargetsTitle": "Backup targets",
+    "TargetsDescription": "Where scheduled server and panel backups are uploaded. Servers pick a target in their backup schedule.",
+    "TargetsFailed": "The backup targets could not be loaded.",
+    "NoTargets": "No targets yet. Backups stay on the node until you add one.",
+    "AddTarget": "Add target",
+    "Edit": "Edit",
+    "EditTarget": "Edit {name}",
+    "EditTargetTitle": "Edit target",
+    "types": {
+      "local": "Local folder",
+      "webdav": "WebDAV"
+    },
+    "Name": "Name",
+    "Type": "Type",
+    "Path": "Folder",
+    "PathHint": "An absolute path on the panel host. It is created if it does not exist.",
+    "Url": "WebDAV URL",
+    "Username": "Username",
+    "Password": "Password",
+    "BasePath": "Folder on the share",
+    "BasePathHint": "Optional, like fugu-backups. Fugu only writes below it.",
+    "SkipVerify": "Skip TLS certificate check",
+    "SkipVerifyHint": "Only for shares with a self-signed certificate on a network you trust.",
+    "VerifyChecksum": "Verify every upload",
+    "VerifyChecksumHint": "Downloads each archive again and compares checksums. Slower; the size is always checked.",
+    "Test": "Test connection",
+    "Testing": "Testing…",
+    "TestOk": "Connected",
+    "TestBad": "Failed",
+    "TestFailed": "The connection test failed.",
+    "SaveTarget": "Save target",
+    "TargetSaved": "Target saved",
+    "SaveFailed": "The change could not be saved.",
+    "Delete": "Delete",
+    "DeleteTitle": "Delete {name}?",
+    "DeleteBody": "Archives already on the target are kept. Schedules can no longer upload to it.",
+    "TargetInUse": "A backup schedule still uses this target. Pick another target there first.",
+    "PanelTitle": "Panel backups",
+    "PanelDescription": "The database, config.json and SFTP host key on a schedule. Restore them with fugu backup restore.",
+    "PolicyFailed": "The panel backup schedule could not be loaded.",
+    "NextRun": "Next run",
+    "LastRun": "Last run",
+    "Scheduled": "Back up the panel on a schedule",
+    "ScheduledHint": "Archives contain secrets, so only admins can download them.",
+    "Schedule": "Schedule",
+    "presets": {
+      "hourly": "Every hour",
+      "every6h": "Every 6 hours",
+      "daily": "Daily",
+      "weekly": "Weekly",
+      "custom": "Custom cron"
+    },
+    "Weekday": "Day",
+    "Time": "Time",
+    "Cron": "Cron expression",
+    "CronHint": "Five fields, or @daily, @every 12h.",
+    "Timezone": "Time zone",
+    "TimezoneHint": "Like Europe/Berlin. Empty uses the panel host's zone.",
+    "KeepLast": "Keep the newest",
+    "MaxAge": "Delete after (days)",
+    "ZeroUnlimited": "0 means no limit.",
+    "Target": "Target",
+    "TargetHint": "Without a target archives go to the panel backup folder on the panel host.",
+    "PanelFolder": "Panel backup folder",
+    "Recent": "Recent panel backups",
+    "RecentHint": "The last five runs, newest first.",
+    "RunNow": "Back up now",
+    "NoJobs": "No panel backups yet.",
+    "Started": "started {when}",
+    "Download": "Download archive",
+    "DownloadFailed": "The archive could not be downloaded.",
+    "status": {
+      "running": "Running",
+      "success": "Done",
+      "failed": "Failed"
+    },
+    "errors": {
+      "TooLong": "At most 100 characters",
+      "AbsolutePath": "Use an absolute path like /srv/backups",
+      "NotRoot": "Pick a folder below /",
+      "NoCredentialsInUrl": "Put the username and password in their own fields",
+      "NoQuery": "Leave out the ?query part",
+      "BasePath": "Letters, digits, dots, dashes and slashes only",
+      "Time": "Enter a time like 04:00",
+      "Interval": "Between 5 minutes and a year",
+      "Cron": "Use five fields: minute hour day month weekday",
+      "KeepLast": "Between 0 and 1000",
+      "MaxAge": "Between 0 and 3650"
+    }
+  }
 }
