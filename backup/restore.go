@@ -194,6 +194,13 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		out := UniqueArchivePath(dir, "fugu-safety")
 		opts.logf("target not empty, writing safety backup to %s", out)
 		sopts := CreateOptions{Output: out, IncludeServers: true, IncludeBackups: true, IncludeCache: true, IncludeBinaries: true, Log: opts.Log}
+		var written []string
+		// the database the import replaces is the one of the restored config
+		dbConflict := false
+		for _, c := range plan.Conflicts {
+			dbConflict = dbConflict || c == "database"
+		}
+		dbCovered := false
 		if _, err := os.Stat(plan.ConfigPath); plan.ConfigPath != "" && err == nil {
 			sopts.ConfigPath = plan.ConfigPath
 			sopts.BaseDir = plan.Layout.BaseDir
@@ -202,21 +209,32 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 			if _, err := Create(sopts); err != nil {
 				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 			}
-			res.SafetyBackup = out
+			written = append(written, out)
 			if extra := pathsNotCoveredBy(plan.ConfigPath, plan.Layout.BaseDir, wipe); len(extra) > 0 {
 				out2 := strings.TrimSuffix(out, ".tar.gz") + "-paths.tar.gz"
 				if _, err := Create(CreateOptions{Output: out2, Paths: extra, Log: opts.Log}); err != nil {
 					return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 				}
-				res.SafetyBackup += ", " + out2
+				written = append(written, out2)
 			}
-		} else {
+			if old, err := LoadLayout(plan.ConfigPath, plan.Layout.BaseDir); err == nil && sameDatabase(old, plan.Layout) {
+				dbCovered = true
+			}
+		} else if len(wipe) > 0 {
 			sopts.Paths = wipe
 			if _, err := Create(sopts); err != nil {
 				return res, fmt.Errorf("safety backup failed, nothing was changed: %w", err)
 			}
-			res.SafetyBackup = out
+			written = append(written, out)
 		}
+		if dbConflict && !dbCovered {
+			out3 := strings.TrimSuffix(out, ".tar.gz") + "-database.tar.gz"
+			if err := safetyBackupDatabase(plan, dir, out3, opts.Log); err != nil {
+				return res, fmt.Errorf("safety backup of the database failed, nothing was changed: %w", err)
+			}
+			written = append(written, out3)
+		}
+		res.SafetyBackup = strings.Join(written, ", ")
 	}
 
 	dirTargets := map[string]bool{}
@@ -278,6 +296,47 @@ func missingPaths(paths ...string) map[string]bool {
 		}
 	}
 	return out
+}
+
+// sameDatabase reports whether two layouts use the same database.
+func sameDatabase(a, b *Layout) bool {
+	if a.DBDialect != b.DBDialect {
+		return false
+	}
+	if a.DBDialect == "sqlite3" {
+		return a.SQLitePath == b.SQLitePath
+	}
+	return a.DBURL == b.DBURL
+}
+
+// safetyBackupDatabase archives the database the restore is about to replace, together
+// with the config that points at it (recorded at the restore's config path), so that
+// restoring the safety backup in place brings the database back.
+func safetyBackupDatabase(plan *RestorePlan, dir, out string, log func(string, ...interface{})) error {
+	data, err := plan.Config.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".fugu-safety-config-*.json")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = tmp.Write(data)
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	_, err = Create(CreateOptions{
+		ConfigPath: tmp.Name(), BaseDir: plan.Layout.BaseDir, Output: out,
+		databaseOnly: true, recordConfigPath: plan.ConfigPath, Log: log,
+	})
+	return err
 }
 
 // BuildRestorePlan computes targets, config rewrites and conflicts without changing anything.

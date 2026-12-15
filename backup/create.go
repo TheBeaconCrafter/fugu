@@ -58,6 +58,12 @@ type CreateOptions struct {
 
 	// planOnly resolves components without reading the database or any data.
 	planOnly bool
+	// databaseOnly archives just config.json and the database (safety copies of a database
+	// that a restore replaces); the database is included even if the panel is disabled.
+	databaseOnly bool
+	// recordConfigPath, when set, is recorded as the config location instead of ConfigPath
+	// (which then is a temporary file holding the config of a restore target).
+	recordConfigPath string
 }
 
 // CreateResult is returned by Create.
@@ -274,7 +280,13 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 	if err != nil {
 		return nil, fmt.Errorf("loading config: %w", err)
 	}
+	if opts.databaseOnly {
+		l.PanelEnabled = true
+	}
 	m.ConfigPath = l.ConfigPath
+	if opts.recordConfigPath != "" {
+		m.ConfigPath = opts.recordConfigPath
+	}
 	m.BaseDir = l.BaseDir
 	m.DataRoot = l.DataRoot
 	m.Logs = l.Logs
@@ -298,7 +310,7 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 		return nil, err
 	}
 	plan = append(plan, walkPlan{
-		comp: Component{Name: RoleConfig, Role: RoleConfig, Kind: TypeFile, SourcePath: l.ConfigPath},
+		comp: Component{Name: RoleConfig, Role: RoleConfig, Kind: TypeFile, SourcePath: m.ConfigPath},
 		root: realCfg,
 	})
 
@@ -306,6 +318,12 @@ func planInstallation(opts *CreateOptions, m *Manifest, workDir string) ([]walkP
 	dbPlan, err := planDatabase(opts, l, m, workDir)
 	if err != nil {
 		return nil, err
+	}
+	if opts.databaseOnly {
+		if dbPlan == nil {
+			return nil, fmt.Errorf("no database to back up: %s", m.Database.Note)
+		}
+		return append(plan, *dbPlan), nil
 	}
 
 	// data root and the folders that may live inside or outside it
