@@ -459,5 +459,12 @@ var migrations = [][]*gormigrate.Migration{
 			ID:      "fugu-1765800000-server-id-indexes",
 			Migrate: addServerIdIndexes,
 		},
+		{
+			// Fugu: scheduled backups (backup targets, policies and job history)
+			ID: "fugu-backups-20261215-tables",
+			Migrate: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.BackupTarget{}, &models.BackupPolicy{}, &models.BackupJob{})
+			},
+		},
 	},
 }
