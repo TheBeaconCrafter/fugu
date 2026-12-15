@@ -87,6 +87,26 @@ add a note saying so.
   migration test with real systemd, the real upstream PufferPanel package,
   forced failures and rollback.
 
+### Scheduled backups
+
+- Scheduled and manual server backups with cron or interval schedules,
+  retention (keep last N / max age), optional pre/post console commands,
+  stop-during-backup, archive formats and restores, plus scheduled panel
+  database + config backups and a job history API (`backup/jobs`,
+  `backup/target`, `web/api/backups.go`, `docs/features/backups.md`).
+- Backup targets: a local folder or WebDAV (streamed uploads, size/sha256
+  verification, retries, retention on the target); passwords are write-only
+  and encrypted with `panel.backups.secretKey`.
+- New tables `fugu_backup_targets`, `fugu_backup_policies`, `fugu_backup_jobs`
+  (migration `fugu-backups-20261215-tables`), new scopes
+  `backups.targets.view|edit`, `backups.panel`, `server.backup.schedule`, new
+  optional config keys `panel.backups.*`.
+- Daemon: backups are written to the server's backup folder even before the
+  first restore, restores refuse a missing archive instead of wiping the
+  server, optional `?format=`/`?live=true` on backup creation and new
+  `backup/status` and `backup/upload` endpoints advertised as the
+  `fugu-backups` feature. Upstream nodes keep working with reduced features.
+
 ### Compatibility tests
 
 - Golden files pin the route table with required scopes
