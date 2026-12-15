@@ -2,6 +2,8 @@ package servers
 
 import (
 	"container/list"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +39,7 @@ type Server struct {
 	waitForConsole     sync.Locker
 	fileServer         files.FileServer
 	backupServer       files.FileServer
+	backupServerLock   sync.Mutex
 	backingUp          bool
 	restoring          bool
 	keepAlive          *time.Ticker
@@ -683,46 +686,173 @@ func (p *Server) Extract(source, destination string) error {
 	return files.Extract(p.GetFileServer(), source, p.GetFileServer(), destination, "*", false, nil)
 }
 
+// BackupOptions are the Fugu extensions to a server backup. The zero value behaves like upstream:
+// a tar.gz archive, refused while the server is running.
+type BackupOptions struct {
+	// Format is one of BackupFormats; empty means DefaultBackupFormat.
+	Format string
+	// Live allows backing up a running server (files may change while they are archived).
+	Live bool
+}
+
 func (p *Server) StartBackup() (string, error) {
-	if err := p.IsIdle(); err != nil {
+	return p.StartBackupWithOptions(BackupOptions{})
+}
+
+// StartBackupWithOptions starts an asynchronous backup and returns the archive file name. Its
+// progress is tracked in the backup state registry (see GetBackupState).
+func (p *Server) StartBackupWithOptions(opts BackupOptions) (string, error) {
+	format := opts.Format
+	if format == "" {
+		format = DefaultBackupFormat
+	}
+	if !ValidBackupFormat(format) {
+		return "", ErrInvalidBackupFormat
+	}
+
+	if opts.Live {
+		if p.IsRestoring() || p.IsBackingUp() {
+			return "", pufferpanel.ErrBackupInProgress
+		}
+	} else if err := p.IsIdle(); err != nil {
 		return "", err
 	}
 
-	p.backingUp = true
-	c := make(chan bool)
-	go func(d chan bool) {
-		r := <-d
-		p.backingUp = false
-		if r {
-			p.RunningEnvironment.DisplayToConsole(true, "Backup complete")
-		} else {
-			p.RunningEnvironment.DisplayToConsole(true, "Backup failed")
-		}
-	}(c)
-
-	p.RunningEnvironment.DisplayToConsole(true, "Backing up server")
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return "", err
+	}
 
 	backupId, err := uuid.NewV4()
 	if err != nil {
-		c <- false
 		return "", err
 	}
-	backupFileName := backupId.String() + ".tar.gz"
+	backupFileName := backupId.String() + "." + format
 
-	go func(file string, d chan bool) {
+	p.backingUp = true
+	backupStates.start(p.Id(), BackupOpBackup, backupFileName)
+	p.RunningEnvironment.DisplayToConsole(true, "Backing up server")
+
+	go func(file string) {
+		var err error
+		var size int64
+		var sha string
 		defer func() {
-			d <- true
+			p.backingUp = false
+			backupStates.finish(p.Id(), BackupOpBackup, file, size, sha, err)
+			if err == nil {
+				p.RunningEnvironment.DisplayToConsole(true, "Backup complete")
+			} else {
+				p.RunningEnvironment.DisplayToConsole(true, "Backup failed")
+			}
 		}()
 		sourceFiles := []string{filepath.Join(p.GetFileServer().Prefix())}
 
-		err = files.Compress(p.GetFileServer(), p.backupServer, file, sourceFiles)
+		err = files.Compress(p.GetFileServer(), backupFS, file, sourceFiles)
 		if err != nil {
 			p.Log(logging.Error, "Error creating backup file: %s", err)
 			p.RunningEnvironment.DisplayToConsole(true, "Failed to create backup file")
+			_ = backupFS.Remove(file)
+			return
 		}
-	}(backupFileName, c)
+		size, sha, err = hashBackupFile(backupFS, file)
+		if err != nil {
+			p.Log(logging.Error, "Error hashing backup file: %s", err)
+		}
+	}(backupFileName)
 
 	return backupFileName, nil
+}
+
+// getBackupServer returns the sandboxed file system of this server's backup folder, creating
+// the folder on first use.
+func (p *Server) getBackupServer() (files.FileServer, error) {
+	p.backupServerLock.Lock()
+	defer p.backupServerLock.Unlock()
+	if p.backupServer != nil {
+		return p.backupServer, nil
+	}
+	dir := filepath.Join(config.BackupsFolder.Value(), p.Id())
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return nil, err
+	}
+	bfs, err := files.NewFileServer(dir, 0, 0, false)
+	if err != nil {
+		return nil, err
+	}
+	p.backupServer = bfs
+	return bfs, nil
+}
+
+func hashBackupFile(bfs files.FileServer, name string) (int64, string, error) {
+	f, err := bfs.Open(name)
+	if err != nil {
+		return 0, "", err
+	}
+	defer utils.Close(f)
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	if err != nil {
+		return 0, "", err
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// GetBackupState reports the state of a backup or restore of fileName. Entries the daemon does
+// not remember (e.g. after a restart) are reported as done when the archive exists, else missing.
+func (p *Server) GetBackupState(op, fileName string) (BackupState, error) {
+	if err := ValidateBackupFileName(fileName); err != nil {
+		return BackupState{}, err
+	}
+	if s, ok := backupStates.get(p.Id(), op, fileName); ok {
+		return s, nil
+	}
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return BackupState{}, err
+	}
+	info, err := backupFS.Stat(fileName)
+	if err != nil {
+		if os.IsNotExist(err) || errors.Is(err, fs.ErrNotExist) {
+			return BackupState{Operation: op, FileName: fileName, State: BackupStateMissing}, nil
+		}
+		return BackupState{}, err
+	}
+	return BackupState{Operation: op, FileName: fileName, State: BackupStateDone, Size: info.Size()}, nil
+}
+
+// ReceiveBackup stores an uploaded archive (used by the panel to restore a backup that only
+// exists on a remote backup target). Existing archives are never overwritten.
+func (p *Server) ReceiveBackup(fileName string, source io.Reader) (int64, string, error) {
+	if err := ValidateBackupFileName(fileName); err != nil {
+		return 0, "", err
+	}
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return 0, "", err
+	}
+	if _, err = backupFS.Stat(fileName); err == nil {
+		return 0, "", pufferpanel.ErrFileExists
+	}
+	partial := fileName + ".partial"
+	f, err := backupFS.OpenFile(partial, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return 0, "", err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), source)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = backupFS.Remove(partial)
+		return 0, "", err
+	}
+	if err = backupFS.Rename(partial, fileName); err != nil {
+		_ = backupFS.Remove(partial)
+		return 0, "", err
+	}
+	return n, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 func (p *Server) DeleteBackup(fileName string) error {
@@ -741,43 +871,43 @@ func (p *Server) StartRestore(fileName string) error {
 		return err
 	}
 
-	p.restoring = true
-	c := make(chan bool)
-	go func(d chan bool) {
-		r := <-d
-		p.restoring = false
-		if r {
-			p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
-		} else {
-			p.RunningEnvironment.DisplayToConsole(true, "Restore failed")
-		}
-	}(c)
-
-	p.RunningEnvironment.DisplayToConsole(true, "Restoring server")
-
-	_, err := p.backupServer.Stat(fileName)
-	if err != nil && !os.IsNotExist(err) {
-		c <- false
+	backupFS, err := p.getBackupServer()
+	if err != nil {
 		return err
 	}
 
-	go func(source string, d chan bool) {
+	// never wipe the server files for an archive that is not there
+	if _, err = backupFS.Stat(fileName); err != nil {
+		return err
+	}
+
+	p.restoring = true
+	backupStates.start(p.Id(), BackupOpRestore, fileName)
+	p.RunningEnvironment.DisplayToConsole(true, "Restoring server")
+
+	go func(source string) {
+		var err error
 		defer func() {
-			d <- true
+			p.restoring = false
+			backupStates.finish(p.Id(), BackupOpRestore, source, 0, "", err)
+			if err == nil {
+				p.RunningEnvironment.DisplayToConsole(true, "Restore complete")
+			} else {
+				p.RunningEnvironment.DisplayToConsole(true, "Restore failed")
+			}
 		}()
 
-		//TODO: FIX THIS TO USE CORRECT PATH
-		//WE NEED TO WRITE TO BACKUP FS
-
 		//Check if any files exist, as remove all errors if its empty
-		existingFiles, err := p.GetFileServer().Glob("*")
+		var existingFiles []string
+		existingFiles, err = p.GetFileServer().Glob("*")
 		if err != nil {
 			p.Log(logging.Error, "Error globbing files: %s", err)
 			return
 		}
 
 		for _, existingFile := range existingFiles {
-			file, err := p.GetFileServer().Stat(existingFile)
+			var file fs.FileInfo
+			file, err = p.GetFileServer().Stat(existingFile)
 			if err != nil {
 				p.Log(logging.Error, "Error deleting files: %s", err)
 				return
@@ -795,26 +925,34 @@ func (p *Server) StartRestore(fileName string) error {
 			}
 		}
 
-		err = files.Extract(p.backupServer, source, p.GetFileServer(), "/", "*", true, nil)
+		err = files.Extract(backupFS, source, p.GetFileServer(), "/", "*", true, nil)
 		if err != nil {
 			p.Log(logging.Error, "Error restoring files: %s", err)
 			p.RunningEnvironment.DisplayToConsole(true, "Failed to restore files: %s", err)
 		}
-	}(fileName, c)
+	}(fileName)
 
 	return nil
 }
 
 func (p *Server) GetBackup(fileName string) (*FileData, error) {
-	info, err := p.backupServer.Stat(fileName)
-	if err != nil && !os.IsNotExist(err) {
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return nil, err
+	}
+	info, err := backupFS.Stat(fileName)
+	if err != nil {
 		return nil, err
 	}
 	return &FileData{ContentLength: info.Size(), Name: info.Name()}, nil
 }
 
 func (p *Server) GetBackupFile(fileName string) (*FileData, error) {
-	file, err := p.backupServer.Open(fileName)
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return nil, err
+	}
+	file, err := backupFS.Open(fileName)
 	if err != nil {
 		return nil, err
 	}

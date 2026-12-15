@@ -19,6 +19,7 @@ import (
 	"github.com/gorilla/securecookie"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/automations"
+	"github.com/pufferpanel/pufferpanel/v3/backup/jobs"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/files"
@@ -29,6 +30,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/pufferpanel/pufferpanel/v3/web"
 	"github.com/spf13/cobra"
+	"gorm.io/gorm"
 )
 
 var runCmd = &cobra.Command{
@@ -147,6 +149,8 @@ func internalRun() (terminate chan bool, success bool) {
 		if config.DaemonEnabled.Value() {
 			services.SyncNodeToConfig()
 		}
+
+		startBackupRunner(db)
 	}
 
 	if config.DaemonEnabled.Value() {
@@ -210,6 +214,9 @@ func closePanel() {
 		}
 	}
 
+	logging.Debug.Printf("stopping backup jobs")
+	jobs.StopDefault()
+
 	logging.Debug.Printf("stopping database connections")
 	database.Close()
 }
@@ -232,6 +239,22 @@ func startAutomations() {
 		return
 	}
 	automations.SetDefault(e)
+}
+
+// startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).
+func startBackupRunner(db *gorm.DB) {
+	if err := services.EnsureBackupSecretKey(true); err != nil {
+		logging.Error.Printf("error saving panel.backups.secretKey: %s", err.Error())
+	}
+	runner := jobs.New(db)
+	jobs.SetDefault(runner)
+	if !config.BackupSchedulerEnabled.Value() {
+		logging.Info.Printf("backup scheduler disabled (panel.backups.scheduler)")
+		return
+	}
+	if err := runner.Start(); err != nil {
+		logging.Error.Printf("error starting backup scheduler: %s", err.Error())
+	}
 }
 
 func panel() {

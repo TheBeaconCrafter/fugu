@@ -63,6 +63,9 @@ var (
 	ScopeServerBackupRestore = registerServerScope("server.backup.restore")
 	ScopeServerBackupDelete  = registerServerScope("server.backup.delete")
 
+	// Fugu: edit the backup schedule/retention of a server (docs/features/backups.md)
+	ScopeServerBackupSchedule = registerServerScope("server.backup.schedule")
+
 	ScopeSettingsEdit = registerNonServerScope("settings.edit")
 
 	ScopeTemplatesView       = registerNonServerScope("templates.view")
@@ -98,6 +101,12 @@ var (
 	ScopeBeaconLabsViewIps  = registerNonServerScope("beaconlabs.ips.view") //can you view players' IP addresses (IP history, anti-abuse IP cache)
 	ScopeBeaconLabsManage   = registerNonServerScope("beaconlabs.manage")   //can you run plugin actions (punish, reports, whitelist, maintenance, config edits)
 	ScopeBeaconLabsSettings = registerNonServerScope("beaconlabs.settings") //can you configure the integration (proxy servers, database credentials, read-only mode)
+
+	// Fugu: backup targets and panel backups. They expose infrastructure (storage URLs, the panel
+	// database), so only admins should hold them.
+	ScopeBackupTargetsView = registerNonServerScope("backups.targets.view")
+	ScopeBackupTargetsEdit = registerNonServerScope("backups.targets.edit")
+	ScopeBackupPanel       = registerNonServerScope("backups.panel")
 )
 
 func (s *Scope) String() string {

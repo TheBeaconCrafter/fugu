@@ -53,6 +53,10 @@ type CreateOptions struct {
 	// config/database (used for safety backups of arbitrary restore targets).
 	Paths []string
 
+	// ExcludePaths are absolute paths never archived (e.g. the folder scheduled panel backups
+	// are written to, so a backup never contains earlier backups).
+	ExcludePaths []string
+
 	// Log receives progress messages; may be nil.
 	Log func(format string, args ...interface{})
 
@@ -156,6 +160,11 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 
 	// never archive our own output / scratch files
 	skip := []string{out, workDir}
+	for _, p := range opts.ExcludePaths {
+		if abs, err := filepath.Abs(p); err == nil {
+			skip = append(skip, abs)
+		}
+	}
 
 	gz, err := gzip.NewWriterLevel(f, gzip.DefaultCompression)
 	if err != nil {
