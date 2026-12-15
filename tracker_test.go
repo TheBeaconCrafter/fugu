@@ -248,6 +248,9 @@ func TestTracker_DropsClientThatDoesNotRead(t *testing.T) {
 		if time.Since(start) > time.Second {
 			t.Fatal("a stuck client must not block the writer")
 		}
+		//pace the writes so the reading client keeps up even on a busy machine (go test ./... runs packages
+		//in parallel); the stuck client still passes socketMaxPending in well under a second
+		time.Sleep(2 * time.Millisecond)
 	}
 	if !stuck.isClosed() {
 		t.Fatal("dropped socket should be closed")
