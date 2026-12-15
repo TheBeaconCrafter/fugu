@@ -54,7 +54,7 @@ func OpenDatabase(l *Layout) (*gorm.DB, error) {
 		return nil, fmt.Errorf("unknown dialect %s", l.DBDialect)
 	}
 	db, err := gorm.Open(dialector, &gorm.Config{
-		Logger:                                   logger.Default.LogMode(logger.Silent),
+		Logger:                                   database.FixedLevel(logger.Default.LogMode(logger.Silent)),
 		DisableForeignKeyConstraintWhenMigrating: l.DBDialect == "sqlite3",
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func openDatabaseForInspection(l *Layout) (*gorm.DB, error) {
 	if _, err := os.Lstat(l.SQLitePath + "-wal"); os.IsNotExist(err) {
 		conn += "&immutable=1"
 	}
-	db, err := gorm.Open(sqlite.Open(conn), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	db, err := gorm.Open(sqlite.Open(conn), &gorm.Config{Logger: database.FixedLevel(logger.Default.LogMode(logger.Silent))})
 	if err != nil {
 		return nil, err
 	}

@@ -62,6 +62,9 @@ func openConnection() (err error) {
 	if config.DatabaseLoggingEnabled.Value() {
 		logging.Info.Printf("Database logging enabled")
 		gormConfig.Logger = gormConfig.Logger.LogMode(logger.Info)
+	} else {
+		// keep SQL logging off even where gorm or a driver calls db.Debug()
+		gormConfig.Logger = FixedLevel(gormConfig.Logger)
 	}
 
 	// Sqlite doesn't implement constraints see https://gorm.io/docs/migration.html#Auto-Migration
