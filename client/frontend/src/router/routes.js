@@ -40,6 +40,15 @@ export default (api) => [
     }
   },
   {
+    path: '/auth/change-password',
+    component: () => import('@/views/ForcePasswordChange.vue'),
+    name: 'ForcePasswordChange',
+    meta: {
+      noAuth: true,
+      anyAuth: true
+    }
+  },
+  {
     path: '/servers',
     component: () => import('@/views/ServerList.vue'),
     name: 'ServerList',

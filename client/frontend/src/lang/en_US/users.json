@@ -501,5 +501,11 @@
       "backup": "Backup",
       "client": "OAuth2 client"
     }
+  },
+  "forceChange": {
+    "Title": "Choose a new password",
+    "Subtitle": "An administrator asked you to set a new password before you continue.",
+    "NoSelfEdit": "Your account is not allowed to change its own password. Ask an administrator to send you a password reset link.",
+    "NotYou": "Not now?"
   }
 }

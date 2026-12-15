@@ -30,6 +30,12 @@ const token = ref('')
 const secondFactorData = ref(null)
 
 function loggedIn() {
+  if (api.auth.isPasswordChangeRequired && api.auth.isPasswordChangeRequired()) {
+    // keep returnTo for after the new password is set
+    router.push({ name: 'ForcePasswordChange' })
+    events.emit('login')
+    return
+  }
   try {
     router.push(JSON.parse(sessionStorage.getItem('returnTo')))
     sessionStorage.removeItem('returnTo')
