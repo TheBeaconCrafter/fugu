@@ -60,5 +60,15 @@
   "ErrImageType": "Use a PNG, JPEG, GIF or WebP image",
   "ErrImageDimensions": "The image is too large in width or height",
   "ErrImageInvalid": "The image file is damaged or could not be read",
-  "ErrImageMissingField": "No image was sent"
+  "ErrImageMissingField": "No image was sent",
+  "ErrAccountSuspended": "This account is suspended. Contact an administrator.",
+  "ErrAccountLocked": "This account is locked. Try again later or contact an administrator.",
+  "ErrPasswordChangeRequired": "You need to choose a new password first.",
+  "ErrCannotModifySelf": "You can't do this to your own account.",
+  "ErrLastAdmin": "This would leave the panel without an active admin.",
+  "ErrInvalidUserStatus": "Unknown account status.",
+  "ErrInvalidBulkAction": "Unknown bulk action.",
+  "ErrRoleExists": "A role with this name already exists.",
+  "ErrUnknownScope": "Unknown permission: {scope}",
+  "ErrInvalidField": "Invalid value for {field}."
 }

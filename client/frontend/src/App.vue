@@ -140,6 +140,12 @@ api._errorHandler = e => {
     api.auth.logout()
     toast.error(t('errors.ErrSessionTimedOut'))
     router.push({ name: 'Login' })
+  } else if (e.code === 'ErrPasswordChangeRequired') {
+    // an administrator requires a new password before anything else works
+    if (route.name !== 'ForcePasswordChange') {
+      sessionStorage.setItem('returnTo', JSON.stringify({ name: route.name, params: route.params, hash: route.hash, query: route.query }))
+      router.push({ name: 'ForcePasswordChange' })
+    }
   } else if (e.code === 'ErrGeneric' && e.msg) {
     toast.error(t(e.msg))
   } else if (e.code === 'ErrUnknownError') {

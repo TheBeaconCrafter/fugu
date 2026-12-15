@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp, formatBytes, formatDateTime, formatPercent, formatRelativeTime, normalizeLocale, serverAddress, setDateTimePrefs } from './format'
+import { clamp, formatBytes, formatCount, formatDateTime, formatPercent, formatRelativeTime, normalizeLocale, serverAddress, setDateTimePrefs } from './format'
 
 describe('formatBytes', () => {
   it.each([
@@ -105,5 +105,17 @@ describe('formatDateTime', () => {
     expect(formatDateTime('2026-01-10T12:00:00Z')).toBe('10.01.2026 21:00')
     setDateTimePrefs({})
     expect(formatDateTime('2026-01-10T12:00:00Z', 'en', { timezone: 'UTC', dateFormat: 'mdy' })).toBe('01/10/2026 12:00 PM')
+  })
+})
+
+describe('formatCount', () => {
+  it.each([
+    [12345, 'en', '12,345'],
+    [0, 'en_US', '0'],
+    ['7', 'de_DE', '7'],
+    [1234.6, 'de_DE', '1.235'],
+    [undefined, 'en', '0']
+  ])('%s %s', (value, locale, expected) => {
+    expect(formatCount(value, locale)).toBe(expected)
   })
 })

@@ -33,5 +33,13 @@
   "AutofillMasterUrl": "Use the current address",
   "PanelDescription": "Where the panel is reached, the name it shows and who may sign up.",
   "ThemeDescription": "What users see until they choose their own theme in their account.",
-  "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email."
+  "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email.",
+  "SecuritySettings": "Security",
+  "SecurityDescription": "Automatic account lockout after failed sign-ins, and how long the audit log is kept.",
+  "LockoutAttempts": "Failed sign-ins before lockout",
+  "LockoutAttemptsHint": "0 turns automatic lockout off",
+  "LockoutMinutes": "Lockout length in minutes",
+  "AuditRetentionDays": "Keep audit log for (days)",
+  "AuditRetentionDaysHint": "0 keeps every entry",
+  "SaveSecuritySettings": "Save Security Settings"
 }

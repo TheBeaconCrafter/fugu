@@ -97,3 +97,9 @@ export function setDateTimePrefs(prefs) {
 export function formatDateTime(date, locale = 'en', prefs = dateTimePrefs) {
   return formatDateTimeWith(date, normalizeLocale(locale), prefs)
 }
+
+// whole numbers with the locale's grouping, e.g. 12345 -> "12,345"
+export function formatCount(value, locale = 'en') {
+  const n = Number(value)
+  return numberFormat(locale, 0).format(Number.isFinite(n) ? Math.round(n) : 0)
+}

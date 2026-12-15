@@ -39,6 +39,16 @@ const registrationEnabled = ref(true)
 const theme = ref('PufferPanel')
 const themeSettings = ref([])
 
+// account security and audit log retention (0 turns a limit off)
+const lockoutAttempts = ref(0)
+const lockoutMinutes = ref(15)
+const auditRetentionDays = ref(90)
+
+function wholeNumber(v, fallback) {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
+}
+
 const emailProviders = []
 Object.keys(emailProviderConfigs).map(provider => {
   emailProviders.push({
@@ -93,6 +103,29 @@ async function saveEmailSettings() {
   toast.success(t('settings.Saved'))
 }
 
+async function saveSecuritySettings() {
+  await api.settings.set({
+    'panel.security.lockoutAttempts': wholeNumber(lockoutAttempts.value, 0),
+    'panel.security.lockoutMinutes': wholeNumber(lockoutMinutes.value, 15) || 15,
+    'panel.audit.retentionDays': wholeNumber(auditRetentionDays.value, 90)
+  })
+  toast.success(t('settings.Saved'))
+}
+
+async function loadSecuritySettings() {
+  // older backends do not know these keys; keep the defaults then
+  const get = async (key, fallback) => {
+    try {
+      return wholeNumber(await api.settings.get(key), fallback)
+    } catch {
+      return fallback
+    }
+  }
+  lockoutAttempts.value = await get('panel.security.lockoutAttempts', 0)
+  lockoutMinutes.value = await get('panel.security.lockoutMinutes', 15)
+  auditRetentionDays.value = await get('panel.audit.retentionDays', 90)
+}
+
 async function testEmailSettings() {
   await api.settings.sendTestEmail()
   toast.success(t('settings.TestEmailSent'))
@@ -106,6 +139,7 @@ onMounted(async () => {
   theme.value = await api.settings.get('panel.settings.defaultTheme')
   emailProvider.value = await api.settings.get('panel.email.provider')
   emailProviderChanged(emailProvider.value)
+  loadSecuritySettings()
   Object.keys(email.value).map(async key => {
     email.value[key] = await api.settings.get('panel.email.' + key)
   })
@@ -152,6 +186,23 @@ function updateThemeSetting(name, newSetting) {
         </div>
         <div class="settings-actions">
           <btn color="primary" @click="savePanelSettings()"><icon name="save" />{{ t('settings.SavePanelSettings') }}</btn>
+        </div>
+      </div>
+    </section>
+
+    <section class="card settings-section security">
+      <div class="settings-section-intro">
+        <h2 class="settings-section-title" v-text="t('settings.SecuritySettings')" />
+        <p class="settings-section-description" v-text="t('settings.SecurityDescription')" />
+      </div>
+      <div class="settings-section-body">
+        <div class="settings-number-row">
+          <text-field v-model="lockoutAttempts" type="number" :label="t('settings.LockoutAttempts')" :hint="t('settings.LockoutAttemptsHint')" />
+          <text-field v-model="lockoutMinutes" type="number" :disabled="Number(lockoutAttempts) <= 0" :label="t('settings.LockoutMinutes')" />
+        </div>
+        <text-field v-model="auditRetentionDays" type="number" class="settings-number" :label="t('settings.AuditRetentionDays')" :hint="t('settings.AuditRetentionDaysHint')" />
+        <div class="settings-actions">
+          <btn color="primary" @click="saveSecuritySettings()"><icon name="save" />{{ t('settings.SaveSecuritySettings') }}</btn>
         </div>
       </div>
     </section>

@@ -23,7 +23,7 @@ export default function(api) {
   })
 
   router.beforeEach((to) => {
-    if (to.meta.noAuth && api.auth.isLoggedIn()) {
+    if (to.meta.noAuth && !to.meta.anyAuth && api.auth.isLoggedIn()) {
         return defaultRoute(api)
     }
 

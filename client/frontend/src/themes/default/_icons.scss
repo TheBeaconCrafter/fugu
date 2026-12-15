@@ -6882,7 +6882,20 @@ $fugu-page-icons: (
   "variables": tune-variant,
   "review": text-box-check-outline,
   "game": gamepad-variant-outline,
-  "info": information-outline
+  "info": information-outline,
+  "audit": clipboard-text-clock-outline,
+  "apply": check,
+  // user management (views/UserList.vue, UserView.vue, RoleList.vue, AuditLog.vue)
+  "roles": shield-account-outline,
+  "invite": email-outline,
+  "sort-asc": menu-up,
+  "sort-desc": menu-down,
+  "user-reactivate": account-check-outline,
+  "user-suspend": account-cancel-outline,
+  "user-lock": lock-outline,
+  "reset-2fa": shield-refresh-outline,
+  "time-range": clock-outline,
+  "sessions": devices
 );
 
 @each $name, $icon in $fugu-page-icons {
