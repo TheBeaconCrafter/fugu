@@ -619,6 +619,37 @@ html[dir="rtl"] .power-menu-list {
   min-height: 3rem;
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--border);
+
+  // the toolbar is the top edge of a clipped card: open tooltips downwards,
+  // anchored to the button's outer edge so the right-hand ones stay inside
+  [data-tooltip] {
+    position: relative;
+
+    &::after {
+      top: calc(100% + 6px);
+      bottom: auto;
+      transform: none;
+    }
+
+    &::before {
+      top: calc(100% + 1px);
+      bottom: auto;
+      left: 50%;
+      margin-left: -5px;
+      transform: none;
+      border-top: 0;
+      border-bottom: 5px solid var(--fg);
+    }
+  }
+
+  .file-actions [data-tooltip]::after {
+    right: 0;
+    left: auto;
+  }
+
+  .file-breadcrumbs [data-tooltip]::after {
+    left: 0;
+  }
 }
 
 .file-breadcrumbs {
@@ -663,6 +694,8 @@ html[dir="rtl"] .power-menu-list {
   }
   .crumb-root {
     font-size: 1.1rem;
+    // icon only, never truncated; keeps its tooltip from being clipped
+    overflow: visible;
   }
   .crumb-current {
     cursor: default;
