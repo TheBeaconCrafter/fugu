@@ -91,49 +91,9 @@ func (t *Template) GetAllFromRepo(repoId uint) ([]*models.Template, error) {
 			return nil, err
 		}
 
-		folders, err := os.ReadDir(path)
+		templates, err = getRepoTemplateSummaries(repoId, path)
 		if err != nil {
 			return nil, err
-		}
-
-		for _, folder := range folders {
-			if !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
-				continue
-			}
-
-			jsonFolder, err := os.ReadDir(filepath.Join(path, folder.Name()))
-			if err != nil {
-				return nil, err
-			}
-
-			for _, v := range jsonFolder {
-				if !strings.HasSuffix(v.Name(), ".json") {
-					continue
-				}
-
-				if v.Name() == "data.json" {
-					continue
-				}
-
-				name := strings.TrimSuffix(v.Name(), ".json")
-				templatePath := filepath.Join(path, folder.Name(), v.Name())
-				template, err := readTemplateFromDisk(name, templatePath)
-				if err != nil {
-					logging.Error.Printf("Error reading template from %s: %s", templatePath, err.Error())
-					continue
-				}
-
-				templates = append(templates, &models.Template{
-					Name: name,
-					Server: pufferpanel.Server{
-						Display:               template.Server.Display,
-						Type:                  template.Server.Type,
-						Environment:           template.Server.Environment,
-						SupportedEnvironments: template.Server.SupportedEnvironments,
-						Requirements:          template.Server.Requirements,
-					},
-				})
-			}
 		}
 	}
 
@@ -245,6 +205,107 @@ func (t *Template) AddRepo(repo *models.TemplateRepo) error {
 
 func (t *Template) DeleteRepo(id uint) error {
 	return t.DB.Where(&models.TemplateRepo{ID: id}).Delete(&models.TemplateRepo{ID: id}).Error
+}
+
+// repoTemplateSummaries is the parsed template list of a repo checkout, valid as long as the checkout was not
+// refreshed since.
+type repoTemplateSummaries struct {
+	path      string
+	refreshed time.Time
+	templates []*models.Template
+}
+
+var repoSummaries = make(map[uint]repoTemplateSummaries)
+var repoSummariesLock sync.Mutex
+
+// getRepoTemplateSummaries returns the template list of a repo checked out at path. Parsing every template of a
+// repo is expensive (the community repo has hundreds), so the result is cached until validateRepoOnDisk pulls or
+// re-clones the repo. The returned slice is a copy and may be modified by the caller.
+func getRepoTemplateSummaries(repoId uint, path string) ([]*models.Template, error) {
+	pathLock.Lock()
+	refreshed := existingPaths[repoId].LastRefreshed
+	pathLock.Unlock()
+
+	repoSummariesLock.Lock()
+	cached, exists := repoSummaries[repoId]
+	repoSummariesLock.Unlock()
+
+	if !exists || cached.path != path || !cached.refreshed.Equal(refreshed) || refreshed.IsZero() {
+		templates, err := readTemplateSummaries(path)
+		if err != nil {
+			return nil, err
+		}
+		cached = repoTemplateSummaries{path: path, refreshed: refreshed, templates: templates}
+		if !refreshed.IsZero() {
+			repoSummariesLock.Lock()
+			repoSummaries[repoId] = cached
+			repoSummariesLock.Unlock()
+		}
+	}
+
+	if len(cached.templates) == 0 {
+		//keep returning nil (JSON null) for an empty repo like before
+		return nil, nil
+	}
+
+	result := make([]*models.Template, len(cached.templates))
+	for k, v := range cached.templates {
+		c := *v
+		result[k] = &c
+	}
+	return result, nil
+}
+
+// readTemplateSummaries reads every template of a repo checkout and returns only the fields needed for listing.
+func readTemplateSummaries(path string) ([]*models.Template, error) {
+	var templates []*models.Template
+
+	folders, err := os.ReadDir(path)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, folder := range folders {
+		if !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
+			continue
+		}
+
+		jsonFolder, err := os.ReadDir(filepath.Join(path, folder.Name()))
+		if err != nil {
+			return nil, err
+		}
+
+		for _, v := range jsonFolder {
+			if !strings.HasSuffix(v.Name(), ".json") {
+				continue
+			}
+
+			if v.Name() == "data.json" {
+				continue
+			}
+
+			name := strings.TrimSuffix(v.Name(), ".json")
+			templatePath := filepath.Join(path, folder.Name(), v.Name())
+			template, err := readTemplateFromDisk(name, templatePath)
+			if err != nil {
+				logging.Error.Printf("Error reading template from %s: %s", templatePath, err.Error())
+				continue
+			}
+
+			templates = append(templates, &models.Template{
+				Name: name,
+				Server: pufferpanel.Server{
+					Display:               template.Server.Display,
+					Type:                  template.Server.Type,
+					Environment:           template.Server.Environment,
+					SupportedEnvironments: template.Server.SupportedEnvironments,
+					Requirements:          template.Server.Requirements,
+				},
+			})
+		}
+	}
+
+	return templates, nil
 }
 
 func readTemplateFromDisk(name, path string) (*models.Template, error) {
