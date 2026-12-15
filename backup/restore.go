@@ -243,6 +243,9 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 			dirTargets[t.Target] = true
 		}
 	}
+	if err := checkFreeSpace(plan, wipe, dirTargets, opts.logf); err != nil {
+		return res, err
+	}
 	for _, w := range wipe {
 		opts.logf("clearing %s", w)
 		if err := clearPath(w, dirTargets[w]); err != nil {
