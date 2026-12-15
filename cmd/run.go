@@ -17,6 +17,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/securecookie"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/automations"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/files"
@@ -169,6 +170,10 @@ func internalRun() (terminate chan bool, success bool) {
 		}
 	}()
 
+	if config.PanelEnabled.Value() {
+		startAutomations()
+	}
+
 	success = true
 	return
 }
@@ -180,6 +185,12 @@ func closePanel() {
 	logging.Debug.Printf("stopping http server")
 	if webService != nil {
 		webService.Close()
+	}
+
+	if e := automations.Default(); e != nil {
+		logging.Debug.Printf("stopping automations")
+		e.Stop()
+		automations.SetDefault(nil)
 	}
 
 	logging.Debug.Printf("stopping sftp server")
@@ -197,6 +208,26 @@ func closePanel() {
 
 	logging.Debug.Printf("stopping database connections")
 	database.Close()
+}
+
+// startAutomations starts the Fugu automation engine (panel.automations.enable, on by default).
+func startAutomations() {
+	if !config.AutomationsEnabled.Value() {
+		logging.Info.Printf("automations are disabled")
+		return
+	}
+	db, err := database.GetConnection()
+	if err != nil {
+		logging.Error.Printf("automations: error connecting to database: %s", err.Error())
+		return
+	}
+	e := automations.NewEngine(automations.DefaultOptions(db))
+	if err = e.Start(); err != nil {
+		logging.Error.Printf("automations: error starting: %s", err.Error())
+		e.Stop()
+		return
+	}
+	automations.SetDefault(e)
 }
 
 func panel() {
