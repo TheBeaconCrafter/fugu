@@ -143,6 +143,23 @@ add a note saying so.
   `removeSlug`, `uploadImage`/`resetImage` and exposes `slug`, `bannerUrl`,
   `iconUrl` and `defaultBannerUrl` on opened servers. Merged into `v3` on
   2026-12-15.
+- UI for identity: node nicknames in the node list, node page, server tiles,
+  server header and global search (technical name and host as the second
+  line); a server settings card for the slug and for banner and icon uploads
+  with drag and drop, crop (PNG/JPEG on a canvas; GIF/WebP uploaded as they
+  are) and reset; server tiles and the server header show the custom
+  pictures; server links use the slug and `/servers/view/<slug>` resolves via
+  `api.server.resolve` (new in the JS client, tries the id first). Opened
+  servers emit `identity` when their slug or pictures change.
+- Node page: the deploy dialog became an inline setup guide (Fugu or
+  PufferPanel daemon, copy/download of the generated config, connection
+  check).
+- Server creation is a six step flow: game (template tiles with banners and
+  search; templates no node can run are set apart), node (status,
+  compatibility reason, environment), resources (Docker memory/CPU limits in
+  `hostConfig`, memory-like template variables), ports, settings, review
+  (name, optional slug, users, summary). Legacy `standard`/`tty` template
+  environments count as host. The request sent is unchanged in shape.
 
 ### Local demo
 
