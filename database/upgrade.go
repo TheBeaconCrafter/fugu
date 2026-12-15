@@ -526,5 +526,16 @@ var migrations = [][]*gormigrate.Migration{
 			ID:      "fugu-automations-20261215-tables",
 			Migrate: addAutomationTables,
 		},
+		{
+			ID:      "fugu-beaconlabs-20261215-settings",
+			Migrate: createBeaconLabsSettings,
+		},
+		{
+			// Fugu: scheduled backups (backup targets, policies and job history)
+			ID: "fugu-backups-20261215-tables",
+			Migrate: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.BackupTarget{}, &models.BackupPolicy{}, &models.BackupJob{})
+			},
+		},
 	},
 }

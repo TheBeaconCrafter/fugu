@@ -10,6 +10,8 @@ import { SettingsApi } from './settings'
 import { AutomationApi } from './automations'
 import { RoleApi } from './roles'
 import { AuditApi } from './audit'
+import { BeaconLabsApi } from './beaconlabs'
+import { BackupApi } from './backups'
 
 export class ApiClient {
   _axios = null
@@ -24,6 +26,7 @@ export class ApiClient {
   automation = null
   role = null
   audit = null
+  backup = null
 
   constructor(
     host,
@@ -44,6 +47,8 @@ export class ApiClient {
     this.automation = new AutomationApi(this)
     this.role = new RoleApi(this)
     this.audit = new AuditApi(this)
+    this.beaconlabs = new BeaconLabsApi(this)
+    this.backup = new BackupApi(this)
   }
 
   _handleError(e) {

@@ -87,7 +87,12 @@ var clientFiles fs.ReadFileFS
 // @scope.server.console.send Allows sending commands to a server's console
 // @scope.server.stats Allows getting stats of a server like CPU and memory usage
 // @scope.server.status Allows getting the status of a server
+// @scope.server.backup.schedule Allows editing the backup schedule and retention of a server (Fugu)
 // @scope.settings.edit Allows for editing of panel settings
+// @scope.beaconlabs.view Allows viewing BeaconLabs plugin data, config files and logs
+// @scope.beaconlabs.ips.view Allows viewing IP addresses stored by the BeaconLabs plugin
+// @scope.beaconlabs.manage Allows running BeaconLabs plugin actions and editing its config files
+// @scope.beaconlabs.settings Allows configuring the BeaconLabs integration
 // @scope.templates.view Allows viewing templates
 // @scope.templates.local.edit Allows editing of templates in the local repo
 // @scope.templates.repo.create Allows adding a new template repo
@@ -107,6 +112,9 @@ var clientFiles fs.ReadFileFS
 // @scope.users.roles.view Allows viewing permission roles
 // @scope.users.roles.edit Allows creating, editing and deleting permission roles
 // @scope.audit.view Allows reading the audit log
+// @scope.backups.targets.view Allows viewing backup targets (Fugu, admin)
+// @scope.backups.targets.edit Allows creating, editing and deleting backup targets (Fugu, admin)
+// @scope.backups.panel Allows managing, running and downloading panel backups and viewing all backup jobs (Fugu, admin)
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)

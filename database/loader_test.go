@@ -150,6 +150,12 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 	for _, model := range []interface{}{&models.UserSecurity{}, &models.SessionInfo{}, &models.Role{}, &models.UserRole{}, &models.UserToken{}, &models.AuditLog{}} {
 		assert.True(t, db.Migrator().HasTable(model), "table for %T", model)
 	}
+	assert.True(t, db.Migrator().HasTable("fugu_beaconlabs_settings"))
+
+	// Fugu: scheduled backups (fugu-backups-20261215-tables)
+	for _, table := range []string{"fugu_backup_targets", "fugu_backup_policies", "fugu_backup_jobs"} {
+		assert.True(t, db.Migrator().HasTable(table), table)
+	}
 
 	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
 	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))

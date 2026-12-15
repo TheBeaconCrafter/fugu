@@ -234,3 +234,16 @@ func Recover() {
 		logging.Error.Printf("CRITICAL ERROR: \n%+v\n%s", err, debug.Stack())
 	}
 }
+
+// Fugu additions
+
+var ErrFieldNotValid = func(fieldName string) *Error {
+	return CreateError("${field} is not valid", "ErrFieldNotValid").Metadata(map[string]interface{}{"field": fieldName})
+}
+
+var ErrBackupJobRunning = CreateError("a backup job is already running for this server", "ErrBackupJobRunning")
+var ErrBackupTargetInUse = CreateError("backup target is still used by a backup schedule", "ErrBackupTargetInUse")
+var ErrBackupNotAvailable = CreateError("backup archive is not available", "ErrBackupNotAvailable")
+var ErrBackupFeatureUnsupported = func(feature string) *Error {
+	return CreateError("the node does not support ${feature}", "ErrBackupFeatureUnsupported").Metadata(map[string]interface{}{"feature": feature})
+}

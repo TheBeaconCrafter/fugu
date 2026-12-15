@@ -57,6 +57,7 @@ func getFeatures(c *gin.Context) {
 	if testDocker() {
 		features = append(features, "docker")
 	}
+	features = append(features, FeatureFuguBackups)
 
 	if config.DockerDisallowHost.Value() {
 		envs = utils.Remove(envs, "host")
