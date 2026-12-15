@@ -3,6 +3,7 @@ package backup
 import (
 	"bufio"
 	"bytes"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -211,7 +212,7 @@ func planDatabase(opts *CreateOptions, l *Layout, m *Manifest, workDir string) (
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	if err := ExportJSONL(db, tables, dir); err != nil {
+	if err := exportSnapshot(db, tables, workDir, dir); err != nil {
 		return nil, err
 	}
 	return &walkPlan{
@@ -219,6 +220,36 @@ func planDatabase(opts *CreateOptions, l *Layout, m *Manifest, workDir string) (
 		root: dir,
 		temp: true,
 	}, nil
+}
+
+// exportSnapshot exports all tables as of one moment, so rows written by a running panel
+// meanwhile cannot leave the tables inconsistent with each other.
+func exportSnapshot(db *gorm.DB, tables []string, workDir, dir string) error {
+	switch db.Dialector.Name() {
+	case "sqlite":
+		// sqlite has no read-only snapshot transaction that does not block the panel's
+		// writers (connections use _tx_lock=immediate), so export a VACUUM INTO copy
+		snapDir := filepath.Join(workDir, "dbsnap")
+		if err := os.MkdirAll(snapDir, 0700); err != nil {
+			return err
+		}
+		snap := filepath.Join(snapDir, "snapshot.db")
+		if err := SnapshotSQLite(db, snap); err != nil {
+			return err
+		}
+		sdb, err := openDatabaseForInspection(&Layout{DBDialect: "sqlite3", SQLitePath: snap})
+		if err != nil {
+			return err
+		}
+		defer CloseDatabase(sdb)
+		return ExportJSONL(sdb, tables, dir)
+	case "postgres", "mysql":
+		return db.Transaction(func(tx *gorm.DB) error {
+			return ExportJSONL(tx, tables, dir)
+		}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	default:
+		return ExportJSONL(db, tables, dir)
+	}
 }
 
 func appliedMigrations(db *gorm.DB) []string {
@@ -250,9 +281,14 @@ func SnapshotSQLite(db *gorm.DB, target string) error {
 
 const jsonlExt = ".jsonl"
 
+// beforeExportTable is called before each table is exported (tests use it to write
+// concurrently).
+var beforeExportTable = func(table string) {}
+
 // ExportJSONL writes one <table>.jsonl file per table into dir.
 func ExportJSONL(db *gorm.DB, tables []string, dir string) error {
 	for _, table := range tables {
+		beforeExportTable(table)
 		if err := exportTable(db, table, filepath.Join(dir, table+jsonlExt)); err != nil {
 			return fmt.Errorf("exporting table %s: %w", table, err)
 		}

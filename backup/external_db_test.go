@@ -153,6 +153,11 @@ func TestJSONLRoundTripExternalDatabases(t *testing.T) {
 				}
 			}
 
+			// the export is one snapshot (checked before the database is dropped below)
+			if n := exportWithConcurrentWrite(t, fi, filepath.Join(base, "snap.tar.gz")); n != 1 {
+				t.Errorf("users.jsonl has %d rows: tables were exported from different moments", n)
+			}
+
 			// into an empty database
 			dropAllTables(t, l)
 			dst := filepath.Join(base, "dst")
