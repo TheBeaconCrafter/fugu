@@ -156,6 +156,12 @@ func addServerIdIndexes(db *gorm.DB) error {
 	return nil
 }
 
+// addAutomationTables creates the tables of the automations feature. They are created by a migration instead of
+// being listed in dbObjects so that later changes to them are explicit, additive migrations as well.
+func addAutomationTables(db *gorm.DB) error {
+	return db.Migrator().AutoMigrate(&models.Automation{}, &models.AutomationRun{}, &models.AutomationRunStep{})
+}
+
 var migrations = [][]*gormigrate.Migration{
 	{
 		{
@@ -453,6 +459,10 @@ var migrations = [][]*gormigrate.Migration{
 		{
 			ID:      "fugu-1765800000-server-id-indexes",
 			Migrate: addServerIdIndexes,
+		},
+		{
+			ID:      "fugu-automations-20261215-tables",
+			Migrate: addAutomationTables,
 		},
 	},
 }
