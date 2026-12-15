@@ -101,6 +101,34 @@ func (sfp *fileServer) ReadDir(name string) ([]fs.DirEntry, error) {
 	return folder.ReadDir(0)
 }
 
+// ReadDirStat lists a directory and returns the lstat information of every entry. Entries are stat'ed relative to
+// the opened directory (one fstatat each) instead of being opened one by one, which is much cheaper, never
+// follows symlinks and never blocks on special files such as named pipes. Entries that cannot be stat'ed (for
+// example because they were deleted while listing) are skipped. The order is the directory order, like ReadDir.
+func (sfp *fileServer) ReadDirStat(name string) ([]fs.FileInfo, error) {
+	folder, err := sfp.OpenFile(name, os.O_RDONLY, 0644)
+	if err != nil {
+		return nil, err
+	}
+	defer utils.Close(folder)
+
+	names, err := folder.Readdirnames(0)
+	if err != nil {
+		return nil, err
+	}
+
+	dirFd := getFd(folder)
+	result := make([]fs.FileInfo, 0, len(names))
+	for _, v := range names {
+		var stat unix.Stat_t
+		if err = unix.Fstatat(dirFd, v, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+			continue
+		}
+		result = append(result, NewFileInfo(v, &stat))
+	}
+	return result, nil
+}
+
 func (sfp *fileServer) Glob(pattern string) ([]string, error) {
 	parent := filepath.Base(pattern)
 	if parent == pattern {
