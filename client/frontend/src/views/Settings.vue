@@ -129,35 +129,46 @@ function updateThemeSetting(name, newSetting) {
         <p class="page-description" v-text="t('settings.Description')" />
       </div>
     </div>
-    <div class="page-columns">
-      <section class="card panel">
-        <div class="card-header">
-          <h2 class="card-title" v-text="t('settings.PanelSettings')" />
-        </div>
+
+    <section class="card settings-section panel">
+      <div class="settings-section-intro">
+        <h2 class="settings-section-title" v-text="t('settings.PanelSettings')" />
+        <p class="settings-section-description" v-text="t('settings.PanelDescription')" />
+      </div>
+      <div class="settings-section-body">
         <div class="master-url field-with-action">
           <text-field v-model="masterUrl" :label="t('settings.MasterUrl')" :hint="t('settings.MasterUrlHint')" />
           <btn variant="icon" :tooltip="t('settings.AutofillMasterUrl')" :aria-label="t('settings.AutofillMasterUrl')" @click="autofillMasterUrl()"><icon name="auto-fix" /></btn>
         </div>
         <text-field v-model="panelTitle" :label="t('settings.CompanyName')" />
         <toggle v-model="registrationEnabled" :label="t('settings.RegistrationEnabled')" :hint="t('settings.RegistrationEnabledHint')" />
-        <h3 class="section-title" v-text="t('common.theme.Theme')" />
-        <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @change="themeChanged()" />
-        <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
-        <div class="form-actions">
+        <div class="settings-subsection">
+          <h3 class="settings-subsection-title" v-text="t('common.theme.Theme')" />
+          <p class="settings-subsection-description" v-text="t('settings.ThemeDescription')" />
+          <div class="settings-theme-grid">
+            <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @change="themeChanged()" />
+            <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
+          </div>
+        </div>
+        <div class="settings-actions">
           <btn color="primary" @click="savePanelSettings()"><icon name="save" />{{ t('settings.SavePanelSettings') }}</btn>
         </div>
-      </section>
-      <section class="card email">
-        <div class="card-header">
-          <h2 class="card-title" v-text="t('settings.EmailSettings')" />
-        </div>
+      </div>
+    </section>
+
+    <section class="card settings-section email">
+      <div class="settings-section-intro">
+        <h2 class="settings-section-title" v-text="t('settings.EmailSettings')" />
+        <p class="settings-section-description" v-text="t('settings.EmailDescription')" />
+      </div>
+      <div class="settings-section-body">
         <dropdown v-model="emailProvider" :options="emailProviders" :label="t('settings.EmailProvider')" @change="emailProviderChanged" />
         <text-field v-for="elem in emailFields" :key="elem.key" v-model="email[elem.key]" :type="elem.type" :label="t('settings.email.' + elem.key)" />
-        <div class="form-actions">
+        <div class="settings-actions">
           <btn color="primary" @click="saveEmailSettings()"><icon name="save" />{{ t('settings.SaveEmailSettings') }}</btn>
           <btn @click="testEmailSettings()"><icon name="test" />{{ t('settings.TestEmail' )}}</btn>
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   </div>
 </template>

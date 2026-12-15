@@ -30,5 +30,8 @@
   "TestEmailSent": "Test email sent",
   "TestEmailFailed": "Test email failed to send",
   "Description": "Panel wide configuration",
-  "AutofillMasterUrl": "Use the current address"
+  "AutofillMasterUrl": "Use the current address",
+  "PanelDescription": "Where the panel is reached, the name it shows and who may sign up.",
+  "ThemeDescription": "What users see until they choose their own theme in their account.",
+  "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email."
 }
