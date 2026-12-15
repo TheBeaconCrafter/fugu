@@ -120,7 +120,16 @@ onUnmounted(() => {
         <span class="sr-only" v-text="t('beaconlabs.reports.Search')" />
         <input v-model="search" type="search" :placeholder="t('beaconlabs.reports.Search')" @keydown.escape="search = ''" />
       </label>
-      <div class="segmented" role="radiogroup" :aria-label="t('beaconlabs.Status')">
+      <!-- phones: five filters do not fit a segmented control -->
+      <label class="select-input bl-xs-only">
+        <icon name="filter-variant" />
+        <span class="sr-only" v-text="t('beaconlabs.Status')" />
+        <select v-model="status">
+          <option v-for="s in REPORT_STATUSES" :key="s" :value="s" v-text="counts[s] !== undefined ? t('beaconlabs.reportStatus.' + s) + ' (' + counts[s] + ')' : t('beaconlabs.reportStatus.' + s)" />
+          <option value="" v-text="t('beaconlabs.All')" />
+        </select>
+      </label>
+      <div class="segmented bl-hide-xs" role="radiogroup" :aria-label="t('beaconlabs.Status')">
         <button v-for="s in REPORT_STATUSES" :key="s" type="button" role="radio" :aria-checked="status === s" :class="['segment', status === s ? 'active' : '']" @click="status = s">
           <span v-text="t('beaconlabs.reportStatus.' + s)" />
           <span v-if="counts[s] !== undefined" class="segment-count" v-text="counts[s]" />
