@@ -459,5 +459,9 @@ var migrations = [][]*gormigrate.Migration{
 			ID:      "fugu-1765800000-server-id-indexes",
 			Migrate: addServerIdIndexes,
 		},
+		{
+			ID:      "fugu-beaconlabs-20261215-settings",
+			Migrate: createBeaconLabsSettings,
+		},
 	},
 }
