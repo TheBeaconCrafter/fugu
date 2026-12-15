@@ -78,6 +78,12 @@ add a note saying so.
   minutes, audit log retention); the configured session lifetime applies to
   sessions that record their origin, and admin two-factor enforcement works
   with routes accepting several scopes. Merged into `v3` on 2026-12-15.
+- Contextual sidebar: on server and account pages the sidebar switches to
+  that context's navigation with a back button; a Classic/Contextual sidebar
+  mode is a user preference. Account settings are split into Profile (with
+  avatar upload and cropper), Appearance, Console and Notifications pages
+  backed by the profile API above. Frontend only. See
+  `docs/features/account-preferences.md`. Merged into `v3` on 2026-12-15.
 
 ### Backup and migration tooling
 
