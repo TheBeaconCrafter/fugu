@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  TABS,
   buildPayload,
   changedKeys,
   coerce,
@@ -81,9 +82,11 @@ describe('tabForSetting', () => {
     [{ key: 'panel.settings.defaultTheme', group: 'general' }, 'appearance'],
     [{ key: 'panel.settings.themeSettings', group: 'general' }, 'appearance'],
     [{ key: 'panel.settings.companyName', group: 'general' }, 'general'],
-    [{ key: 'panel.audit.retentionDays', group: '' }, 'audit'],
+    [{ key: 'panel.audit.retentionDays', group: '' }, 'security'],
+    [{ key: 'panel.audit.retentionDays', group: 'audit' }, 'security'],
     [{ key: 'panel.security.lockoutAttempts', group: '' }, 'security'],
-    [{ key: 'panel.backups.maxPerServer', group: 'backups' }, 'backups'],
+    [{ key: 'panel.backups.maxPerServer', group: 'backups' }, 'servers'],
+    [{ key: 'panel.backups.maxPerServer', group: '' }, 'servers'],
     [{ key: 'panel.integrations.beaconlabs', group: 'integrations' }, 'integrations'],
     [{ key: 'panel.something', group: 'unknown' }, 'general']
   ])('%o goes to %s', (setting, tab) => {
@@ -209,7 +212,7 @@ describe('drafts and payloads', () => {
   })
 
   it('tab helpers', () => {
-    expect(settingsForTab(schema, 'security').map(s => s.key)).toEqual(['panel.security.passwordMinLength', 'panel.security.passwordComplexity'])
+    expect(settingsForTab(schema, 'security').map(s => s.key)).toEqual(['panel.security.passwordMinLength', 'panel.security.passwordComplexity', 'panel.audit.retentionDays'])
     expect(settingsForTab(null, 'security')).toEqual([])
     expect(groupDescription(schema, 'security')).toBe('Password policy')
     expect(groupDescription(schema, 'audit')).toBe('')
@@ -229,7 +232,7 @@ describe('fallbackSchema', () => {
 
   it('keeps optional keys the panel answered', () => {
     const s = fallbackSchema({ 'panel.audit.retentionDays': 30, 'panel.security.lockoutAttempts': 0 })
-    expect(s.settings.find(e => e.key === 'panel.audit.retentionDays')).toMatchObject({ value: 30, tab: 'audit', min: 0 })
+    expect(s.settings.find(e => e.key === 'panel.audit.retentionDays')).toMatchObject({ value: 30, tab: 'security', min: 0 })
     expect(s.settings.find(e => e.key === 'panel.security.lockoutAttempts').tab).toBe('security')
   })
 })
@@ -283,4 +286,11 @@ describe('joinSentences', () => {
     [['Only', ''], 'Only'],
     [[undefined], '']
   ])('%o', (parts, want) => expect(joinSentences(...parts)).toBe(want))
+})
+
+describe('tabs without duplicates of their own pages', () => {
+  it('has no audit or backups tab (they live at /audit and /backups)', () => {
+    expect(TABS).not.toContain('audit')
+    expect(TABS).not.toContain('backups')
+  })
 })

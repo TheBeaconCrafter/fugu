@@ -6,8 +6,15 @@
 // the upstream settings page always edited, read one by one.
 
 // Tabs in display order. A tab is shown when it has settings or a panel of
-// its own (backup targets, integrations, audit log).
-export const TABS = ['general', 'security', 'email', 'servers', 'backups', 'integrations', 'appearance', 'audit']
+// its own (integrations). The audit log and backup targets have their own
+// pages (/audit, /backups), so their few settings live in Security and Servers.
+export const TABS = ['general', 'security', 'email', 'servers', 'integrations', 'appearance']
+
+// Backend groups without a tab of their own, and the tab that shows them.
+export const GROUP_TABS = {
+  audit: 'security',
+  backups: 'servers'
+}
 
 // Where a setting is shown when it differs from its backend group.
 // The theme lives in the backend's "general" group but reads better next to
@@ -15,17 +22,17 @@ export const TABS = ['general', 'security', 'email', 'servers', 'backups', 'inte
 export const TAB_OVERRIDES = {
   'panel.settings.defaultTheme': 'appearance',
   'panel.settings.themeSettings': 'appearance',
-  'panel.audit.retentionDays': 'audit'
+  'panel.audit.retentionDays': 'security'
 }
 
 // Keys whose tab is known even when the backend schema predates groups for
 // them (e.g. the audit and lockout keys of the users feature).
 const KEY_PREFIX_TABS = [
-  ['panel.audit.', 'audit'],
+  ['panel.audit.', 'security'],
   ['panel.security.', 'security'],
   ['panel.email.', 'email'],
   ['panel.servers.', 'servers'],
-  ['panel.backups.', 'backups'],
+  ['panel.backups.', 'servers'],
   ['panel.appearance.', 'appearance'],
   ['panel.integrations.', 'integrations']
 ]
@@ -73,6 +80,7 @@ export const FALLBACK_SETTINGS = [
 export function tabForSetting(setting) {
   if (TAB_OVERRIDES[setting.key]) return TAB_OVERRIDES[setting.key]
   if (setting.group && TABS.includes(setting.group)) return setting.group
+  if (setting.group && GROUP_TABS[setting.group]) return GROUP_TABS[setting.group]
   for (const [prefix, tab] of KEY_PREFIX_TABS) {
     if (setting.key.startsWith(prefix)) return tab
   }
@@ -333,24 +341,20 @@ export const TAB_SECTIONS = {
   security: [
     { id: 'passwords', keys: ['panel.security.passwordMinLength', 'panel.security.passwordComplexity'] },
     { id: 'sessions', keys: ['panel.security.sessionLifetime', 'panel.security.enforceAdminTwoFactor'] },
-    { id: 'logins', keys: ['panel.security.loginRateLimit', 'panel.security.lockoutAttempts', 'panel.security.lockoutMinutes'] }
+    { id: 'logins', keys: ['panel.security.loginRateLimit', 'panel.security.lockoutAttempts', 'panel.security.lockoutMinutes'] },
+    { id: 'audit', keys: ['panel.audit.retentionDays'] }
   ],
   email: [
     { id: 'provider', keys: ['panel.email.provider', 'panel.email.from', 'panel.email.domain', 'panel.email.host', 'panel.email.username', 'panel.email.password', 'panel.email.key'] }
   ],
   servers: [
-    { id: 'creation', keys: ['panel.servers.allowedTypes'] }
-  ],
-  backups: [
-    { id: 'limits', keys: ['panel.backups.maxPerServer'] }
+    { id: 'creation', keys: ['panel.servers.allowedTypes'] },
+    { id: 'backups', keys: ['panel.backups.maxPerServer'] }
   ],
   integrations: [],
   appearance: [
     { id: 'theme', keys: ['panel.settings.defaultTheme', 'panel.settings.themeSettings'] },
     { id: 'profiles', keys: ['panel.appearance.allowUserAvatars'] }
-  ],
-  audit: [
-    { id: 'retention', keys: ['panel.audit.retentionDays'] }
   ]
 }
 

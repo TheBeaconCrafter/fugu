@@ -45,10 +45,8 @@
     "security": "Security",
     "email": "Email",
     "servers": "Servers",
-    "backups": "Backups",
     "integrations": "Integrations",
-    "appearance": "Appearance",
-    "audit": "Audit"
+    "appearance": "Appearance"
   },
   "sections": {
     "Other": "More settings",
@@ -77,6 +75,10 @@
       "logins": {
         "Title": "Login protection",
         "Description": "Slow down password guessing from one address or against one account."
+      },
+      "audit": {
+        "Title": "Audit log",
+        "Description": "How long audit entries are kept before they are pruned. The log itself is under Audit log in the sidebar."
       }
     },
     "email": {
@@ -89,12 +91,10 @@
       "creation": {
         "Title": "Server creation",
         "Description": "Which server types can be created from templates."
-      }
-    },
-    "backups": {
-      "limits": {
-        "Title": "Limits",
-        "Description": "Caps that apply to every server's manual backups."
+      },
+      "backups": {
+        "Title": "Backups",
+        "Description": "Caps that apply to every server's manual backups. Backup targets and schedules are under Backups in the sidebar."
       }
     },
     "appearance": {
@@ -105,12 +105,6 @@
       "profiles": {
         "Title": "Profiles",
         "Description": "What users can change about their own profile."
-      }
-    },
-    "audit": {
-      "retention": {
-        "Title": "Retention",
-        "Description": "How long audit entries are kept before they are pruned."
       }
     }
   },

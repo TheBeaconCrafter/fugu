@@ -15,8 +15,6 @@ import ThemeSetting from '@/components/ui/ThemeSetting.vue'
 import SettingField from '@/components/settings/SettingField.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import UnsavedBar from '@/components/settings/UnsavedBar.vue'
-import AuditLog from './settings/AuditLog.vue'
-import BackupSettings from './settings/BackupSettings.vue'
 import BeaconLabsSettings from './settings/BeaconLabsSettings.vue'
 import { locales } from '@/plugins/i18n.js'
 import { createDirtyRegistry } from '@/utils/dirtyRegistry.js'
@@ -85,14 +83,10 @@ const sectionsByTab = computed(() => {
   return res
 })
 
-const hasAuditView = api.auth.hasScope('audit.view')
-const hasBackups = !!api.backup && (api.auth.hasScope('backups.targets.view') || api.auth.hasScope('backups.panel'))
 const hasBeaconLabs = !!api.beaconlabs && api.auth.hasScope('beaconlabs.settings')
 
 const visibleTabs = computed(() => TABS.filter(tab => {
   if (tab === 'general') return true
-  if (tab === 'audit') return sectionsByTab.value.audit.length > 0 || hasAuditView
-  if (tab === 'backups') return sectionsByTab.value.backups.length > 0 || hasBackups
   if (tab === 'integrations') return sectionsByTab.value.integrations.length > 0 || hasBeaconLabs
   return sectionsByTab.value[tab].length > 0
 }))
@@ -102,10 +96,8 @@ const tabIcons = {
   security: 'settings-security',
   email: 'settings-email',
   servers: 'server',
-  backups: 'backup',
   integrations: 'settings-integrations',
-  appearance: 'settings-appearance',
-  audit: 'settings-audit'
+  appearance: 'settings-appearance'
 }
 
 function tabTitle(tab) {
@@ -408,9 +400,7 @@ onBeforeUnmount(() => {
             </template>
           </settings-section>
 
-          <backup-settings v-if="tab === 'backups' && hasBackups" />
           <beacon-labs-settings v-if="tab === 'integrations' && hasBeaconLabs" />
-          <audit-log v-if="tab === 'audit' && hasAuditView" />
         </div>
       </tab>
     </tabs>
