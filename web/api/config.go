@@ -50,5 +50,5 @@ type ThemeConfig struct {
 } //@name ThemeConfig
 
 type BrandingConfig struct {
-	Name string `json:"name" example:"PufferPanel"`
+	Name string `json:"name" example:"Fugu"`
 } //@name BrandingConfig

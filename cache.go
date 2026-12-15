@@ -40,8 +40,15 @@ func (c *MemoryCache) ReadFrom(startTime int64) (msg []byte, lastTime int64) {
 
 	lastTime = time.Now().UnixMicro()
 
-	msg = make([]byte, 0)
+	//size the result once instead of growing it message by message
+	size := 0
+	for _, v := range c.Buffer {
+		if v.time > startTime {
+			size += len(v.msg)
+		}
+	}
 
+	msg = make([]byte, 0, size)
 	for _, v := range c.Buffer {
 		if v.time > startTime {
 			msg = append(msg, v.msg...)
@@ -56,17 +63,24 @@ func (c *MemoryCache) Write(b []byte) (n int, err error) {
 	defer c.Lock.Unlock()
 	n = len(b)
 
-	//remove data until we've gotten small enough
-	var pop cacheMessage
-	for c.Size+n > c.Capacity {
-		pop, c.Buffer = c.Buffer[0], c.Buffer[1:]
-		c.Size = c.Size - len(pop.msg)
+	//a single write larger than the whole buffer only keeps its end (this used to panic)
+	if c.Capacity > 0 && len(b) > c.Capacity {
+		b = b[len(b)-c.Capacity:]
 	}
+
+	//remove data until we've gotten small enough
+	drop := 0
+	for drop < len(c.Buffer) && c.Size+len(b) > c.Capacity {
+		c.Size = c.Size - len(c.Buffer[drop].msg)
+		c.Buffer[drop] = cacheMessage{} //release the dropped message
+		drop++
+	}
+	c.Buffer = c.Buffer[drop:]
 
 	co := make([]byte, len(b))
 	copy(co, b)
 
 	c.Buffer = append(c.Buffer, cacheMessage{msg: co, time: time.Now().UnixMicro()})
-	c.Size = c.Size + n
+	c.Size = c.Size + len(co)
 	return
 }

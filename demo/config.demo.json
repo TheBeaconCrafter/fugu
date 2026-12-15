@@ -1,0 +1,31 @@
+{
+  "logs": "/var/lib/fugu/logs",
+  "web": {
+    "host": "0.0.0.0:8080"
+  },
+  "panel": {
+    "database": {
+      "dialect": "sqlite3",
+      "url": "file:/var/lib/fugu/database.db"
+    },
+    "web": {
+      "files": ""
+    },
+    "settings": {
+      "companyName": "Fugu Demo",
+      "masterUrl": "http://localhost:8080"
+    },
+    "registrationEnabled": false
+  },
+  "daemon": {
+    "data": {
+      "root": "/var/lib/fugu"
+    },
+    "auth": {
+      "url": "http://localhost:8080"
+    }
+  },
+  "security": {
+    "disableUnshare": true
+  }
+}
