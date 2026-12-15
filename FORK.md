@@ -105,6 +105,11 @@ add a note saying so.
   `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
   Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
   package.
+- CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
+  builds binaries, both package formats and the image and publishes releases
+  to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
+  frontend packages. Upstream-only workflows run only in the upstream
+  repository.
 
 ### Performance and cleanup
 
