@@ -12,12 +12,12 @@ import Toggle from '@/components/ui/Toggle.vue'
 import SecretField from '@/components/settings/SecretField.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import { refreshFeatureFlags } from '@/plugins/featureFlags'
+import { describeError } from '@/utils/beaconlabs'
 import { BL_TLS_MODES, applyImport, blChangeCount, blForm, blPayload, proxyCandidates, tableSummary, validateBlForm } from '@/utils/beaconlabsSettings.js'
 
 const { t, te } = useI18n()
 const api = inject('api')
 const events = inject('events')
-const toast = inject('toast')
 const registry = inject('settingsRegistry')
 
 const loading = ref(true)
@@ -32,6 +32,8 @@ const testing = ref(false)
 const testResult = ref(null)
 const importing = ref(false)
 const importNote = ref('')
+const importError = ref('')
+const importWarning = ref('')
 
 const errors = computed(() => validateBlForm(form.value))
 const count = computed(() => blChangeCount(initial.value, form.value, passwordEdit.value))
@@ -138,12 +140,27 @@ async function testConnection() {
 async function importConfig() {
   importing.value = true
   importNote.value = ''
+  importError.value = ''
+  importWarning.value = ''
+  let failure = null
   try {
-    const res = await api.beaconlabs.importSettings(form.value.proxyServers[0] || '', false)
+    // read from the folder in the form, saved or not; errors are shown under
+    // the button instead of the page toast so the path in them stays readable
+    const res = await api.beaconlabs.importSettings(form.value.proxyServers[0] || '', false, form.value.pluginDir, {
+      onError: e => {
+        failure = describeError(e)
+        return { data: undefined }
+      }
+    })
+    if (failure) {
+      importError.value = failure.msg || (te('errors.' + failure.code) ? t('errors.' + failure.code) : t('settings.beaconlabs.ImportFailed'))
+      return
+    }
     if (res && res.found) {
       form.value = applyImport(form.value, res.found)
-      importNote.value = t('settings.beaconlabs.Imported')
-      if (!res.found.enabled) toast.error(t('settings.beaconlabs.ImportedDbDisabled'))
+      importNote.value = res.found.path ? t('settings.beaconlabs.ImportedFrom', { path: res.found.path }) : t('settings.beaconlabs.Imported')
+      if (res.found.warning) importWarning.value = t('settings.beaconlabs.ImportPartial', { msg: res.found.warning })
+      if (!res.found.enabled) importWarning.value = [importWarning.value, t('settings.beaconlabs.ImportedDbDisabled')].filter(Boolean).join(' ')
     }
   } finally {
     importing.value = false
@@ -206,7 +223,9 @@ onMounted(load)
           <btn :disabled="testing" @click="testConnection()"><icon name="settings-connection" />{{ testing ? t('settings.beaconlabs.Testing') : t('settings.beaconlabs.Test') }}</btn>
           <btn :disabled="!canImport || importing" :tooltip="canImport ? undefined : t('settings.beaconlabs.ImportNeedsProxy')" @click="importConfig()"><icon name="download" />{{ t('settings.beaconlabs.Import') }}</btn>
         </div>
-        <p v-if="importNote" class="bl-result" v-text="importNote" />
+        <p v-if="importNote" class="bl-result" role="status"><span class="badge badge-dot badge-success" v-text="t('settings.beaconlabs.ImportedShort')" /><span class="bl-result-text" :title="importNote" v-text="importNote" /></p>
+        <p v-if="importError" class="bl-result" role="alert"><span class="badge badge-dot badge-error" v-text="t('settings.beaconlabs.ImportFailedShort')" /><span class="bl-result-text" v-text="importError" /></p>
+        <p v-if="importWarning" class="bl-missing" v-text="importWarning" />
         <div v-if="testResult" class="bl-result" role="status">
           <span v-if="testResult.ok" class="badge badge-dot badge-success" v-text="t('settings.beaconlabs.Connected')" />
           <span v-else class="badge badge-dot badge-error" v-text="t('settings.beaconlabs.NotConnected')" />

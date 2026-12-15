@@ -43,6 +43,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKey, true))
     <transition name="bl-drawer">
       <aside v-if="open" ref="panel" class="bl-drawer" role="dialog" aria-modal="true" :aria-label="title" tabindex="-1">
         <header class="bl-drawer-header">
+          <slot name="leading" />
           <div class="bl-drawer-heading">
             <h2 class="bl-drawer-title truncate" :title="title" v-text="title" />
             <slot name="subtitle"><p v-if="subtitle" class="bl-drawer-subtitle truncate" v-text="subtitle" /></slot>

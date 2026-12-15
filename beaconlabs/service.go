@@ -394,6 +394,7 @@ func (m *Manager) Reset() {
 	}
 	m.store = nil
 	m.fingerprint = ""
+	ResetPluginDirCache()
 }
 
 // TestResult is returned by TestConnection.

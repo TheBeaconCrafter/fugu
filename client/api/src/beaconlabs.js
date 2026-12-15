@@ -47,8 +47,10 @@ export class BeaconLabsApi {
   }
 
   // Reads the database section of the plugin's config.yml; apply=true stores it.
-  async importSettings(server, apply = false) {
-    const res = await this._api.post(`${base}/settings/import`, clean({ server, apply }))
+  // pluginDir reads from an unsaved plugin folder; the folder name is matched
+  // case-insensitively. requestOpts are passed to the client (e.g. { onError }).
+  async importSettings(server, apply = false, pluginDir = '', requestOpts = {}) {
+    const res = await this._api.post(`${base}/settings/import`, clean({ server, apply, pluginDir }), {}, {}, requestOpts)
     return res.data
   }
 
@@ -105,6 +107,39 @@ export class BeaconLabsApi {
   // needs beaconlabs.ips.view
   async getPlayerIps(uuid, opts = {}) {
     const res = await this._api.get(`${base}/players/${encodeURIComponent(uuid)}/ips`, clean(opts))
+    return res.data
+  }
+
+  // Known names, 30 day session summary, logins, punishment counts, reports
+  // by/against, friends and screening of one player.
+  async getPlayerDetails(uuid) {
+    const res = await this._api.get(`${base}/players/${encodeURIComponent(uuid)}/details`)
+    return res.data
+  }
+
+  // needs beaconlabs.ips.view: other accounts seen on the player's IPs
+  async getPlayerAlts(uuid) {
+    const res = await this._api.get(`${base}/players/${encodeURIComponent(uuid)}/alts`)
+    return res.data
+  }
+
+  // { uuid: name } for up to 100 UUIDs; remote=true also asks Mojang (cached)
+  // for online mode UUIDs the plugin database has no name for.
+  async resolveNames(uuids, remote = false) {
+    const res = await this._api.get(`${base}/names`, clean({ uuid: (uuids || []).join(','), remote: remote ? 'true' : undefined }))
+    return res.data
+  }
+
+  // needs beaconlabs.ips.view: anti-abuse cache entry, players and screening of one IP
+  async getIp(ip) {
+    const res = await this._api.get(`${base}/ips/${encodeURIComponent(ip)}`)
+    return res.data
+  }
+
+  // days: 7, 14, 30 or 90. Daily series, logins by hour, peak online, top
+  // playtime and recent events.
+  async activity(days = 30) {
+    const res = await this._api.get(`${base}/activity`, { days })
     return res.data
   }
 

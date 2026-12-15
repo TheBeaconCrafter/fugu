@@ -1080,11 +1080,48 @@ html[dir="rtl"] .bl-drawer {
   font-weight: var(--weight-semibold);
 }
 
-.bl-drawer-sections {
-  align-self: stretch;
-  .segment {
-    flex: none;
+// section switch of the player drawer: small chips that wrap onto a second
+// line instead of scrolling sideways
+.bl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.bl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-height-sm);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+  @include interactive-transition(background-color, color, border-color);
+  &:hover {
+    color: var(--fg);
+    background-color: var(--surface-hover);
   }
+  &.active {
+    color: var(--fg);
+    background-color: var(--surface-inset);
+    border-color: var(--border-strong);
+  }
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.bl-chip-count {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
 }
 
 .bl-section {
@@ -1647,5 +1684,410 @@ html[dir="rtl"] .bl-drawer {
   }
   .bl-tab.active::after {
     height: 3px;
+  }
+}
+
+// --- player heads ----------------------------------------------------------
+
+// local tile (first letter on a tint) under the skin image; the image fades
+// in only once loaded, so a failing service never shows a broken picture
+.bl-head {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--head-size, 24px);
+  height: var(--head-size, 24px);
+  border-radius: max(3px, calc(var(--head-size, 24px) / 8));
+  overflow: hidden;
+  // same tint formula as the users list avatars
+  background-color: color-mix(in srgb, hsl(var(--head-hue, 200) 55% 50%) 24%, var(--surface));
+  color: color-mix(in srgb, hsl(var(--head-hue, 200) 55% 45%) 55%, var(--fg));
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    opacity: 0;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+    &.is-loaded {
+      opacity: 1;
+    }
+  }
+}
+
+.bl-head-initial {
+  font-size: calc(var(--head-size, 24px) * 0.48);
+  font-weight: var(--weight-semibold);
+  line-height: 1;
+  user-select: none;
+}
+
+.bl-head-skeleton {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.bl-player-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.bl-player-cell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bl-drawer-head {
+  margin: 2px var(--space-1) 0 0;
+}
+
+// --- player and IP drawers -------------------------------------------------
+
+// two columns of key/value rows in the 32rem drawer
+.bl-facts.bl-facts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-4);
+  .bl-fact {
+    min-width: 0;
+    min-height: 2.25rem;
+    // both cells of the first row lose their rule, the grid draws the rest
+    &:nth-child(2) {
+      border-top: 0;
+    }
+  }
+  // the label keeps its words, the value truncates
+  dt {
+    flex: none;
+    max-width: 65%;
+    white-space: nowrap;
+  }
+  dd {
+    flex: 1 1 auto;
+  }
+  @include breakpoint-only(xs) {
+    grid-template-columns: minmax(0, 1fr);
+    .bl-fact:nth-child(2) {
+      border-top: 1px solid var(--border);
+    }
+  }
+}
+
+.bl-fact-unit {
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
+// "History  1 ban  2 warnings" / "Also seen as  Ally  alice_old"
+.bl-inline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--fg);
+}
+
+.bl-inline-label {
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.bl-inline-item {
+  white-space: nowrap;
+  .value {
+    font-variant-numeric: tabular-nums;
+    font-weight: var(--weight-semibold);
+  }
+}
+
+.bl-drawer-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bl-subtitle-count {
+  margin-inline-start: var(--space-1);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
+.bl-mono {
+  font-family: var(--monospace-font);
+  font-size: var(--text-xs);
+}
+
+.bl-list-title.is-plain:hover {
+  text-decoration: none;
+}
+
+.bl-list-sub-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.bl-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+// --- column charts ---------------------------------------------------------
+
+.bl-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.bl-chart-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+
+.bl-chart-label {
+  color: var(--fg-muted);
+}
+
+.bl-chart-value {
+  flex: none;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.bl-chart-plot {
+  display: flex;
+  align-items: stretch;
+  height: var(--chart-height, 4rem);
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.bl-chart-col {
+  display: flex;
+  align-items: flex-end;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0 1px;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  &:focus-visible {
+    outline: none;
+    background-color: var(--accent-soft);
+  }
+  &.is-hover .bl-chart-bar {
+    background-color: var(--accent-hover);
+    opacity: 1;
+  }
+  &.is-zero .bl-chart-bar {
+    background-color: var(--border-strong);
+    opacity: 1;
+  }
+}
+
+.bl-chart-bar {
+  display: block;
+  width: 100%;
+  max-width: 1.5rem;
+  margin: 0 auto;
+  border-radius: 2px 2px 0 0;
+  background-color: var(--accent);
+  opacity: 0.72;
+  @include interactive-transition(background-color, opacity);
+}
+
+.bl-chart-col.is-current .bl-chart-bar {
+  opacity: 1;
+}
+
+.bl-chart-axis {
+  position: relative;
+  height: 1rem;
+  margin-top: calc(var(--space-1) * -1);
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-chart-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  &:first-child {
+    transform: none;
+    left: 0 !important;
+  }
+  &:last-child:not(:first-child) {
+    transform: none;
+    left: auto !important;
+    right: 0;
+  }
+}
+
+.bl-drawer-chart {
+  --chart-height: 3.5rem;
+}
+
+// --- overview activity -----------------------------------------------------
+
+.segmented.bl-segmented-sm {
+  height: var(--control-height-sm);
+  padding: 2px;
+  .segment {
+    padding: 0 var(--space-2);
+    font-size: var(--text-xs);
+  }
+}
+
+.bl-activity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  .card-header {
+    margin-bottom: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+}
+
+// figures in one row, separated by hairlines like the headline card
+.bl-activity-figures {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  &[aria-busy="true"] {
+    opacity: 0.6;
+  }
+  @include breakpoint-down(md) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @include breakpoint-only(xs) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bl-activity-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  dt {
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  dd {
+    margin: 0;
+    font-size: var(--text-md);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    white-space: nowrap;
+  }
+}
+
+.bl-activity-series, .bl-activity-select {
+  align-self: flex-start;
+}
+
+.bl-activity-chart {
+  --chart-height: 7.5rem;
+}
+
+.bl-activity-placeholder {
+  height: 12rem;
+}
+
+.bl-hours {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  .card-header {
+    margin-bottom: 0;
+  }
+}
+
+.bl-hours-chart {
+  --chart-height: 6rem;
+  // fills the card when the neighbour in the row is taller
+  flex: 1;
+  .bl-chart-plot {
+    flex: 1;
+    height: auto;
+    min-height: var(--chart-height);
+  }
+}
+
+.bl-section > .bl-hint + .bl-list {
+  margin-top: var(--space-3);
+}
+
+.bl-overview-grid {
+  .bl-hours {
+    grid-column: span 5;
+    order: 3;
+  }
+  .bl-recent {
+    grid-column: span 7;
+    order: 4;
+  }
+}
+
+.bl-row.bl-row-dense {
+  min-height: 2.5rem;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+// name and what happened on one line, the text truncates first
+.bl-row-main.bl-row-inline {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--space-2);
+  .bl-row-title {
+    flex: none;
+    max-width: 45%;
+  }
+  .bl-row-sub {
+    flex: 1;
+    min-width: 0;
+  }
+  // phones: name above what happened
+  @include breakpoint-only(xs) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    .bl-row-title {
+      max-width: none;
+    }
   }
 }

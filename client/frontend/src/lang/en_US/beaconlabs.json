@@ -145,8 +145,26 @@
       "friends": "Friends",
       "settings": "Settings",
       "ips": "IPs",
+      "alts": "Alts",
       "chatlog": "Chat log"
-    }
+    },
+    "OfflineMode": "Offline mode",
+    "OfflineModeHint": "Offline mode UUID: this account is not checked by Mojang, so it has no skin and the name may not be unique",
+    "ScreeningForced": "Screening forced",
+    "Sessions30d": "Sessions (30 days)",
+    "Logins30d": "Logins (30 days)",
+    "AvgSession": "Average session",
+    "LongestSession": "Longest session",
+    "ReportsAgainstBy": "Reported / reports filed",
+    "Screening": "Screening",
+    "Passes": "{n} pass | {n} passes",
+    "NeverScreened": "Never screened",
+    "History": "History",
+    "AlsoKnownAs": "Also seen as",
+    "Playtime30d": "Playtime, last 30 days",
+    "NoAlts": "No other accounts share this player's IPs",
+    "AltsHint": "Accounts that joined from the same IP addresses. The plugin keeps the last 10 IPs per player.",
+    "SharedIps": "{n} shared IP: {ips} | {n} shared IPs: {ips}"
   },
   "friend": {
     "mutual": "Friends",
@@ -293,7 +311,11 @@
       "requestsToday": "Lookups today",
       "forcedScreens": "Forced screens",
       "screeningPasses": "Passed screening"
-    }
+    },
+    "NoDetails": "No details",
+    "NotChecked": "Not checked",
+    "IpDetails": "Show what is known about this IP",
+    "ScoreN": "Score {n}"
   },
   "config": {
     "Files": "Config files",
@@ -491,5 +513,71 @@
     "Imported": "Database settings imported",
     "Save": "Save BeaconLabs settings",
     "Unavailable": "This panel version does not include the BeaconLabs integration."
+  },
+  "typesCount": {
+    "ban": "ban | bans",
+    "mute": "mute | mutes",
+    "kick": "kick | kicks",
+    "warn": "warning | warnings"
+  },
+  "ip": {
+    "Title": "IP address",
+    "AboveThreshold": "Above block threshold",
+    "BelowThreshold": "Below block threshold",
+    "Tor": "Tor exit node",
+    "Country": "Country",
+    "Isp": "ISP",
+    "Usage": "Usage type",
+    "Domain": "Domain",
+    "Reports": "Abuse reports",
+    "Reporters": "from {n} reporters",
+    "LastReported": "Last reported",
+    "Screening": "Screening passes",
+    "Hostnames": "Hostnames",
+    "NotCheckedHint": "The anti-abuse module has not looked this IP up yet, so there is no AbuseIPDB data for it.",
+    "Players": "Players on this IP",
+    "NoPlayers": "No player history for this IP",
+    "Uses": "Seen once, first {first} | Seen {n} times, first {first}",
+    "RecentReports": "Recent AbuseIPDB reports",
+    "Report": "Report"
+  },
+  "activity": {
+    "Title": "Activity",
+    "Range": "Time range",
+    "Days": "{n} days",
+    "Show": "Show",
+    "AllTime": "All time",
+    "Highest": "Highest {n}",
+    "Total": "{n} in total",
+    "Hours": "Busiest hours",
+    "HoursHint": "Logins by hour, last {n} days",
+    "Busiest": "Busiest hour",
+    "LoginsByHour": "Logins by hour",
+    "LoginCount": "{n} login | {n} logins",
+    "SessionCount": "{n} session | {n} sessions",
+    "Recent": "Recent activity",
+    "NoRecent": "Nothing happened yet",
+    "figures": {
+      "peakOnline": "Peak online",
+      "avgPlayers": "Players a day",
+      "logins": "Logins",
+      "newPlayers": "New players",
+      "playtime": "Playtime",
+      "punishments": "Punishments"
+    },
+    "series": {
+      "uniquePlayers": "Players",
+      "newPlayers": "New players",
+      "playtimeMs": "Playtime",
+      "peakOnline": "Peak online",
+      "punishments": "Punishments",
+      "reports": "Reports"
+    },
+    "events": {
+      "punishment": "{type} by {by}",
+      "report": "Reported by {by}",
+      "whitelist": "Whitelisted by {by}",
+      "newPlayer": "Joined for the first time"
+    }
   }
 }

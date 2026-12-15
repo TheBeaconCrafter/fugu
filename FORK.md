@@ -435,3 +435,13 @@ add a note saying so.
   Hotkey `g v`. Frontend only. Merged into `v3` on 2026-12-15 (the
   Integrations form from the admin-settings merge is kept; it now refreshes
   the sidebar entry after saving).
+- BeaconLabs insights: the plugin's YAML is read the way SnakeYAML reads it
+  (surrogate pair escapes, duplicate keys) and the plugin folder is matched
+  case-insensitively, so "Import from config.yml" works on the default plugin
+  config; the import takes an unsaved `pluginDir` and reports errors with the
+  file path. New read endpoints `/players/:uuid/details`, `/players/:uuid/alts`,
+  `/names` (optional cached Mojang lookup for online-mode UUIDs), `/ips/:ip`
+  and `/activity`; IP lists carry the parsed AbuseIPDB answer as `info`. The
+  page shows player heads (mc-heads.net, then minotar.net, then a local
+  initial), a fuller player drawer, an IP drawer, resolved names and an
+  activity section on the overview. Additive only.

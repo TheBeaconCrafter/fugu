@@ -35,6 +35,8 @@ type Gateway interface {
 	ReadFileTail(serverID, file string, max int) (data []byte, truncated bool, err error)
 	// WriteFile replaces a file relative to the server root.
 	WriteFile(serverID, file string, data []byte) error
+	// ListDir lists a folder relative to the server root.
+	ListDir(serverID, dir string) ([]pufferpanel.FileDesc, error)
 }
 
 // ErrDaemon wraps a non-success daemon response.
@@ -214,6 +216,34 @@ func TailReader(r io.Reader, max int) ([]byte, bool, error) {
 			return nil, false, err
 		}
 	}
+}
+
+func (g *NodeGateway) ListDir(serverID, dir string) ([]pufferpanel.FileDesc, error) {
+	p := "/file/"
+	if dir != "." && dir != "" {
+		var err error
+		if p, err = filePath(dir); err != nil {
+			return nil, err
+		}
+		p += "/"
+	}
+	res, err := g.call(serverID, http.MethodGet, p, nil)
+	defer utils.CloseResponse(res)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkStatus(res); err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		// a file, not a folder
+		return nil, ErrNotFound
+	}
+	var out []pufferpanel.FileDesc
+	if err = json.NewDecoder(io.LimitReader(res.Body, MaxFileSize)).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (g *NodeGateway) WriteFile(serverID, file string, data []byte) error {

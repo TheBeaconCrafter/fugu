@@ -278,15 +278,40 @@ Validation: proxy servers must exist in Fugu (max 32); `pluginDir` and
 `POST /settings/test` (`beaconlabs.settings`), optional body with unsaved
 changes (same shape as `PUT`): `{"ok": true, "error": "...", "tables": {"punishments": true, ...}}`.
 
-`POST /settings/import` (`beaconlabs.settings`), body `{"server": "", "apply": false}`:
+`POST /settings/import` (`beaconlabs.settings`), body `{"server": "", "apply": false, "pluginDir": ""}`:
 reads the `database` section of the plugin's `config.yml` on the proxy and
-returns `{"found": {"enabled", "host", "port", "database", "username"}, "applied", "settings"}`.
+returns `{"found": {"enabled", "host", "port", "database", "username", "path", "warning"}, "applied", "settings"}`.
 The password is never returned; with `apply: true` it is copied and sealed.
+`pluginDir` (optional, relative, 400 when it leaves the server folder) reads
+from a folder that is not saved yet. `path` is the file that was read. A
+missing file answers 404 `ErrBeaconLabsNotFound` with the path in `msg`;
+unreadable YAML answers 400 `ErrBeaconLabsInvalidYAML` with the path and line.
+
+**Plugin folder.** Velocity names the data folder after the plugin id,
+`plugins/beaconlabsvelocity`, while the default setting is
+`plugins/BeaconLabsVelocity`. On a case-sensitive file system Fugu lists the
+parent folder and uses the configured name if it exists, otherwise the first
+folder whose name matches case-insensitively (for the default name the
+plugin-id folder wins when both exist). The result is cached for a minute and
+applies to every plugin file (config files, chat log, `abuse.yml`).
+`GET /state` reports the folder found as `pluginDir`.
+
+**YAML like SnakeYAML.** The plugin reads its files with SnakeYAML, which
+accepts things Go's YAML parser rejects: surrogate pair escapes such as
+`"\uD83D\uDE00"` (emoji in messages) and duplicate keys (last one wins). Fugu
+rewrites surrogate pairs to `\U0001F600` before parsing (lone surrogates become
+U+FFFD) and keeps the last of duplicate keys, so the default plugin
+`config.yml` parses. If the whole file still does not parse, the import reads
+the `database` section alone (and says so in `warning`), then falls back to
+picking the scalar keys out of that section line by line. Saving a config file
+redacts and restores secrets in every duplicate occurrence.
 
 ### 3.4 Overview
 
 - `GET /state`: `{"server", "plugin": {databaseEnabled, maintenanceEnabled, whitelistEnabled, legalEnabled, featherEnabled, redisEnabled, proxyId, lobbyServer, limboServer, abuseModuleEnabled, defenseMode, minConfidenceScore, predefinedReasons: [{key, type, duration, reason}]}, "files": {"config.yml": true, ...}, "database": {ok, error, tables}}`
 - `GET /metrics`: `{players, uniqueLogins24h, uniqueLogins7d, uniqueLogins30d, logins24h, newPlayers7d, playtime7dMs, playtime30dMs, screeningPasses24h, activeBans, activeMutes, reports: {"OPEN": n, ...}, whitelisted, legalAccepted}`
+- `GET /activity?days=7|14|30|90` (default 30): `{days, from, series: [{day, logins, uniquePlayers, newPlayers, playtimeMs, peakOnline, punishments, bans, mutes, reports}], loginsByHour: [24], peakOnline, peakOnlineAt, topPlaytime: [{uuid, name, playtimeMs, sessions}], recent: [{kind: "punishment"|"report"|"newPlayer"|"whitelist", time, playerUuid, playerName, actor, detail, reason, id}], generatedAt}`. Days are local server days starting at `from`. Every query is bounded by an indexed time range (`login_history.timestamp`, `player_sessions.start_time`, `player_reports.report_time`) or a `LIMIT` and aggregated in SQL; peak online is a sweep over the window's sessions (at most 100 000). `punishments.start_time` and `player_stats.first_join` have no index in the plugin schema, so those two counts scan their tables once per computation. Results are cached for one minute per window.
+- `GET /names?uuid=a,b&remote=true` (repeatable `uuid`, max 100, 400 on an invalid UUID): `{"<uuid>": "name"}`, `""` when unknown. Names come from `player_profiles`, `player_stats`, `proxy_whitelist`, punishments and reports. With `remote=true`, online-mode (version 4) UUIDs still unknown are looked up at Mojang's session server (at most 10 per call, hits cached 24 h, misses 6 h, errors not cached). Offline-mode UUIDs are never sent.
 - `GET /live`: `[{name, command, description}]`. Names: `players`, `proxies`, `staff`, `serverMetrics`, `version`, `antiAbuseStatus`, `antiAbuseRequests`.
 - `GET /live/:query?waitMs=1000`: `{"server", "command", "output": ["line", ...]}`. Runs the read-only command and collects console output for `waitMs` (100 to 3000). Allowed in read-only mode. The output can contain unrelated console lines that happened at the same time.
 
@@ -298,10 +323,22 @@ The password is never returned; with `apply: true` it is copied and sealed.
 - `GET /players/:uuid/sessions`: list of `{id, startTime, endTime, durationMs}`.
 - `GET /players/:uuid/friends`: `[{uuid, name, status, direction: "mutual"|"outgoing"|"incoming", createdAt}]`.
 - `GET /players/:uuid/settings`: `{"msg": "friends_only", ...}` (raw key/value pairs).
-- `GET /players/:uuid/ips` (`beaconlabs.ips.view`): list of `{id, ip, timestamp, wasKicked}`.
+- `GET /players/:uuid/details`: `{knownNames: [{name, source, lastSeen}], sessions: {days: 30, count, totalMs, longestMs, averageMs, lastStart, lastEnd, perDayMs: [30], firstDayAt}, logins30d, lastLogin, punishmentCounts: {"ban": n, ...}, reportsAgainst, reportsBy, friends, screeningPasses, lastScreening, screeningForced}`. Missing tables give zeros.
+- `GET /players/:uuid/alts` (`beaconlabs.ips.view`): `[{uuid, name, sharedIps, lastShared, lastSeen, banned, muted}]`, other accounts seen on the player's IPs (the plugin keeps the last 10 IPs per player), most recently shared first, max 100.
+- `GET /players/:uuid/ips` (`beaconlabs.ips.view`): list of `{id, ip, timestamp, wasKicked, cached?}`; `cached` is `{confidenceScore, whitelisted, blacklisted, info, lastChecked}` when the IP is in `antibot_ip_cache`.
 - `GET /players/:uuid/chatlog?server=`: `{server, uuid, lines, truncated}` (last 512 KiB of the chat log).
 - `GET /lookup?name=Alice`: `{name, uuid}` (case-insensitive; stats, profiles, then punishments).
 - `GET /ips/:ip/players` (`beaconlabs.ips.view`): `[Player]` that used the IP (max 200).
+- `GET /ips/:ip` (`beaconlabs.ips.view`): `{ip, cached, data, players: [{uuid, name, firstUsed, lastUsed, uses, wasKicked, lastSeen, banned}], screeningPasses}`. `data` is the raw stored AbuseIPDB answer, `cached.info` the parsed part.
+
+`info` (here, in `cached` and in `/antiabuse/ips`) is parsed from the stored
+AbuseIPDB answer (`{"data": {...}}` or the bare object): `{countryCode,
+countryName, isp, domain, usageType, hostnames, isTor, totalReports,
+distinctUsers, lastReportedAt, reports: [{reportedAt, comment, categories,
+countryCode}]}` with at most 5 reports and comments cut to 300 characters.
+
+The plugin does not store client brand or version, per-server playtime or a
+name history; known names are the names the different tables recorded.
 
 ### 3.6 Punishments, reports, whitelist, legal
 
@@ -314,7 +351,7 @@ The password is never returned; with `apply: true` it is copied and sealed.
 ### 3.7 Anti-abuse and playtime
 
 - `GET /antiabuse`: `{stats: {total, whitelisted, blacklisted, highScore, requestsToday, forcedScreens, screeningPasses}, defenseMode, moduleEnabled, minConfidenceScore}`.
-- `GET /antiabuse/ips?filter=whitelisted|blacklisted|flagged&search=` (`beaconlabs.ips.view`): list of `{ip, confidenceScore, whitelisted, blacklisted, data, lastChecked}`. `data` is the stored AbuseIPDB JSON, or `null` if the stored value is not valid JSON.
+- `GET /antiabuse/ips?filter=whitelisted|blacklisted|flagged&search=` (`beaconlabs.ips.view`): list of `{ip, confidenceScore, whitelisted, blacklisted, data, info, lastChecked}`. `data` is the stored AbuseIPDB JSON, or `null` if the stored value is not valid JSON.
 - `GET /antiabuse/flagged`: list of `{uuid, name, lastJoined, maxScore, wasKicked, totalPlaytimeMs}` (players seen on blacklisted or high-score IPs).
 - `GET /playtime/top?limit=10`: `[Player]`.
 

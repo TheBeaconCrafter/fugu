@@ -6,6 +6,7 @@ import Icon from '@/components/ui/Icon.vue'
 import BlState from '@/components/beaconlabs/BlState.vue'
 import BlSetup from '@/components/beaconlabs/BlSetup.vue'
 import BlPlayerDrawer from '@/components/beaconlabs/BlPlayerDrawer.vue'
+const BlIpDrawer = defineAsyncComponent(() => import('@/components/beaconlabs/BlIpDrawer.vue'))
 import { provideBeaconLabs } from '@/components/beaconlabs/context'
 import { metricRows, setupState, tabOrDefault, visibleTabs } from '@/utils/beaconlabs'
 import { featureFlags } from '@/plugins/featureFlags'
@@ -86,6 +87,7 @@ function selectTab(id) {
   delete query.player
   delete query.punishment
   delete query.report
+  delete query.ip
   router.push({ query })
 }
 
@@ -186,6 +188,7 @@ watch(() => route.query.tab, () => window.scrollTo({ top: 0 }))
 
       <component :is="tabComponents[tab]" :key="tab + ctx.server" @navigate="selectTab" @close-detail="closeDetail" />
       <bl-player-drawer :uuid="typeof route.query.player === 'string' ? route.query.player : ''" @close="closeDetail('player')" />
+      <bl-ip-drawer v-if="bl.canIps.value && typeof route.query.ip === 'string'" :ip="route.query.ip" @close="closeDetail('ip')" />
     </template>
   </div>
 </template>

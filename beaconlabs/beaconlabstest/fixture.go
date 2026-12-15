@@ -6,9 +6,11 @@ package beaconlabstest
 import (
 	"database/sql"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/beaconlabs"
 )
 
@@ -122,6 +124,46 @@ func Seed(db *sql.DB, now int64) error {
 	return nil
 }
 
+// More identities used by SeedInsights.
+const (
+	// Dave has stats but no profile row (older plugin versions).
+	Dave = "44444444-4444-4444-4444-444444444444"
+	// Erin only appears as the issuer of a punishment.
+	Erin = "55555555-5555-5555-5555-555555555555"
+)
+
+// AbuseIPDBResponse is a verbose AbuseIPDB "check" answer as the plugin
+// stores it in antibot_ip_cache.data_json.
+const AbuseIPDBResponse = `{"data":{"ipAddress":"192.0.2.44","isPublic":true,"ipVersion":4,"isWhitelisted":false,"abuseConfidenceScore":87,"countryCode":"NL","countryName":"Netherlands","usageType":"Data Center/Web Hosting/Transit","isp":"Example Hosting B.V.","domain":"example-hosting.nl","hostnames":["vps-44.example-hosting.nl"],"isTor":false,"totalReports":412,"numDistinctUsers":96,"lastReportedAt":"2026-12-14T21:03:11+00:00","reports":[{"reportedAt":"2026-12-14T21:03:11+00:00","comment":"SSH brute force","categories":[18,22],"reporterId":1,"reporterCountryCode":"DE","reporterCountryName":"Germany"},{"reportedAt":"2026-12-13T08:00:00+00:00","comment":"Port scan","categories":[14],"reporterId":2,"reporterCountryCode":"US","reporterCountryName":"United States"}]}}`
+
+// SeedInsights adds rows on top of Seed for the profile, alt, IP and
+// activity views: Dave (stats only) shares an IP with Alice, plays at the
+// same time as her, and that IP has a full AbuseIPDB answer cached.
+func SeedInsights(db *sql.DB, now int64) error {
+	day := int64(86_400_000)
+	stmts := []struct {
+		q    string
+		args []any
+	}{
+		{"INSERT INTO player_stats (player_uuid, player_name, total_playtime, first_join, last_seen, last_proxy) VALUES (?, ?, ?, ?, ?, ?)", []any{Dave, "Dave", 5_400_000, now - day, now - 3_600_000, "na"}},
+		{"INSERT INTO legal_acceptance (player_uuid, accepted_at) VALUES (?, ?)", []any{Dave, now - day}},
+		{"INSERT INTO punishments (player_uuid, player_name, issuer_uuid, issuer_name, type, reason, duration, start_time, end_time, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", []any{Dave, "Dave", Erin, "Erin", "warn", "Spawn camping", 0, now - 3_600_000, nil, false}},
+		{"INSERT INTO ip_history (player_uuid, ip_address, timestamp, was_kicked) VALUES (?, ?, ?, ?)", []any{Dave, "192.0.2.44", now - day, false}},
+		{"INSERT INTO ip_history (player_uuid, ip_address, timestamp, was_kicked) VALUES (?, ?, ?, ?)", []any{Alice, "192.0.2.44", now - 3*day, false}},
+		{"INSERT INTO antibot_ip_cache (ip_address, confidence_score, is_whitelisted, is_blacklisted, data_json, last_checked) VALUES (?, ?, ?, ?, ?, ?)", []any{"192.0.2.44", 87, false, false, AbuseIPDBResponse, now - day}},
+		// overlaps Alice's session two days ago: two players online at once
+		{"INSERT INTO player_sessions (player_uuid, start_time, end_time, duration) VALUES (?, ?, ?, ?)", []any{Dave, now - 2*day + 1_800_000, now - 2*day + 5_400_000, 3_600_000}},
+		{"INSERT INTO login_history (player_uuid, timestamp) VALUES (?, ?)", []any{Dave, now - 2*day + 1_800_000}},
+		{"INSERT INTO screening_passes (player_uuid, ip_address, timestamp) VALUES (?, ?, ?)", []any{Dave, "192.0.2.44", now - day}},
+	}
+	for _, s := range stmts {
+		if _, err := db.Exec(s.q, s.args...); err != nil {
+			return fmt.Errorf("%s: %w", s.q, err)
+		}
+	}
+	return nil
+}
+
 // Setup creates the schema (sqlite or mariadb) and seeds it.
 func Setup(db *sql.DB, dialect string, now int64) error {
 	schema := MariaDBSchema
@@ -197,6 +239,35 @@ func (f *FakeGateway) WriteFile(serverID, file string, data []byte) error {
 	defer f.mu.Unlock()
 	f.Files[serverID+":"+file] = append([]byte{}, data...)
 	return nil
+}
+
+// ListDir lists the files and folders below dir derived from Files.
+func (f *FakeGateway) ListDir(serverID, dir string) ([]pufferpanel.FileDesc, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	prefix := serverID + ":"
+	if dir != "" && dir != "." {
+		prefix += strings.TrimSuffix(dir, "/") + "/"
+	}
+	seen := map[string]bool{}
+	out := []pufferpanel.FileDesc{}
+	for k := range f.Files {
+		if !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		rest := k[len(prefix):]
+		name, _, nested := strings.Cut(rest, "/")
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, pufferpanel.FileDesc{Name: name, File: !nested})
+	}
+	if len(out) == 0 {
+		return nil, beaconlabs.ErrNotFound
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
 }
 
 // LastCommand returns the most recent command (or "").

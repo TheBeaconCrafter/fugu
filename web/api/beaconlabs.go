@@ -74,10 +74,18 @@ func registerBeaconLabs(g *gin.RouterGroup) {
 	options("/players/:uuid/ips", "GET")
 	route("GET", "/players/:uuid/chatlog", view, blLoad, blEnabled, blPlayerChatlog)
 	options("/players/:uuid/chatlog", "GET")
+	route("GET", "/players/:uuid/details", view, blLoad, blEnabled, blPlayerDetails)
+	options("/players/:uuid/details", "GET")
+	route("GET", "/players/:uuid/alts", ips, blLoad, blEnabled, blPlayerAlts)
+	options("/players/:uuid/alts", "GET")
+	route("GET", "/names", view, blLoad, blEnabled, blNames)
+	options("/names", "GET")
 	route("GET", "/lookup", view, blLoad, blEnabled, blLookup)
 	options("/lookup", "GET")
 	route("GET", "/ips/:ip/players", ips, blLoad, blEnabled, blPlayersByIP)
 	options("/ips/:ip/players", "GET")
+	route("GET", "/ips/:ip", ips, blLoad, blEnabled, blIPDetail)
+	options("/ips/:ip", "GET")
 
 	route("GET", "/punishments", view, blLoad, blEnabled, blListPunishments)
 	options("/punishments", "GET")
@@ -109,6 +117,8 @@ func registerBeaconLabs(g *gin.RouterGroup) {
 
 	route("GET", "/playtime/top", view, blLoad, blEnabled, blTopPlaytime)
 	options("/playtime/top", "GET")
+	route("GET", "/activity", view, blLoad, blEnabled, blActivity)
+	options("/activity", "GET")
 
 	route("GET", "/actions", view, blLoad, blEnabled, blListActions)
 	route("POST", "/actions", manage, blLoad, blEnabled, blWritable, blRunAction)
@@ -201,6 +211,11 @@ func blStore(c *gin.Context) (*beaconlabs.Store, bool) {
 		return nil, false
 	}
 	return st, true
+}
+
+// blPluginFile is a file in the plugin folder, matched case-insensitively.
+func blPluginFile(c *gin.Context, gw beaconlabs.Gateway, server, name string) string {
+	return beaconlabs.ResolvedPluginFile(gw, server, blSettings(c).PluginDir, name)
 }
 
 func blServer(c *gin.Context, requested string) (string, bool) {
@@ -366,6 +381,8 @@ func blTestSettings(c *gin.Context) {
 type BeaconLabsImportRequest struct {
 	Server string `json:"server"`
 	Apply  bool   `json:"apply"`
+	// PluginDir reads from this folder instead of the saved one (unsaved form value).
+	PluginDir string `json:"pluginDir,omitempty"`
 }
 
 // BeaconLabsImportResult is returned by POST /api/beaconlabs/settings/import.
@@ -393,15 +410,32 @@ func blImportSettings(c *gin.Context) {
 	if !ok {
 		return
 	}
+	dir := s.PluginDir
+	if req.PluginDir != "" {
+		clean, err := beaconlabs.CleanRelativePath(req.PluginDir)
+		if err != nil {
+			blError(c, beaconlabs.ErrInvalidSettings)
+			return
+		}
+		dir = clean
+	}
 	db := middleware.GetDatabase(c)
-	data, err := BeaconLabsGateway(db).ReadFile(server, beaconlabs.PluginFile(s, "config.yml"))
+	gw := BeaconLabsGateway(db)
+	file := beaconlabs.ResolvedPluginFile(gw, server, dir, "config.yml")
+	data, err := gw.ReadFile(server, file)
+	if errors.Is(err, beaconlabs.ErrNotFound) {
+		blError(c, pufferpanel.CreateError("config.yml not found at "+file+" on the proxy server (check the plugin folder)", beaconlabs.ErrNotFound.Code))
+		return
+	}
 	if blError(c, err) {
 		return
 	}
 	found, err := beaconlabs.ReadPluginDBConfig(data)
-	if blError(c, err) {
+	if err != nil {
+		blError(c, pufferpanel.CreateError(file+": "+err.Error(), beaconlabs.ErrInvalidYAML.Code))
 		return
 	}
+	found.Path = file
 	out := BeaconLabsImportResult{Found: found}
 	if req.Apply {
 		key, err := beaconlabs.DefaultManager.SealKey()
@@ -429,10 +463,12 @@ func blImportSettings(c *gin.Context) {
 
 // BeaconLabsState is returned by GET /api/beaconlabs/state.
 type BeaconLabsState struct {
-	Server   string                 `json:"server"`
-	Plugin   beaconlabs.PluginState `json:"plugin"`
-	Files    map[string]bool        `json:"files"`
-	Database beaconlabs.TestResult  `json:"database"`
+	Server string `json:"server"`
+	// PluginDir is the plugin folder that was found (case-insensitive match of the setting).
+	PluginDir string                 `json:"pluginDir"`
+	Plugin    beaconlabs.PluginState `json:"plugin"`
+	Files     map[string]bool        `json:"files"`
+	Database  beaconlabs.TestResult  `json:"database"`
 }
 
 // @Summary Plugin state
@@ -448,10 +484,11 @@ func blState(c *gin.Context) {
 		return
 	}
 	gw := BeaconLabsGateway(middleware.GetDatabase(c))
-	out := BeaconLabsState{Server: server, Files: map[string]bool{}, Database: beaconlabs.TestResult{Tables: map[string]bool{}}}
+	dir := beaconlabs.ResolvePluginDir(gw, server, s.PluginDir)
+	out := BeaconLabsState{Server: server, PluginDir: dir, Files: map[string]bool{}, Database: beaconlabs.TestResult{Tables: map[string]bool{}}}
 	contents := map[string][]byte{}
 	for _, f := range beaconlabs.ConfigFiles {
-		data, err := gw.ReadFile(server, beaconlabs.PluginFile(s, f.Name))
+		data, err := gw.ReadFile(server, dir+"/"+f.Name)
 		out.Files[f.Name] = err == nil
 		if err == nil {
 			contents[f.Name] = data
@@ -734,6 +771,135 @@ func blPlayersByIP(c *gin.Context) {
 	c.JSON(http.StatusOK, l)
 }
 
+// @Summary Everything else the plugin stores about a player
+// @Description Known names, the last 30 days of sessions and logins, punishment counts by type, report and friend counts, screening state
+// @Success 200 {object} beaconlabs.PlayerDetails
+// @Router /api/beaconlabs/players/{uuid}/details [get]
+// @Security OAuth2Application[beaconlabs.view]
+func blPlayerDetails(c *gin.Context) {
+	uuid, ok := blUUID(c)
+	if !ok {
+		return
+	}
+	st, ok := blStore(c)
+	if !ok {
+		return
+	}
+	d, err := st.PlayerDetails(c.Request.Context(), uuid)
+	if blError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, d)
+}
+
+// @Summary Accounts that share an IP with a player
+// @Success 200 {array} beaconlabs.Alt
+// @Router /api/beaconlabs/players/{uuid}/alts [get]
+// @Security OAuth2Application[beaconlabs.ips.view]
+func blPlayerAlts(c *gin.Context) {
+	uuid, ok := blUUID(c)
+	if !ok {
+		return
+	}
+	st, ok := blStore(c)
+	if !ok {
+		return
+	}
+	l, err := st.PlayerAlts(c.Request.Context(), uuid)
+	if blError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, l)
+}
+
+// @Summary Names for player UUIDs
+// @Description Looks UUIDs up in the plugin tables (at most 100 per call). With remote=true, online-mode UUIDs the database does not know are asked from Mojang (cached). Unknown UUIDs are left out.
+// @Param uuid query []string true "player UUIDs" collectionFormat(multi)
+// @Param remote query bool false "ask Mojang for unknown online-mode UUIDs"
+// @Success 200 {object} map[string]string
+// @Router /api/beaconlabs/names [get]
+// @Security OAuth2Application[beaconlabs.view]
+func blNames(c *gin.Context) {
+	var uuids []string
+	for _, v := range c.QueryArray("uuid") {
+		for _, u := range strings.Split(v, ",") {
+			if u = strings.ToLower(strings.TrimSpace(u)); u != "" {
+				if !beaconlabs.ValidUUID(u) {
+					blError(c, beaconlabs.ErrInvalidUUID)
+					return
+				}
+				uuids = append(uuids, u)
+			}
+		}
+	}
+	if len(uuids) > beaconlabs.MaxNameLookups {
+		blError(c, beaconlabs.ErrInvalidUUID)
+		return
+	}
+	st, ok := blStore(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	names, err := st.ResolveNames(ctx, uuids)
+	if blError(c, err) {
+		return
+	}
+	if c.Query("remote") == "true" {
+		var missing []string
+		for _, u := range uuids {
+			if names[u] == "" {
+				missing = append(missing, u)
+			}
+		}
+		for u, n := range beaconlabs.DefaultMojang.Lookup(ctx, missing) {
+			names[u] = n
+		}
+	}
+	c.JSON(http.StatusOK, names)
+}
+
+// @Summary What is known about one IP
+// @Description The anti-abuse cache entry (parsed AbuseIPDB answer), the players seen on it and screening passes
+// @Success 200 {object} beaconlabs.IPDetail
+// @Router /api/beaconlabs/ips/{ip} [get]
+// @Security OAuth2Application[beaconlabs.ips.view]
+func blIPDetail(c *gin.Context) {
+	ip := c.Param("ip")
+	if !beaconlabs.ValidIP(ip) {
+		blError(c, beaconlabs.ErrInvalidIP)
+		return
+	}
+	st, ok := blStore(c)
+	if !ok {
+		return
+	}
+	d, err := st.IPDetail(c.Request.Context(), ip)
+	if blError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, d)
+}
+
+// @Summary Activity overview
+// @Description Per-day logins, unique players, new players, playtime, peak online, punishments and reports, logins per hour, top playtime and recent events. Cached for a minute.
+// @Param days query int false "7, 14, 30 (default) or 90"
+// @Success 200 {object} beaconlabs.Activity
+// @Router /api/beaconlabs/activity [get]
+// @Security OAuth2Application[beaconlabs.view]
+func blActivity(c *gin.Context) {
+	days, _ := strconv.Atoi(c.Query("days"))
+	st, ok := blStore(c)
+	if !ok {
+		return
+	}
+	a, err := st.Activity(c.Request.Context(), days)
+	if blError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, a)
+}
+
 // BeaconLabsLookup is returned by GET /api/beaconlabs/lookup.
 type BeaconLabsLookup struct {
 	Name string `json:"name"`
@@ -785,7 +951,7 @@ func blPlayerChatlog(c *gin.Context) {
 		return
 	}
 	gw := BeaconLabsGateway(middleware.GetDatabase(c))
-	data, truncated, err := gw.ReadFileTail(server, beaconlabs.PluginFile(blSettings(c), "logs/"+uuid+".log"), 512*1024)
+	data, truncated, err := gw.ReadFileTail(server, blPluginFile(c, gw, server, "logs/"+uuid+".log"), 512*1024)
 	if blError(c, err) {
 		return
 	}
@@ -1044,7 +1210,8 @@ func blAbuseConfig(c *gin.Context) beaconlabs.PluginState {
 	if err != nil {
 		return beaconlabs.ReadPluginState(nil, nil, nil)
 	}
-	data, err := BeaconLabsGateway(middleware.GetDatabase(c)).ReadFile(server, beaconlabs.PluginFile(s, "abuse.yml"))
+	gw := BeaconLabsGateway(middleware.GetDatabase(c))
+	data, err := gw.ReadFile(server, blPluginFile(c, gw, server, "abuse.yml"))
 	if err != nil {
 		data = nil
 	}
@@ -1276,7 +1443,8 @@ func blGetConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, err := BeaconLabsGateway(middleware.GetDatabase(c)).ReadFile(server, beaconlabs.PluginFile(blSettings(c), name))
+	gw := BeaconLabsGateway(middleware.GetDatabase(c))
+	data, err := gw.ReadFile(server, blPluginFile(c, gw, server, name))
 	if blError(c, err) {
 		return
 	}
@@ -1314,9 +1482,8 @@ func blPutConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
-	s := blSettings(c)
 	gw := BeaconLabsGateway(middleware.GetDatabase(c))
-	file := beaconlabs.PluginFile(s, name)
+	file := blPluginFile(c, gw, server, name)
 	original, err := gw.ReadFile(server, file)
 	if err != nil && !errors.Is(err, beaconlabs.ErrNotFound) {
 		blError(c, err)
@@ -1352,7 +1519,8 @@ func blGetBadwords(c *gin.Context) {
 	if !ok {
 		return
 	}
-	data, err := BeaconLabsGateway(middleware.GetDatabase(c)).ReadFile(server, beaconlabs.PluginFile(blSettings(c), "badwords.yml"))
+	gw := BeaconLabsGateway(middleware.GetDatabase(c))
+	data, err := gw.ReadFile(server, blPluginFile(c, gw, server, "badwords.yml"))
 	if blError(c, err) {
 		return
 	}
@@ -1386,7 +1554,8 @@ func blPutBadwords(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if blError(c, BeaconLabsGateway(middleware.GetDatabase(c)).WriteFile(server, beaconlabs.PluginFile(blSettings(c), "badwords.yml"), data)) {
+	gw := BeaconLabsGateway(middleware.GetDatabase(c))
+	if blError(c, gw.WriteFile(server, blPluginFile(c, gw, server, "badwords.yml"), data)) {
 		return
 	}
 	words, _ := beaconlabs.ReadBadwords(data)
