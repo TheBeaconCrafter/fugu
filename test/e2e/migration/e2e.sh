@@ -14,8 +14,12 @@
 #   then migrate for real                   -> Fugu serves the same users, passwords,
 #                                              OAuth2 client, servers and files (checksums)
 #   then fugu rollback                      -> PufferPanel serves its original data again
-#   then migrate again, upgrade the fugu package in place, purge the pufferpanel package
+#                                              (no backup by default; --backup tested on
+#                                              a rollback that has to switch back)
+#   then migrate again with --backup         -> old Fugu data moved aside, not archived
+#   then upgrade the fugu package in place, purge the pufferpanel package
 #                                            -> Fugu keeps serving everything on its own
+# No migration takes a backup unless --backup is passed.
 # PufferPanel's own files are checksummed throughout and must never change.
 
 set -euo pipefail
@@ -309,6 +313,7 @@ step "install the fugu package (dpkg -i)"
 dpkg -i /debs/fugu_*.deb 2>&1 | tee "$T/fugu-install.out"
 check "fugu package installed" dpkg -s fugu
 check "postinst points at the migration script" contains "$T/fugu-install.out" migrate-from-pufferpanel.sh
+check "the package's database upgrade prints no SQL" sh -c "! grep -q PRAGMA_index_list '$T/fugu-install.out'"
 check "fugu.service is not started by the package" inactive fugu
 check "pufferpanel keeps running" active pufferpanel
 check "migration scripts installed" test -x "$MIGRATE" -a -x "$ROLLBACK"
@@ -322,6 +327,12 @@ fugu migrate --dry-run >"$T/dry.out" 2>&1 || {
 show "$T/dry.out"
 check "pufferpanel still running" active pufferpanel
 check "no migration state written" test ! -e /etc/fugu/migrated-from-pufferpanel.json
+check "dry run shows the data size" contains "$T/dry.out" "data to copy:"
+check "dry run shows needed and free space" grep -qE "space needed: .* on /var/lib/fugu .* free" "$T/dry.out"
+check "dry run shows the estimated time and its assumption" sh -c "grep -q 'estimated time:' '$T/dry.out' && grep -q 'an estimate, assuming' '$T/dry.out'"
+check "dry run shows the downtime" contains "$T/dry.out" "Downtime: PufferPanel and all its game servers are offline"
+check "dry run plans no backup" contains "$T/dry.out" "backup:         none"
+check "no backup written by the dry run" test -z "$(ls /var/backups/fugu/*.tar.gz 2>/dev/null)"
 
 # after every rollback: PufferPanel serves the original data, its files are untouched
 assert_pufferpanel_back() {
@@ -434,9 +445,10 @@ check "the answering process is fugu" main_exe_is fugu /usr/sbin/fugu
 fugu version | tee "$T/fugu-version.out"
 check "fugu binary reports Fugu" contains "$T/fugu-version.out" '^Fugu '
 
-backup=$(sed -n 's/^    pre-migration backup: //p' "$T/migrate.out")
-check "pre-migration backup reported and present" test -f "$backup"
-check "pre-migration backup verifies" fugu backup verify "$backup"
+check "space and time estimate shown before the copy" sh -c "grep -q 'estimated time:' '$T/migrate.out' && grep -q 'free space:     enough' '$T/migrate.out'"
+check "copied directly, no backup" contains "$T/migrate.out" "copying the data directly, no backup"
+check "no backup archive written" test -z "$(ls /var/backups/fugu/*.tar.gz 2>/dev/null)"
+check "the fresh package defaults were not backed up or kept" sh -c "! grep -q 'safety backup' '$T/migrate.out' && ! ls -d $FUGU_ROOT.replaced-* /etc/fugu/config.json.replaced-* 2>/dev/null"
 check "config rewritten to the Fugu layout" contains /etc/fugu/config.json '/var/lib/fugu/database.db'
 check "config no longer mentions /var/lib/pufferpanel" sh -c '! grep -q /var/lib/pufferpanel /etc/fugu/config.json'
 check "custom listening address and port preserved" jqt '.web.host == "127.0.0.1:8187"' /etc/fugu/config.json
@@ -480,7 +492,7 @@ mkdir -p /etc/systemd/system/pufferpanel.service.d
 printf '[Service]\nExecStartPre=/bin/false\n' >/etc/systemd/system/pufferpanel.service.d/fail.conf
 systemctl daemon-reload
 rc=0
-fugu rollback --yes --no-backup --health-timeout 10 >"$T/rollback-fail.out" 2>&1 || rc=$?
+fugu rollback --yes --backup --health-timeout 10 >"$T/rollback-fail.out" 2>&1 || rc=$?
 show "$T/rollback-fail.out"
 rm -rf /etc/systemd/system/pufferpanel.service.d
 systemctl daemon-reload
@@ -492,6 +504,10 @@ check "fugu.service still enabled" enabled fugu
 check "pufferpanel.service inactive" inactive pufferpanel
 check "fugu answers again" wait_http
 check "migration still marked complete" state_is complete
+rbackup=$(sed -n 's/^==> backing up Fugu to //p' "$T/rollback-fail.out")
+check "--backup: Fugu was backed up before the switch" test -f "$rbackup"
+check "--backup: the Fugu backup verifies" fugu backup verify "$rbackup"
+check "--backup: the Fugu backup holds the change made in Fugu" sh -c "tar -tzf '$rbackup' | grep -q made-in-fugu.txt"
 
 # ------------------------------------------------------------------------------------
 step "rollback to PufferPanel (fugu rollback)"
@@ -499,10 +515,8 @@ rc=0
 fugu rollback --yes >"$T/rollback.out" 2>&1 || rc=$?
 show "$T/rollback.out"
 check "fugu rollback succeeded" test "$rc" -eq 0
-rbackup=$(sed -n 's/^    Fugu backup: //p' "$T/rollback.out")
-check "Fugu was backed up before the switch" test -f "$rbackup"
-check "the Fugu backup verifies" fugu backup verify "$rbackup"
-check "the Fugu backup holds the change made in Fugu" sh -c "tar -tzf '$rbackup' | grep -q made-in-fugu.txt"
+check "no backup of Fugu by default" sh -c "! grep -q 'backing up Fugu' '$T/rollback.out'"
+check "only the --backup archive exists" test "$(find /var/backups/fugu -name 'fugu-before-rollback-*.tar.gz' | wc -l)" -eq 1
 check "migration marked rolled back" state_is rolled-back
 check "the Fugu server process was stopped with fugu" sh -c '! pgrep -u fugu >/dev/null'
 assert_pufferpanel_back
@@ -510,9 +524,9 @@ check "Fugu's data is kept" test -f "$FUGU_ROOT/servers/$SID/made-in-fugu.txt"
 check "the Fugu-only change is not in PufferPanel" test ! -e "$PP_ROOT/servers/$SID/made-in-fugu.txt"
 
 # ------------------------------------------------------------------------------------
-step "migrate again after the rollback"
+step "migrate again after the rollback, with --backup"
 rc=0
-"$MIGRATE" --yes >"$T/migrate2.out" 2>&1 || rc=$?
+"$MIGRATE" --yes --backup >"$T/migrate2.out" 2>&1 || rc=$?
 show "$T/migrate2.out"
 check "migration script succeeded" test "$rc" -eq 0
 check "fugu.service active" active fugu
@@ -520,9 +534,15 @@ check "pufferpanel.service inactive" inactive pufferpanel
 check "admin logs in to Fugu" login "$ADMIN_EMAIL" "$ADMIN_PASS" "$T/fugu2.jar"
 tree_digest "$FUGU_ROOT/servers" >"$T/fugu-servers.digest"
 check "Fugu holds the current PufferPanel data again" same_file "$T/pp-servers.digest" "$T/fugu-servers.digest"
-safety=$(sed -n 's/^Safety backup of the replaced Fugu data: //p' "$T/migrate2.out")
-check "the replaced Fugu data went to a safety backup" test -f "$safety"
-check "the safety backup holds the change made in Fugu" sh -c "tar -tzf '$safety' | grep -q made-in-fugu.txt"
+backup=$(sed -n 's/^    pre-migration backup: //p' "$T/migrate2.out")
+check "--backup: pre-migration backup reported and present" test -f "$backup"
+check "--backup: pre-migration backup verifies" fugu backup verify "$backup"
+check "the replaced Fugu data was not archived" test -z "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
+moved=$(sed -n "s|^  $FUGU_ROOT -> ||p" "$T/migrate2.out")
+check "the replaced Fugu data was moved aside ($moved)" test -d "$moved"
+check "the moved-aside data holds the change made in Fugu" test -f "$moved/servers/$SID/made-in-fugu.txt"
+check "how to delete it is shown" contains "$T/migrate2.out" "rm -rf -- .*$moved"
+check "the new copy does not hold the Fugu-only change" test ! -e "$FUGU_ROOT/servers/$SID/made-in-fugu.txt"
 
 # ------------------------------------------------------------------------------------
 step "upgrade the fugu package in place while it runs (dpkg -i again)"
@@ -558,7 +578,7 @@ systemctl restart fugu
 check "fugu restarts without PufferPanel installed" wait_http
 snapshot_api "$T/api-final.json"
 check "Fugu API still returns everything PufferPanel returned" api_subset "$T/api-pp.json" "$T/api-final.json"
-fugu rollback --yes >"$T/rollback2.out" 2>&1 && bad "rollback claimed success without PufferPanel installed"
+fugu rollback --yes --no-backup >"$T/rollback2.out" 2>&1 && bad "rollback claimed success without PufferPanel installed"
 check "rollback refuses cleanly once PufferPanel is removed" contains "$T/rollback2.out" "nothing to roll back to"
 check "fugu untouched by the refused rollback" active fugu
 
