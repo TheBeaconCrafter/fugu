@@ -253,3 +253,24 @@ func TestTracker_DropsClientThatDoesNotRead(t *testing.T) {
 		t.Fatal("dropped socket should be closed")
 	}
 }
+
+func TestTracker_HasListeners(t *testing.T) {
+	h := newTrackerHarness(t)
+	if h.tracker.HasListeners() {
+		t.Fatal("empty tracker has no listeners")
+	}
+	_, first := h.connect()
+	_, second := h.connect()
+	if !h.tracker.HasListeners() {
+		t.Fatal("tracker has listeners")
+	}
+
+	_ = first.Close()
+	if !h.tracker.HasListeners() || h.count() != 1 {
+		t.Fatalf("one listener left, %d tracked", h.count())
+	}
+	_ = second.Close()
+	if h.tracker.HasListeners() || h.count() != 0 {
+		t.Fatalf("no listener left, %d tracked", h.count())
+	}
+}

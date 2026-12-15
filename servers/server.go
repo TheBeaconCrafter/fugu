@@ -123,6 +123,11 @@ func processStats() {
 func SendStatsForServers() {
 	var wg sync.WaitGroup
 	for _, v := range allServers {
+		//collecting stats is expensive (docker stats takes about a second per container), and only websocket
+		//listeners get these, the stats endpoint collects on demand
+		if tracker := v.GetEnvironment().GetStatsTracker(); tracker == nil || !tracker.HasListeners() {
+			continue
+		}
 		wg.Add(1)
 		go func(p *Server) {
 			defer wg.Done()

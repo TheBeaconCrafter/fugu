@@ -61,6 +61,25 @@ func (ws *Tracker) WriteMessage(msg Transmission) error {
 	return nil
 }
 
+// HasListeners reports if any open socket is registered. Closed sockets are dropped on the way, so callers can
+// skip producing messages (like collecting stats) that nobody would receive.
+func (ws *Tracker) HasListeners() bool {
+	ws.locker.Lock()
+	defer ws.locker.Unlock()
+
+	alive := ws.sockets[:0]
+	for _, conn := range ws.sockets {
+		if !conn.isClosed() {
+			alive = append(alive, conn)
+		}
+	}
+	for i := len(alive); i < len(ws.sockets); i++ {
+		ws.sockets[i] = nil
+	}
+	ws.sockets = alive
+	return len(alive) > 0
+}
+
 func (ws *Tracker) Write(source []byte) (n int, e error) {
 	packet := ServerLogs{Logs: source}
 	e = ws.WriteMessage(Transmission{
