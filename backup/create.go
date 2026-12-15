@@ -628,14 +628,46 @@ func (w *archiveWriter) writeSymlink(name, link string, fi os.FileInfo) error {
 	return nil
 }
 
+// errNotRegular is returned by openSource when a path no longer is a regular file.
+var errNotRegular = errors.New("not a regular file")
+
+// openSource opens a file that was found to be a regular file while walking. The data
+// folders belong to the service user (and game servers can write to them) while backups
+// usually run as root, so the file may have been swapped for a symlink to a file only root
+// can read, or for a named pipe that would block forever, after it was walked. Symlinks are
+// therefore never followed and anything that is not a regular file once opened is refused.
+func openSource(full string) (*os.File, error) {
+	f, err := os.OpenFile(full, os.O_RDONLY|openNoFollowFlags, 0)
+	if err != nil {
+		if isSymlinkLoop(err) {
+			return nil, &os.PathError{Op: "open", Path: full, Err: errNotRegular}
+		}
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, &os.PathError{Op: "open", Path: full, Err: errNotRegular}
+	}
+	return f, nil
+}
+
 func (w *archiveWriter) writeFile(full, name string, fi os.FileInfo) error {
-	src, err := os.Open(full)
+	src, err := openSource(full)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		if os.IsPermission(err) {
 			w.notice(full, "unreadable: "+err.Error())
+			return nil
+		}
+		if errors.Is(err, errNotRegular) {
+			w.notice(full, "skipped, it is no longer a regular file (replaced while archiving?)")
 			return nil
 		}
 		return err

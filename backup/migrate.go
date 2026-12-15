@@ -183,22 +183,28 @@ func writeMigrationState(p string, s *MigrationState) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0750); err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	// The config folder belongs to the service user after a migration while this runs as
+	// root: a fixed temp name (state.json.tmp) could be pre-created as a symlink and make
+	// root overwrite any file. CreateTemp uses O_EXCL with a random name instead.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".migration-state-*.json")
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(data, '\n'))
+	defer os.Remove(tmp.Name())
+	err = tmp.Chmod(0600)
 	if err == nil {
-		err = f.Sync()
+		_, err = tmp.Write(append(data, '\n'))
 	}
-	if cerr := f.Close(); err == nil {
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, p); err != nil {
+	if err := os.Rename(tmp.Name(), p); err != nil {
 		return err
 	}
 	return syncDir(filepath.Dir(p))

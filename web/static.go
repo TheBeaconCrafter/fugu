@@ -97,6 +97,8 @@ func (h *staticHandler) serve(c *gin.Context) {
 
 	header := c.Writer.Header()
 	header.Set("Content-Type", entry.contentType)
+	//browsers must use the type above and never guess one from the content (e.g. run a file as html or script)
+	header.Set("X-Content-Type-Options", "nosniff")
 	if entry.immutable {
 		header.Set("Cache-Control", cacheControlImmutable)
 	} else {
@@ -165,12 +167,22 @@ func (h *staticHandler) getEntry(name string) (*staticEntry, error) {
 	if entry.contentType == "" {
 		entry.contentType = mime.TypeByExtension(ext)
 		if entry.contentType == "" {
-			entry.contentType = http.DetectContentType(data)
+			entry.contentType = sniffContentType(data)
 		}
 	}
 
 	h.entries.Store(name, entry)
 	return entry, nil
+}
+
+// sniffContentType guesses the type of a file without a known extension. Asset folders never hold html pages, so
+// content that looks like html is served as a download instead of a page that would run in the panel's origin.
+func sniffContentType(data []byte) string {
+	contentType := http.DetectContentType(data)
+	if strings.HasPrefix(contentType, "text/html") {
+		return "application/octet-stream"
+	}
+	return contentType
 }
 
 func (e *staticEntry) gzipData() []byte {

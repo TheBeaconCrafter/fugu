@@ -21,7 +21,8 @@ var demoSeedCmd = &cobra.Command{
 	Use:   "seed",
 	Short: "Fill the database with demo users, templates and servers",
 	Long: "Seeds demo data (users, templates, an offline node, servers and an OAuth2 client) through the regular services.\n" +
-		"Idempotent: existing records are kept. Refuses to run unless --i-know-this-is-demo is passed or " + seed.EnvVar + "=1 is set.",
+		"Idempotent: existing records are kept. Refuses to run unless --i-know-this-is-demo is passed or " + seed.EnvVar + "=1 is set,\n" +
+		"and always refuses when the database holds accounts or servers that are not demo data.",
 	Args: cobra.NoArgs,
 	Run:  executeDemoSeed,
 }
@@ -120,5 +121,5 @@ func executeDemoSeed(cmd *cobra.Command, args []string) {
 	for _, u := range seed.Users() {
 		fmt.Printf("  %-22s %s\n", u.Email, u.Role)
 	}
-	fmt.Printf("OAuth2 client (client_credentials, acts as admin): %s / %s\n", seed.DemoClientID, seed.DemoClientSecret)
+	fmt.Printf("OAuth2 client (client_credentials, acts as admin): %s / %s\n", seed.DemoClientID, seed.ClientSecret(demoSeedPassword))
 }
