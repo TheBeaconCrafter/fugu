@@ -137,7 +137,12 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 
 	var count int64
 	assert.NoError(t, db.Table("migrations").Count(&count).Error)
-	assert.Equal(t, int64(6), count)
+	assert.Equal(t, int64(7), count)
+
+	// Fugu: scheduled backups (fugu-backups-20261215-tables)
+	for _, table := range []string{"fugu_backup_targets", "fugu_backup_policies", "fugu_backup_jobs"} {
+		assert.True(t, db.Migrator().HasTable(table), table)
+	}
 
 	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
 	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
