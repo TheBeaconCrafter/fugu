@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Migrates a Debian/Ubuntu PufferPanel installation to Fugu.
 #
-#   preflight checks -> stop pufferpanel -> fugu migrate (always takes a full backup first)
-#   -> verify backup -> disable pufferpanel -> enable + start fugu -> health check
+#   preflight checks (incl. size, free space and time estimate) -> stop pufferpanel
+#   -> fugu migrate (copies the data directly; with --backup a verified full backup first)
+#   -> disable pufferpanel -> enable + start fugu -> health check
+#
+# No backup is taken by default: PufferPanel's files are only read, so going back
+# ("fugu rollback") never needs one, and the copy alone already needs as much space as
+# the data. Existing Fugu data in the target (e.g. after a rollback) is moved aside to
+# <path>.replaced-<timestamp>, never deleted.
 #
 # Any failure after PufferPanel was stopped rolls back automatically: fugu is stopped and
 # disabled, pufferpanel is re-enabled and started again. The PufferPanel installation is
@@ -35,6 +41,7 @@ DRY_RUN=0
 ASSUME_YES=0
 KEEP_RUNNING=0
 FORCE=0
+BACKUP=0
 
 PP_WAS_ACTIVE=0
 PP_WAS_ENABLED=0
@@ -55,13 +62,15 @@ Options:
                              stop it for the switch-over (shorter downtime; changes made
                              during the copy are not carried over)
   --force                    re-copy even if a migration was already completed
+  --backup                   write a full, verified backup of PufferPanel to --backup-dir
+                             before copying (needs as much free space again as the data)
   --service NAME             source systemd service (default pufferpanel)
   --from-base-dir PATH       base for relative paths in the source config
   --include-cache            copy the download cache
   --from-config PATH         PufferPanel config (default $FROM_CONFIG)
   --to-config PATH           Fugu config (default $TO_CONFIG)
   --to-root PATH             Fugu data root (default $TO_ROOT)
-  --backup-dir PATH          where the pre-migration backup goes (default $BACKUP_DIR)
+  --backup-dir PATH          where the --backup archive goes (default $BACKUP_DIR)
   --fugu-bin PATH            fugu binary (default $FUGU_BIN)
   --health-url URL           URL that must answer after the switch
                              (default http://127.0.0.1:<port>/api/config from the Fugu config)
@@ -87,6 +96,7 @@ while [ $# -gt 0 ]; do
 	-y | --yes) ASSUME_YES=1 ;;
 	--keep-pufferpanel-running) KEEP_RUNNING=1 ;;
 	--force) FORCE=1 ;;
+	--backup) BACKUP=1 ;;
 	--service) need_arg "$@"; PP_SERVICE=${2%.service}; shift ;;
 	--from-base-dir) need_arg "$@"; COPY_ARGS+=(--from-base-dir "$2"); shift ;;
 	--include-cache) COPY_ARGS+=(--include-cache) ;;
@@ -120,19 +130,6 @@ esac
 sc() { "$SYSTEMCTL" "$@" 9>&-; }
 
 unit_known() { sc cat "$1.service" >/dev/null 2>&1; }
-
-# existing_parent PATH: nearest existing directory of PATH
-existing_parent() {
-	local p=$1
-	while [ ! -d "$p" ]; do
-		p=$(dirname -- "$p")
-	done
-	printf '%s\n' "$p"
-}
-
-free_bytes() { df -Pk -- "$1" | awk 'NR==2 { printf "%.0f\n", $4 * 1024 }'; }
-fs_id() { stat -c %d -- "$1"; }
-human() { awk -v b="$1" 'BEGIN { split("B KiB MiB GiB TiB", u); i = 1; while (b >= 1024 && i < 5) { b /= 1024; i++ } printf "%.1f %s\n", b, u[i] }'; }
 
 # web_host_of CONFIG: "host:port" of the top-level web.host key, empty when not found.
 # Matches the 2-space indented layout written by fugu and by viper.
@@ -196,7 +193,8 @@ wait_healthy() {
 }
 
 mark_rolled_back() {
-	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back >/dev/null 2>&1 ||
+	# Fugu never served: the next run may replace this copy instead of moving it aside
+	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back --switch-failed >/dev/null 2>&1 ||
 		warn "could not mark the migration as rolled back"
 }
 
@@ -264,6 +262,7 @@ sc is-enabled --quiet "$FUGU_SERVICE" && FUGU_WAS_ENABLED=1
 migrate_args=("${COPY_ARGS[@]}" --from-config "$FROM_CONFIG" --to-config "$TO_CONFIG" --to-root "$TO_ROOT"
 	--to-logs "$TO_LOGS" --to-web "$TO_WEB" --backup-dir "$BACKUP_DIR" --service "$PP_SERVICE")
 [ "$FORCE" -eq 1 ] && migrate_args+=(--force)
+[ "$BACKUP" -eq 1 ] && migrate_args+=(--backup)
 
 # the dry run of fugu migrate validates the config and the target, and tells us the data root
 plan=$("$FUGU_BIN" migrate "${migrate_args[@]}" --dry-run 2>&1) || {
@@ -284,34 +283,62 @@ if sc is-active --quiet "$FUGU_SERVICE"; then
 	die "$FUGU_SERVICE.service is already running; stop it first (systemctl stop $FUGU_SERVICE)"
 fi
 
-size=0
-if [ "$already_done" -eq 0 ] && [ -d "$src_root" ]; then
-	size=$(du -sxk -- "$src_root" 2>/dev/null | awk '{ printf "%.0f\n", $1 * 1024 }')
-fi
-root_parent=$(existing_parent "$TO_ROOT")
-backup_parent=$(existing_parent "$BACKUP_DIR")
-if [ "$(fs_id "$root_parent")" = "$(fs_id "$backup_parent")" ]; then
-	need=$((size * 2))
-	have=$(free_bytes "$root_parent")
-	[ "$have" -ge "$need" ] || die "not enough disk space on $root_parent: need $(human "$need") (data $(human "$size") x2), have $(human "$have")"
-else
-	for d in "$root_parent" "$backup_parent"; do
-		have=$(free_bytes "$d")
-		[ "$have" -ge "$size" ] || die "not enough disk space on $d: need $(human "$size"), have $(human "$have")"
-	done
-fi
-log "PufferPanel data: $src_root ($(human "$size")), service active=$PP_WAS_ACTIVE enabled=$PP_WAS_ENABLED"
+# size, free space and time estimate, as measured by fugu migrate --dry-run
+estimate=$(printf '%s\n' "$plan" | awk '/^Disk space and time:/ { on = 1 } on && /^$/ { exit } on { print }')
+est_time=$(printf '%s\n' "$plan" | sed -n 's/^  estimated time: //p' | head -n 1)
+size=$(printf '%s\n' "$plan" | sed -n 's/^  data to copy: *//p' | head -n 1)
+log "PufferPanel data: $src_root (${size:-nothing to copy}), service active=$PP_WAS_ACTIVE enabled=$PP_WAS_ENABLED"
+
+# downtime_text: how long PufferPanel and its game servers are offline
+downtime_text() {
+	local text startup
+	startup="while Fugu starts (usually under a minute; if Fugu does not answer within ${HEALTH_TIMEOUT}s, PufferPanel is started again). Game servers set to start automatically come back up with Fugu."
+	if [ "$PP_WAS_ACTIVE" -eq 0 ]; then
+		text="Downtime: none, PufferPanel is not running."
+	elif [ "$KEEP_RUNNING" -eq 1 ]; then
+		text="Downtime: PufferPanel stays up during the copy (changes made meanwhile are not carried over); it and its game servers are offline only for the switch-over and $startup"
+	else
+		text="Downtime: PufferPanel and all its game servers are offline while the data is copied (${est_time:-a short time}) and $startup"
+	fi
+	printf '%s\n' "$text" | fold -s -w 88 | sed 's/ *$//'
+}
+
+show_estimate() {
+	[ -n "$estimate" ] || return 0
+	echo
+	printf '%s\n' "$estimate"
+	echo
+	downtime_text
+	if [ "$BACKUP" -eq 1 ]; then
+		echo "A full backup of PufferPanel is written to $BACKUP_DIR first (--backup)."
+	else
+		echo "No backup is taken (PufferPanel's files are only read; add --backup for one)."
+	fi
+}
+
+check_space() {
+	case "$estimate" in
+	*'NOT ENOUGH DISK SPACE'*)
+		die "not enough free disk space for the migration (see above); nothing was changed"
+		;;
+	esac
+}
 
 if [ "$DRY_RUN" -eq 1 ]; then
 	[ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$FROM_CONFIG")
 	printf '%s\n' "$plan"
+	if [ -n "$estimate" ]; then
+		echo
+		downtime_text
+	fi
+	check_space
 	echo
 	log "dry run, these steps would follow:"
 	if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 0 ]; then
 		echo "  systemctl stop $PP_SERVICE"
 	fi
 	echo "  $FUGU_BIN migrate ${migrate_args[*]}"
-	echo "  $FUGU_BIN backup verify <backup>"
+	[ "$BACKUP" -eq 1 ] && echo "  $FUGU_BIN backup verify <backup>"
 	if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 1 ]; then
 		echo "  systemctl stop $PP_SERVICE"
 	fi
@@ -320,6 +347,9 @@ if [ "$DRY_RUN" -eq 1 ]; then
 	echo "  health check: $HEALTH_URL (up to ${HEALTH_TIMEOUT}s), automatic rollback on failure"
 	exit 0
 fi
+
+show_estimate
+check_space
 
 if [ "$ASSUME_YES" -eq 0 ]; then
 	echo
@@ -351,20 +381,27 @@ if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 0 ]; then
 	stop_source
 fi
 
-log "running fugu migrate (a full backup is written to $BACKUP_DIR first)"
+if [ "$BACKUP" -eq 1 ]; then
+	log "running fugu migrate (a full backup is written to $BACKUP_DIR first)"
+else
+	log "running fugu migrate (copying the data directly, no backup)"
+fi
 OUT_FILE=$(mktemp "${TMPDIR:-/tmp}/fugu-migrate.XXXXXXXXXX") || fail "could not create a temporary file"
 "$FUGU_BIN" migrate "${migrate_args[@]}" 2>&1 | tee "$OUT_FILE"
 status=${PIPESTATUS[0]}
 backup_file=$(sed -n 's/^Full backup of the PufferPanel installation: //p' "$OUT_FILE" | tail -n 1)
+moved_aside=$(sed -n 's/^  rm -rf -- //p' "$OUT_FILE" | tail -n 1)
 rm -f -- "$OUT_FILE"
 OUT_FILE=
 [ "$status" -eq 0 ] || fail "fugu migrate failed"
 
-if [ -n "$backup_file" ] && [ -f "$backup_file" ]; then
-	log "verifying backup $backup_file"
-	"$FUGU_BIN" backup verify "$backup_file" || fail "backup verification failed"
-else
-	fail "could not find the pre-migration backup in the migrate output"
+if [ "$BACKUP" -eq 1 ]; then
+	if [ -n "$backup_file" ] && [ -f "$backup_file" ]; then
+		log "verifying backup $backup_file"
+		"$FUGU_BIN" backup verify "$backup_file" || fail "backup verification failed"
+	else
+		fail "could not find the pre-migration backup in the migrate output"
+	fi
 fi
 
 # ---------------------------------------------------------------- switch over
@@ -394,6 +431,14 @@ trap - INT TERM HUP
 
 echo
 log "migration complete: Fugu is running and answering on $HEALTH_URL"
-echo "    pre-migration backup: $backup_file"
+if [ -n "$backup_file" ]; then
+	echo "    pre-migration backup: $backup_file"
+else
+	echo "    no backup was taken (not needed to go back: PufferPanel's files were only read)"
+fi
+if [ -n "$moved_aside" ]; then
+	echo "    the replaced Fugu data was moved aside, delete it when you no longer need it:"
+	echo "      rm -rf -- $moved_aside"
+fi
 echo "    PufferPanel is stopped and disabled but untouched in $(dirname -- "$FROM_CONFIG") and $src_root"
 echo "    to go back to PufferPanel: fugu rollback"

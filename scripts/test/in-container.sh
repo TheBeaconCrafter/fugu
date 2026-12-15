@@ -112,6 +112,8 @@ install -m 0755 "$SRC/scripts/migrate-from-pufferpanel.sh" "$SRC/scripts/rollbac
 sh "$SRC/packaging/scripts/preinstall.sh" install
 sh "$SRC/packaging/scripts/postinstall.sh" configure | tee /tmp/postinstall.out
 check "postinstall points at the migration script" contains /tmp/postinstall.out migrate-from-pufferpanel.sh
+check "package database upgrade prints no SQL" not_contains /tmp/postinstall.out "PRAGMA_index_list"
+check "package database upgrade prints a summary" contains /tmp/postinstall.out "Database upgrade complete"
 check "fugu user exists" getent passwd fugu
 check "fugu data root has no skeleton files" test ! -e /var/lib/fugu/.profile
 
@@ -125,6 +127,17 @@ step "dry run"
 fugu migrate --dry-run | tee /tmp/dry.out
 check "dry run lists the steps" contains /tmp/dry.out "dry run, these steps would follow"
 check "dry run shows the config rewrite" contains /tmp/dry.out "/var/lib/fugu"
+check "dry run shows the data size" contains /tmp/dry.out "data to copy:"
+check "dry run shows the free and needed space" grep -qE "space needed: .* on /var/lib/fugu .* free" /tmp/dry.out
+check "dry run shows the time estimate" contains /tmp/dry.out "estimated time:"
+check "dry run states the estimate's assumption" contains /tmp/dry.out "an estimate, assuming"
+check "dry run shows the downtime" contains /tmp/dry.out "Downtime: PufferPanel and all its game servers are offline while the data is copied"
+check "dry run takes no backup by default" contains /tmp/dry.out "backup:         none"
+check "dry run does not verify a backup" not_contains /tmp/dry.out "backup verify"
+check "dry run says the fresh defaults are replaced without a backup" contains /tmp/dry.out "would be replaced (no backup needed)"
+fugu migrate --dry-run --backup >/tmp/dry-backup.out
+check "dry run --backup counts the backup" contains /tmp/dry-backup.out "copy + backup"
+check "dry run --backup verifies the backup" contains /tmp/dry-backup.out "backup verify"
 check "pufferpanel still running" active pufferpanel
 check "fugu not running" inactive fugu
 check "no migration state written" test ! -e /etc/fugu/migrated-from-pufferpanel.json
@@ -143,6 +156,14 @@ check "source still running" active pufferpanel
 
 step "happy path"
 fugu migrate --yes | tee /tmp/happy.out
+check "estimate shown before the copy" contains /tmp/happy.out "estimated time:"
+check "downtime shown before the copy" contains /tmp/happy.out "Downtime: PufferPanel and all its game servers are offline while the data is copied"
+check "copied directly" contains /tmp/happy.out "copying the data directly"
+check "fresh defaults replaced" contains /tmp/happy.out "target only holds the defaults of a fresh Fugu package install"
+check "fresh defaults not backed up" not_contains /tmp/happy.out "safety backup"
+check "no backup written" test -z "$(ls /var/backups/fugu/*.tar.gz 2>/dev/null)"
+check "nothing moved aside" test -z "$(ls -d /var/lib/fugu.replaced-* /etc/fugu/config.json.replaced-* 2>/dev/null)"
+check "no backup reported" contains /tmp/happy.out "no backup was taken"
 check "fugu running" active fugu
 check "fugu enabled" enabled fugu
 check "pufferpanel stopped" inactive pufferpanel
@@ -157,9 +178,6 @@ check "symlink copied" test "$(readlink /var/lib/fugu/servers/abc12345/props-lin
 check "server data owned by fugu" owned_by fugu /var/lib/fugu/servers/abc12345/server.properties
 check "database owned by fugu" owned_by fugu /var/lib/fugu/database.db
 check "logs folder exists" test -d /var/log/fugu
-backup=$(sed -n 's/^    pre-migration backup: //p' /tmp/happy.out)
-check "backup file reported and present" test -f "$backup"
-check "backup verifies" fugu backup verify "$backup"
 pp_digest >/tmp/pp-after
 check "PufferPanel files untouched" cmp -s /tmp/pp-before /tmp/pp-after
 
@@ -171,7 +189,9 @@ check "fugu still running" active fugu
 step "rollback script"
 "$ROLLBACK" --dry-run >/tmp/rb-dry.out
 check "rollback dry run changes nothing" active fugu
-check "rollback dry run lists the backup" contains /tmp/rb-dry.out "backup create"
+check "rollback dry run takes no backup by default" not_contains /tmp/rb-dry.out "backup create"
+"$ROLLBACK" --dry-run --backup >/tmp/rb-dry2.out
+check "rollback dry run --backup lists the backup" contains /tmp/rb-dry2.out "backup create"
 
 step "fugu rollback refuses an unclean Fugu shutdown and keeps Fugu"
 touch "$STATE/unclean-fugu"
@@ -203,8 +223,37 @@ check "pufferpanel left disabled" disabled pufferpanel
 check "migration still complete" state_is complete
 check "fugu answers" wait_http
 
-step "fugu rollback"
+step "fugu rollback (no backup by default)"
 fugu rollback --yes | tee /tmp/rollback.out
+check "no Fugu backup by default" test -z "$(ls /var/backups/fugu/fugu-before-rollback-*.tar.gz 2>/dev/null)"
+check "no backup reported" not_contains /tmp/rollback.out "Fugu backup:"
+check "Fugu's files kept" contains /var/lib/fugu/servers/abc12345/server.properties "hello from pufferpanel"
+check "pufferpanel running again" active pufferpanel
+check "pufferpanel enabled again" enabled pufferpanel
+check "fugu stopped" inactive fugu
+check "migration marked rolled back" state_is rolled-back
+check "pufferpanel answers" wait_http
+
+step "migrating again with --backup moves the old Fugu data aside"
+echo 'fugu=only' >/var/lib/fugu/servers/abc12345/fugu-only.txt
+"$MIGRATE" --yes --backup | tee /tmp/again-backup.out
+backup=$(sed -n 's/^    pre-migration backup: //p' /tmp/again-backup.out)
+check "backup file reported and present" test -f "$backup"
+check "backup verifies" fugu backup verify "$backup"
+check "the old Fugu data was not archived" test -z "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
+moved=$(find /var/lib -maxdepth 1 -name "fugu.replaced-*" | head -n 1)
+check "old Fugu data moved aside" contains "$moved/servers/abc12345/fugu-only.txt" "fugu=only"
+check "old Fugu config moved aside" test -n "$(ls /etc/fugu/config.json.replaced-* 2>/dev/null)"
+check "where it went is reported" contains /tmp/again-backup.out "moved aside"
+check "how to delete it is reported" contains /tmp/again-backup.out "rm -rf -- "
+check "the final summary repeats it" contains /tmp/again-backup.out "the replaced Fugu data was moved aside, delete it"
+check "new copy does not hold the old data" test ! -e /var/lib/fugu/servers/abc12345/fugu-only.txt
+check "fugu running" active fugu
+check "fugu answers" wait_http
+check "admin can log in to fugu" can_login
+
+step "fugu rollback --backup"
+fugu rollback --yes --backup | tee /tmp/rollback.out
 rbackup=$(sed -n 's/^    Fugu backup: //p' /tmp/rollback.out)
 check "Fugu backed up before the switch" test -f "$rbackup"
 check "Fugu backup verifies" fugu backup verify "$rbackup"
@@ -229,6 +278,7 @@ fi
 cat /tmp/fail.out
 rm -f "$STATE/fail-start-fugu"
 check "rollback announced" contains /tmp/fail.out "rolling back to PufferPanel"
+check "the Fugu data of the user's rollback was moved aside" contains /tmp/fail.out "moved /var/lib/fugu aside"
 check "pufferpanel running" active pufferpanel
 check "pufferpanel enabled" enabled pufferpanel
 check "fugu stopped" inactive fugu
@@ -250,13 +300,18 @@ check "pufferpanel running" active pufferpanel
 check "fugu stopped" inactive fugu
 
 step "keep PufferPanel running during the copy"
+replaced_before=$(find /var/lib -maxdepth 1 -name 'fugu.replaced-*' | wc -l)
 "$MIGRATE" --yes --keep-pufferpanel-running | tee /tmp/keep.out
+replaced_after=$(find /var/lib -maxdepth 1 -name 'fugu.replaced-*' | wc -l)
 check "data changed after the rollback was copied again" contains /var/lib/fugu/servers/abc12345/added-later.txt "after rollback"
 check "fugu running" active fugu
 check "pufferpanel stopped at switch-over" inactive pufferpanel
 check "pufferpanel disabled" disabled pufferpanel
 check "fugu answers" wait_http
-check "safety backup of the replaced fugu data exists" test -n "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
+check "the unused copy of the failed attempt was not archived" test -z "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
+check "the unused copy of the failed attempt was replaced, not kept" test "$replaced_after" -eq "$replaced_before"
+check "replacing the unused copy reported" contains /tmp/keep.out "never put into service"
+check "short downtime announced" contains /tmp/keep.out "Downtime: PufferPanel stays up during the copy"
 
 step "package pre-upgrade backup"
 # the package preinst on upgrade (stops fugu, backs up with the installed binary)

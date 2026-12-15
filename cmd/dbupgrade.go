@@ -70,13 +70,25 @@ func executeDbUpgrade(cmd *cobra.Command, args []string) {
 	}
 
 	pterm.Info.Printfln("Starting database upgrade")
-	err = database.Upgrade(db, true)
+	// the progress bar is for people watching a terminal; package scripts and logs only
+	// get the summary (and errors)
+	interactive := isTerminal(os.Stdout)
+	err = database.Upgrade(db, interactive)
 	if err != nil {
 		pterm.Error.Printfln("Database upgrade failed: %s", err.Error())
 		rollback(backupFile, currentFile)
 		os.Exit(1)
 		return
 	}
+	if !interactive {
+		pterm.Success.Println("Database upgrade complete")
+	}
+}
+
+// isTerminal reports whether f is a terminal (a character device).
+func isTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
 func rollback(backup, overrideTo string) {

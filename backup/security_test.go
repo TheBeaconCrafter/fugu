@@ -137,7 +137,7 @@ func TestWriteThroughPreexistingSymlinkBlocked(t *testing.T) {
 	}
 	plan.Manifest = vr.Manifest
 	opts := &RestoreOptions{}
-	if err := extract(archive, plan, opts, t.Logf); err == nil {
+	if err := extract(restoreSource{archive: archive}, plan, opts, t.Logf); err == nil {
 		t.Fatal("extract wrote through a symlink leading outside")
 	}
 	if _, err := os.Lstat(filepath.Join(outside, "pwned")); !os.IsNotExist(err) {

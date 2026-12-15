@@ -55,6 +55,7 @@ installer() {
 	sed 's/^/       | /' "/tmp/$name.out"
 }
 out_has() { grep -qF -- "$2" "/tmp/$1.out"; }
+out_lacks() { ! grep -qF -- "$2" "/tmp/$1.out"; }
 rc_is() { [ "$RC" -eq "$1" ]; }
 latest() { ln -sfn "../download/v$1" "$WWW/releases/latest/download"; }
 publish_repo() { ln -sfn "$1" "$WWW/repo"; }
@@ -171,8 +172,11 @@ mkdir -p /etc/pufferpanel && echo '{}' >/etc/pufferpanel/config.json
 installer migrate2 --no-repo --migrate --dry-run --yes
 check "exit 0" rc_is 0
 check "would run the migration script" out_has migrate2 "would run: /usr/share/fugu/migrate-from-pufferpanel.sh --yes"
+installer migrate2b --no-repo --migrate --backup --dry-run --yes
+check "--backup is passed on" out_has migrate2b "would run: /usr/share/fugu/migrate-from-pufferpanel.sh --yes --backup"
 installer migrate3 --no-repo
 check "without --migrate: points to the migration" out_has migrate3 "migrate it with: sudo /usr/share/fugu/migrate-from-pufferpanel.sh"
+check "no longer promises a full backup" out_lacks migrate3 "after a full backup"
 rm -rf /etc/pufferpanel
 
 step "removing fugu for the repository tests"

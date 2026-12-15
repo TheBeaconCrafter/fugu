@@ -43,7 +43,7 @@ func TestHandoffArgs(t *testing.T) {
 		o.FromBaseDir = "/srv/pp"
 		o.BackupDir = "/mnt/backups"
 		o.ServiceName = "pufferpanel-old"
-		o.IncludeCache, o.DryRun, o.Force = true, true, true
+		o.IncludeCache, o.DryRun, o.Force, o.Backup = true, true, true, true
 		h := base
 		h.yes, h.healthURL, h.healthTimeout = true, "http://127.0.0.1:9000/api/config", 5
 		args, err := handoffArgs(o, h)
@@ -56,7 +56,7 @@ func TestHandoffArgs(t *testing.T) {
 		tail := strings.Join(args[4:], "\n")
 		for _, want := range []string{"--from-config\n/srv/pp/config.json; rm -rf /", "--from-base-dir\n/srv/pp",
 			"--backup-dir\n/mnt/backups", "--service\npufferpanel-old", "--health-timeout\n5",
-			"--health-url\nhttp://127.0.0.1:9000/api/config", "--include-cache", "--dry-run", "--force", "--yes"} {
+			"--health-url\nhttp://127.0.0.1:9000/api/config", "--include-cache", "--dry-run", "--force", "--backup", "--yes"} {
 			if !strings.Contains(tail, want) {
 				t.Errorf("missing %q in %q", want, args[4:])
 			}
@@ -78,6 +78,27 @@ func TestHandoffArgs(t *testing.T) {
 				t.Fatalf("expected a --copy-only error, got %v", err)
 			}
 		})
+	}
+}
+
+func TestMigrateFlagsDefaultToNoBackup(t *testing.T) {
+	f := migrateCmd.Flags().Lookup("backup")
+	if f == nil || f.DefValue != "false" {
+		t.Fatalf("fugu migrate needs an opt-in --backup flag, got %+v", f)
+	}
+	f = rollbackCmd.Flags().Lookup("backup")
+	if f == nil || f.DefValue != "false" {
+		t.Fatalf("fugu rollback needs an opt-in --backup flag, got %+v", f)
+	}
+	if rollbackCmd.Flags().Lookup("no-backup") == nil {
+		t.Fatal("fugu rollback must still accept --no-backup")
+	}
+	args, err := handoffArgs(defaultMigrateOptions(), handoffSettings{exe: "/usr/sbin/fugu", owner: "auto", healthTimeout: 90})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(args, "--backup") {
+		t.Fatal("the handoff must not ask for a backup by default")
 	}
 }
 

@@ -52,7 +52,7 @@ back at any time.
 
 **Operations**
 - One-command install and updates through apt or dnf, with `.deb` and `.rpm` packages for amd64 and arm64
-- `fugu migrate` and `fugu rollback` switch between PufferPanel and Fugu in one command each, with backups and automatic recovery
+- `fugu migrate` and `fugu rollback` switch between PufferPanel and Fugu in one command each, with a disk space and time check up front and automatic recovery
 - `fugu backup create | verify | restore` for full backups of config, database, servers and keys
 - Faster API hot paths (the server list serves about 10x more requests per second, see [docs/performance.md](docs/performance.md))
 - `FUGU_*` environment variables next to the existing `PUFFER_*` ones
@@ -129,13 +129,18 @@ sudo fugu migrate             # PufferPanel -> Fugu
 sudo fugu rollback            # Fugu -> PufferPanel, if you want to go back
 ```
 
-`fugu migrate` stops PufferPanel cleanly, writes and verifies a full backup to `/var/backups/fugu`,
-copies the installation to Fugu's paths with the same config and port, and starts Fugu. If Fugu does
-not come up, PufferPanel is started again automatically. PufferPanel's own files are never modified.
+Before anything is stopped, `fugu migrate` shows the size of the data, the free and needed disk
+space, an estimated duration and how long PufferPanel and its game servers will be offline, and
+refuses if the disk is too small. It then stops PufferPanel cleanly, copies the installation to
+Fugu's paths with the same config and port, and starts Fugu. If Fugu does not come up, PufferPanel
+is started again automatically. PufferPanel's own files are never modified, so no backup is taken
+unless you pass `--backup` (it needs as much space again as the data).
 
-`fugu rollback` does the reverse: it backs up Fugu, starts PufferPanel and returns to Fugu if
-PufferPanel fails to start. You can switch back and forth as often as you like. Details, options and
-the offline `--copy-only` mode: [docs/migration.md](docs/migration.md).
+`fugu rollback` does the reverse: it starts PufferPanel and returns to Fugu if PufferPanel fails to
+start; Fugu's files stay on disk (`--backup` to also archive them). You can switch back and forth as
+often as you like; migrating again moves the previous Fugu data aside to `/var/lib/fugu.replaced-<time>`
+instead of deleting it. Details, options and the offline `--copy-only` mode:
+[docs/migration.md](docs/migration.md).
 
 ## Try it locally
 

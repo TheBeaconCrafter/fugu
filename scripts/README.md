@@ -38,28 +38,39 @@ safety backup of what is about to be replaced.
    script, embedded in the binary (`scripts/migration.go`), and passes its flags on;
    `/usr/share/fugu/migrate-from-pufferpanel.sh` can also be run directly.
 
-The script checks the machine (root, systemd, PufferPanel present, free disk space of at
-least twice the data size; lock `/run/fugu-migrate.lock`), stops `pufferpanel.service` and
-requires a clean stop (`ActiveState=inactive`, `Result=success`), runs
-`fugu migrate --copy-only` (which always
-writes a full backup to `/var/backups/fugu` first and copies everything to `/etc/fugu`,
-`/var/lib/fugu`, `/var/log/fugu`, `/var/www/fugu`), verifies the backup, disables
-`pufferpanel.service`, enables and starts `fugu.service` and waits for
-`http://127.0.0.1:<port>/api/config`. If anything fails after PufferPanel was stopped it
-rolls back on its own.
+The script checks the machine (root, systemd, PufferPanel present; lock
+`/run/fugu-migrate.lock`) and shows, before asking to proceed, the size of the data, the
+free and the needed disk space per filesystem, an estimated duration (assuming 50 MiB/s and
+1000 files/s) and how long PufferPanel and its game servers will be offline. It refuses when
+the space is short. Then it stops `pufferpanel.service` and requires a clean stop
+(`ActiveState=inactive`, `Result=success`), runs `fugu migrate --copy-only`, which copies
+everything straight to `/etc/fugu`, `/var/lib/fugu`, `/var/log/fugu`, `/var/www/fugu` (no
+archive in between), disables `pufferpanel.service`, enables and starts `fugu.service` and
+waits for `http://127.0.0.1:<port>/api/config`. If anything fails after PufferPanel was
+stopped it rolls back on its own.
+
+No backup is taken by default: PufferPanel's files are only read, and a backup would need
+as much space again as the copy. `--backup` writes a full backup to `/var/backups/fugu`
+first, verifies it and restores the copy from it. Fresh package defaults in the Fugu
+target are simply replaced; real Fugu data (e.g. after a rollback) is renamed to
+`<path>.replaced-<time>` on the same filesystem (instant, nothing deleted; the output
+shows the `rm -rf` to delete it later). Only a path that cannot be renamed is archived
+to `fugu-safety-<time>.tar.gz` instead.
 
 Options: `--yes` (no prompt), `--keep-pufferpanel-running` (copy while PufferPanel runs,
 stop it only for the switch), `--force` (copy again although already migrated),
+`--backup` (full backup first),
 `--health-url`, `--health-timeout`, `--to-root`, `--backup-dir`, ...
 
 PufferPanel's files are only read. To go back: `fugu rollback`, which runs the embedded
-`rollback-to-pufferpanel.sh` (stops Fugu and checks the shutdown, backs Fugu up, starts
-PufferPanel, and starts Fugu again if PufferPanel does not come up; changes made in Fugu
-stay in Fugu and in the backup).
-Running the migration again after a rollback copies the current PufferPanel data again.
+`rollback-to-pufferpanel.sh` (stops Fugu and checks the shutdown, starts PufferPanel, and
+starts Fugu again if PufferPanel does not come up; changes made in Fugu stay in Fugu's
+files). It backs Fugu up first only with `--backup`.
+Running the migration again after a rollback copies the current PufferPanel data again and
+moves the old Fugu data aside.
 
 External MySQL/PostgreSQL databases are shared by both installs rather than copied (the
-schema is unchanged); the backup holds a JSON lines export of them.
+schema is unchanged); a `--backup` archive holds a JSON lines export of them.
 
 `fugu migrate --copy-only` copies without switching services (offline mode, custom paths),
 see `fugu migrate --help`.
@@ -74,8 +85,11 @@ make test-migration                         # shellcheck + full end-to-end test,
 
 `scripts/test/run-migration-test.sh` (about a minute) installs PufferPanel's package scripts
 around the Fugu binary with a fake `systemctl`, installs the fugu package files and runs the
-dry run, the happy path, the rollback script, a failed start and a failed health check (both
-must roll back) and a migration with `--keep-pufferpanel-running`.
+dry run (space, time and downtime estimate), the happy path without a backup, rollbacks
+without and with `--backup`, a migration with `--backup` that moves the old Fugu data aside,
+a failed start and a failed health check (both must roll back) and a migration with
+`--keep-pufferpanel-running`. It also checks that the package's database upgrade prints no
+SQL.
 
 `make test-migration` (`test/e2e/migration/run.sh`, about five minutes) is the real thing:
 
@@ -93,9 +107,11 @@ must roll back) and a migration with `--keep-pufferpanel-running`.
 - migrates for real and checks that Fugu serves the same API data, both users log in with
   their PufferPanel passwords, the OAuth2 client still gets tokens, the database rows and
   every server file (path, mode, sha256, symlinks) match, and the migrated server starts
-- rolls back with `rollback-to-pufferpanel.sh` and checks PufferPanel again, then migrates
-  once more, upgrades the fugu package in place and purges the pufferpanel package: Fugu
-  must keep working on its own
+- checks that no backup is written by default, that a failed `fugu rollback --backup`
+  writes a verified backup of Fugu, rolls back (without a backup) and checks PufferPanel
+  again, then migrates once more with `--backup` (old Fugu data moved aside, not archived),
+  upgrades the fugu package in place and purges the pufferpanel package: Fugu must keep
+  working on its own
 
 `E2E_KEEP=1` keeps the containers and the build folder for debugging.
 

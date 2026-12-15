@@ -2,6 +2,7 @@ package backup
 
 import (
 	"archive/tar"
+	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -51,8 +52,12 @@ type RestoreOptions struct {
 	// replaces existing data. Defaults to the directory of the archive.
 	SafetyBackupDir string
 	// SkipSafetyBackup disables the automatic safety backup (internal use: migrate resuming
-	// its own partial copy).
+	// its own partial copy, or replacing the defaults of a fresh package install).
 	SkipSafetyBackup bool
+	// MoveAside renames paths that would be replaced to "<path>.replaced-<timestamp>"
+	// instead of archiving and clearing them: instant, needs no space and deletes nothing.
+	// A path that cannot be renamed (another filesystem) gets a safety backup instead.
+	MoveAside bool
 	// SkipDatabaseImport leaves an external (jsonl) database untouched.
 	SkipDatabaseImport bool
 	// Owner, "user" or "user:group", chowns everything restored.
@@ -110,8 +115,10 @@ type owner struct{ uid, gid int }
 type RestoreResult struct {
 	Plan         *RestorePlan
 	SafetyBackup string
-	Warnings     []string
-	DryRun       bool
+	// MovedAside lists the paths renamed out of the way (MoveAside).
+	MovedAside []MovedPath
+	Warnings   []string
+	DryRun     bool
 }
 
 // Restore verifies the archive and restores it into the target layout.
@@ -132,6 +139,11 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	return restorePlan(opts, plan, restoreSource{archive: archive})
+}
+
+// restorePlan carries out plan, extracting the entries src supplies.
+func restorePlan(opts RestoreOptions, plan *RestorePlan, src restoreSource) (*RestoreResult, error) {
 	res := &RestoreResult{Plan: plan, DryRun: opts.DryRun}
 	warn := func(format string, args ...interface{}) {
 		msg := fmt.Sprintf(format, args...)
@@ -172,24 +184,80 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		if err := checkWipeAllowed(w); err != nil {
 			return res, err
 		}
-		if _, inside := within(w, archive); inside {
-			return res, fmt.Errorf("archive %s is inside restore target %s which would be replaced; move it first", archive, w)
+		if _, inside := within(w, src.archive); src.archive != "" && inside {
+			return res, fmt.Errorf("archive %s is inside restore target %s which would be replaced; move it first", src.archive, w)
 		}
 	}
-
-	if len(plan.Conflicts) > 0 && !opts.SkipSafetyBackup {
+	dirTargets := map[string]bool{}
+	for _, t := range plan.Targets {
+		if t.Component.Kind == TypeDir {
+			dirTargets[t.Target] = true
+		}
+	}
+	safetyDir := func() (string, error) {
 		dir := opts.SafetyBackupDir
 		if dir == "" {
-			dir = filepath.Dir(archive)
+			if src.archive == "" {
+				return "", errors.New("no folder for the safety backup")
+			}
+			dir = filepath.Dir(src.archive)
 		}
-		dir, err = filepath.Abs(dir)
+		dir, err := filepath.Abs(dir)
 		if err != nil {
-			return res, err
+			return "", err
 		}
 		for _, w := range wipe {
 			if _, inside := within(w, dir); inside {
-				return res, fmt.Errorf("safety backup directory %s is inside restore target %s; choose another with --safety-dir", dir, w)
+				return "", fmt.Errorf("safety backup directory %s is inside restore target %s; choose another with --safety-dir", dir, w)
 			}
+		}
+		return dir, nil
+	}
+
+	if len(plan.Conflicts) > 0 && opts.MoveAside && !opts.SkipSafetyBackup {
+		// moving frees nothing: check the space first, so a refusal changes nothing
+		if err := checkFreeSpace(plan, nil, dirTargets, opts.logf); err != nil {
+			return res, err
+		}
+		moved, failed, err := moveAside(wipe, dirTargets, opts.logf)
+		res.MovedAside = moved
+		if err != nil {
+			return res, err
+		}
+		dbConflict := false
+		for _, c := range plan.Conflicts {
+			dbConflict = dbConflict || c == "database"
+		}
+		dbMoved := plan.Layout != nil && plan.Layout.SQLitePath != "" && movedCovers(moved, plan.Layout.SQLitePath)
+		if len(failed) > 0 || (dbConflict && !dbMoved) {
+			dir, err := safetyDir()
+			if err != nil {
+				return res, err
+			}
+			var written []string
+			out := UniqueArchivePath(dir, "fugu-safety")
+			if len(failed) > 0 {
+				opts.logf("cannot rename %s on its filesystem, writing a safety backup to %s instead", strings.Join(failed, ", "), out)
+				if _, err := Create(CreateOptions{Output: out, Paths: failed, Log: opts.Log}); err != nil {
+					return res, fmt.Errorf("safety backup failed, %s was not changed: %w", strings.Join(failed, ", "), err)
+				}
+				written = append(written, out)
+			}
+			if dbConflict && !dbMoved {
+				out3 := strings.TrimSuffix(out, ".tar.gz") + "-database.tar.gz"
+				opts.logf("target database holds data, writing a safety backup to %s", out3)
+				if err := safetyBackupDatabase(plan, dir, out3, opts.Log); err != nil {
+					return res, fmt.Errorf("safety backup of the database failed: %w", err)
+				}
+				written = append(written, out3)
+			}
+			res.SafetyBackup = strings.Join(written, ", ")
+		}
+		wipe = failed
+	} else if len(plan.Conflicts) > 0 && !opts.SkipSafetyBackup {
+		dir, err := safetyDir()
+		if err != nil {
+			return res, err
 		}
 		out := UniqueArchivePath(dir, "fugu-safety")
 		opts.logf("target not empty, writing safety backup to %s", out)
@@ -235,15 +303,10 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 			written = append(written, out3)
 		}
 		res.SafetyBackup = strings.Join(written, ", ")
-	}
-
-	dirTargets := map[string]bool{}
-	for _, t := range plan.Targets {
-		if t.Component.Kind == TypeDir {
-			dirTargets[t.Target] = true
+		if err := checkFreeSpace(plan, wipe, dirTargets, opts.logf); err != nil {
+			return res, err
 		}
-	}
-	if err := checkFreeSpace(plan, wipe, dirTargets, opts.logf); err != nil {
+	} else if err := checkFreeSpace(plan, wipe, dirTargets, opts.logf); err != nil {
 		return res, err
 	}
 	for _, w := range wipe {
@@ -253,7 +316,7 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		}
 	}
 
-	if err := extract(archive, plan, &opts, warn); err != nil {
+	if err := extract(src, plan, &opts, warn); err != nil {
 		return res, err
 	}
 
@@ -270,7 +333,10 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 	}
 
 	if plan.importDB {
-		if err := importDatabase(archive, plan, &opts); err != nil {
+		if src.archive == "" {
+			return res, errors.New("importing a database export needs an archive")
+		}
+		if err := importDatabase(src.archive, plan, &opts); err != nil {
 			return res, fmt.Errorf("database import failed: %w", err)
 		}
 	}
@@ -785,7 +851,65 @@ func fileMode(m int64) os.FileMode {
 	return mode
 }
 
-func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(string, ...interface{})) error {
+// restoreSource supplies the tar entries Restore extracts: a verified archive file, or a
+// stream produced while it is read (a direct copy that never writes an archive to disk).
+type restoreSource struct {
+	// archive is the verified archive; empty for a stream.
+	archive string
+	// stream writes an uncompressed archive (marker first) to w.
+	stream func(w io.Writer) error
+}
+
+// errStreamClosed stops a stream producer when the reader gives up early.
+var errStreamClosed = errors.New("copy stream closed")
+
+// open returns a tar reader positioned after the marker, and a close function that
+// waits for a stream producer and returns its error.
+func (s restoreSource) open() (*tar.Reader, func() error, error) {
+	if s.stream == nil {
+		a, err := openArchive(s.archive)
+		if err != nil {
+			return nil, nil, err
+		}
+		if err := a.readMarker(); err != nil {
+			_ = a.Close()
+			return nil, nil, err
+		}
+		return a.tr, a.Close, nil
+	}
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		bw := bufio.NewWriterSize(pw, 1<<20)
+		err := s.stream(bw)
+		if err == nil {
+			err = bw.Flush()
+		}
+		_ = pw.CloseWithError(err)
+		done <- err
+	}()
+	closeFn := func() error {
+		_ = pr.CloseWithError(errStreamClosed)
+		if err := <-done; err != nil && !errors.Is(err, errStreamClosed) {
+			return err
+		}
+		return nil
+	}
+	tr := tar.NewReader(bufio.NewReaderSize(pr, 1<<20))
+	if err := readMarker(tr); err != nil {
+		if perr := closeFn(); perr != nil {
+			return nil, nil, perr
+		}
+		return nil, nil, err
+	}
+	return tr, closeFn, nil
+}
+
+func extract(src restoreSource, plan *RestorePlan, opts *RestoreOptions, warn func(string, ...interface{})) error {
+	// a stream is produced by this process from the source installation while it is read:
+	// there is no manifest to check the entries against (the safety checks on names,
+	// symlinks and link targets still apply)
+	trusted := src.stream != nil
 	targets := map[string]RestoreTarget{}
 	for _, t := range plan.Targets {
 		targets[t.Component.Name] = t
@@ -795,14 +919,15 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 		expected[e.Path] = e
 	}
 
-	a, err := openArchive(archive)
+	tr, closeSrc, err := src.open()
 	if err != nil {
 		return err
 	}
-	defer a.Close()
-	if err := a.readMarker(); err != nil {
-		return err
-	}
+	defer func() {
+		if closeSrc != nil {
+			_ = closeSrc()
+		}
+	}()
 
 	roots := map[string]*os.Root{}
 	defer func() {
@@ -856,8 +981,13 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 		return owner{uid: lookupID("u", hdr.Uname, hdr.Uid), gid: lookupID("g", hdr.Gname, hdr.Gid)}
 	}
 	for {
-		hdr, err := a.tr.Next()
+		hdr, err := tr.Next()
 		if err == io.EOF {
+			err = closeSrc()
+			closeSrc = nil
+			if err != nil {
+				return fmt.Errorf("reading the source: %w", err)
+			}
 			break
 		}
 		if err != nil {
@@ -871,7 +1001,7 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 			return err
 		}
 		exp, ok := expected[name]
-		if !ok {
+		if !ok && !trusted {
 			return invalid("entry %s not in manifest (archive changed since verification?)", name)
 		}
 		compName, rel := splitComponent(name)
@@ -911,7 +1041,7 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 		if err != nil {
 			return err
 		}
-		if typ != exp.Type {
+		if !trusted && typ != exp.Type {
 			return invalid("entry %s type changed since verification", name)
 		}
 		switch typ {
@@ -959,14 +1089,18 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				return err
 			}
 			h := sha256.New()
-			n, err := io.Copy(io.MultiWriter(f, h), a.tr)
+			var w io.Writer = f
+			if !trusted {
+				w = io.MultiWriter(f, h)
+			}
+			n, err := io.Copy(w, tr)
 			if cerr := f.Close(); err == nil {
 				err = cerr
 			}
 			if err != nil {
 				return fmt.Errorf("writing %s: %w", full, err)
 			}
-			if n != exp.Size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), exp.SHA256) {
+			if !trusted && (n != exp.Size || !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), exp.SHA256)) {
 				return invalid("checksum mismatch while extracting %s (archive changed since verification?)", name)
 			}
 			if err := root.Chmod(relPath, mode); err != nil {
@@ -984,7 +1118,7 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				// sticky bit and permissions survive
 			}
 		case TypeSymlink:
-			if hdr.Linkname != exp.Link {
+			if !trusted && hdr.Linkname != exp.Link {
 				return invalid("symlink %s changed since verification", name)
 			}
 			if err := ValidateSymlink(rel, hdr.Linkname); err != nil {

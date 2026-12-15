@@ -124,9 +124,8 @@ add a note saying so.
   checksummed manifest, path traversal protection and relocation on restore
   (`backup/`, `cmd/backup.go`).
 - `fugu migrate`: copies a PufferPanel install to `/etc/fugu`,
-  `/var/lib/fugu`, `/var/log/fugu` and `/var/www/fugu` after a mandatory
-  backup, without modifying the PufferPanel files (`backup/migrate.go`,
-  `cmd/migrate.go`).
+  `/var/lib/fugu`, `/var/log/fugu` and `/var/www/fugu` without modifying the
+  PufferPanel files (`backup/migrate.go`, `cmd/migrate.go`).
 - `database.Models()` (additive) exposes the model list so JSON lines imports
   into MySQL/PostgreSQL follow the foreign key order.
 - `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
@@ -158,6 +157,28 @@ add a note saying so.
   switch, accepts `--service`, `--from-base-dir` and `--include-cache`, and
   refuses to run without a PufferPanel systemd unit. The copied config keeps
   PufferPanel's `web.host`, so Fugu answers on the same address and port.
+- Migration disk use: `fugu migrate` no longer writes a full backup by
+  default (it tripled the disk use of large installs). The data is streamed
+  straight into the Fugu layout; `--backup` (also in the script, `fugu migrate`
+  and `install.sh --migrate --backup`) restores the old backup-first path.
+  Before asking to proceed it shows the data size, free and needed space per
+  filesystem, an estimated duration with its assumptions and the downtime, and
+  refuses when the space is short (`backup/estimate.go`). Fresh package
+  defaults in the target are replaced without a safety backup; real Fugu data
+  is renamed to `<path>.replaced-<time>` instead of archived (a
+  `fugu-safety-*.tar.gz` only when a rename is impossible), and the report
+  shows where it went and how to delete it (`backup/moveaside.go`). The copy
+  of a failed switch-over (Fugu never served) is replaced on the next attempt
+  instead (`fugu migrate --mark-rolled-back --switch-failed`, state field
+  `switchFailed`).
+  `fugu rollback` backs Fugu up only with `--backup` (`--no-backup` is still
+  accepted and is now the default).
+- `fugu db upgrade` and every Fugu database connection keep SQL logging off
+  even where gorm's sqlite driver calls `db.Debug()` (`database/logger.go`),
+  and `db upgrade` only shows its progress bar on a terminal: the fugu
+  package's postinstall prints a summary instead of pages of
+  `PRAGMA_index_list` queries. The upstream `pufferpanel` package scripts are
+  unchanged.
 
 ### Scheduled backups
 

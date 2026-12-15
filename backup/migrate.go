@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,8 +44,13 @@ type MigrateOptions struct {
 	ToRoot      string
 	ToLogs      string
 	ToWeb       string
-	// BackupDir receives the pre-migration backup (and safety backups).
-	BackupDir    string
+	// BackupDir receives the pre-migration backup (with Backup), safety backups and the
+	// migration lock.
+	BackupDir string
+	// Backup writes a full, verified backup of the PufferPanel installation to BackupDir
+	// before copying (opt-in: it needs as much space again as the copy). Without it the
+	// data is copied directly; PufferPanel's files are never modified either way.
+	Backup       bool
 	IncludeCache bool
 	// Owner ("user[:group]") of the migrated files, "" keeps root ownership.
 	Owner string
@@ -52,7 +58,7 @@ type MigrateOptions struct {
 	StopService bool
 	ServiceName string
 	// Force re-runs a completed migration or migrates over an unrelated non-empty target
-	// (a safety backup of the target is taken first).
+	// (the existing target is moved aside to "<path>.replaced-<timestamp>" first).
 	Force         bool
 	DryRun        bool
 	SkipDBUpgrade bool
@@ -72,7 +78,11 @@ type MigrationState struct {
 	CompletedAt time.Time `json:"completedAt,omitempty"`
 	// RolledBackAt is set by MarkRolledBack.
 	RolledBackAt time.Time `json:"rolledBackAt,omitempty"`
-	ToolVersion  string    `json:"toolVersion"`
+	// SwitchFailed marks a rollback of a switch-over that failed before Fugu served (it
+	// did not start or answer): the copy was never used, so the next migration replaces
+	// it like an interrupted copy instead of moving it aside.
+	SwitchFailed bool   `json:"switchFailed,omitempty"`
+	ToolVersion  string `json:"toolVersion"`
 }
 
 // MigrateReport describes the outcome of Migrate.
@@ -91,9 +101,13 @@ type MigrateReport struct {
 	DBUpgraded       bool
 	// ReplacedPristine is set when the target only held a fresh package install.
 	ReplacedPristine bool
-	StatePath        string
-	State            *MigrationState
-	Warnings         []string
+	// Estimate is the size, free space and duration check of the copy.
+	Estimate *CopyEstimate
+	// ReplaceExisting is set when the target holds Fugu data that is moved aside.
+	ReplaceExisting bool
+	StatePath       string
+	State           *MigrationState
+	Warnings        []string
 }
 
 func (o *MigrateOptions) logf(format string, args ...interface{}) {
@@ -158,15 +172,18 @@ func ReadMigrationState(p string) (*MigrationState, error) {
 
 // MarkRolledBack records that the switch-over to Fugu was undone, so that the next
 // migration copies the PufferPanel data again instead of reporting "already complete".
-// It returns false (and changes nothing) unless a completed migration is recorded; an
-// interrupted migration stays resumable.
-func MarkRolledBack(statePath string) (bool, error) {
+// switchFailed says that Fugu never served (the migration script undoing a failed
+// switch-over), so the unused copy may be replaced without keeping it. It returns false
+// (and changes nothing) unless a completed migration is recorded; an interrupted
+// migration stays resumable.
+func MarkRolledBack(statePath string, switchFailed bool) (bool, error) {
 	s, err := ReadMigrationState(statePath)
 	if err != nil || s == nil || s.Status != MigrationComplete {
 		return false, err
 	}
 	s.Status = MigrationRolledBack
 	s.RolledBackAt = time.Now().UTC()
+	s.SwitchFailed = switchFailed
 	return true, writeMigrationState(statePath, s)
 }
 
@@ -238,7 +255,8 @@ func checkSeparate(src *Layout, targets map[string]string) error {
 }
 
 // Migrate copies an existing PufferPanel installation into Fugu's layout. The source is
-// only read (and its service optionally stopped); a full backup is always taken first.
+// only read (and its service optionally stopped). The data is copied directly; with
+// Backup a full backup is taken first and the copy is restored from it.
 func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	if err := o.defaults(); err != nil {
 		return nil, err
@@ -295,34 +313,16 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	}
 	resume := state != nil && state.Status == MigrationInProgress
 	rep.Resumed = resume
-	// after a rollback the target holds our own earlier copy: replace it (with a safety
-	// backup, Fugu may have been used in between)
+	// after a rollback the target holds our own earlier copy: replace it (moved aside, Fugu
+	// may have been used in between)
 	rolledBack := state != nil && state.Status == MigrationRolledBack
-	if rolledBack {
+	// a copy whose switch-over failed was never used: replace it like a partial copy
+	unusedCopy := rolledBack && state.SwitchFailed
+	switch {
+	case unusedCopy:
+		o.logf("the previous copy was never put into service (its switch-over failed on %s), replacing it", state.RolledBackAt.Format(time.RFC3339))
+	case rolledBack:
 		o.logf("previous migration was rolled back on %s, copying the PufferPanel data again", state.RolledBackAt.Format(time.RFC3339))
-	}
-
-	// service handling
-	if err := o.Systemctl("is-active", "--quiet", o.ServiceName); err == nil {
-		rep.ServiceKnown, rep.ServiceWasActive = true, true
-	} else {
-		// inactive or unknown unit: systemctl ran but exited non-zero
-		rep.ServiceKnown = !errors.Is(err, exec.ErrNotFound)
-	}
-	if rep.ServiceWasActive {
-		if o.StopService {
-			if o.DryRun {
-				o.logf("would stop %s", o.ServiceName)
-			} else {
-				o.logf("stopping %s", o.ServiceName)
-				if err := o.Systemctl("stop", o.ServiceName); err != nil {
-					return rep, fmt.Errorf("stopping %s: %w", o.ServiceName, err)
-				}
-				rep.ServiceStopped = true
-			}
-		} else {
-			warn("%s is running: the database snapshot is consistent, but server files may change while they are copied (use --stop-service)", o.ServiceName)
-		}
 	}
 
 	restoreOpts := RestoreOptions{
@@ -332,7 +332,8 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		WebDir:             o.ToWeb,
 		RelocateUnmapped:   true,
 		Force:              o.Force || resume || rolledBack,
-		SkipSafetyBackup:   resume && !o.Force,
+		SkipSafetyBackup:   (resume || unusedCopy) && !o.Force,
+		MoveAside:          true,
 		SafetyBackupDir:    o.BackupDir,
 		SkipDatabaseImport: src.DBDialect != "sqlite3",
 		Owner:              o.Owner,
@@ -340,7 +341,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		Log:                o.Log,
 	}
 	if src.DBDialect != "sqlite3" {
-		warn("PufferPanel uses an external %s database: Fugu will use the same database (the schema is compatible); its contents are included in the backup as JSON lines", src.DBDialect)
+		warn("PufferPanel uses an external %s database: Fugu will use the same database (the schema is compatible); with --backup its contents are included in the backup as JSON lines", src.DBDialect)
 	}
 	createOpts := CreateOptions{
 		ConfigPath:      src.ConfigPath,
@@ -367,43 +368,89 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	if err != nil {
 		return rep, err
 	}
-	if len(preview.Conflicts) > 0 && !restoreOpts.Force {
-		if ok, reason := pristineTarget(preview); ok {
-			o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
-			rep.ReplacedPristine = true
-			restoreOpts.Force = true
-		} else {
-			o.logf("target is not a fresh Fugu install: %s", reason)
+	if len(preview.Conflicts) > 0 {
+		switch {
+		case (resume || unusedCopy) && !o.Force:
+			// our own partial or unused copy, replaced as it is
+		case !restoreOpts.Force:
+			if ok, reason := pristineTarget(preview); ok {
+				// nothing worth keeping: replaced without a backup or a moved-aside copy
+				o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
+				rep.ReplacedPristine = true
+				restoreOpts.Force = true
+				restoreOpts.SkipSafetyBackup = true
+			} else {
+				o.logf("target is not a fresh Fugu install: %s", reason)
+			}
+		default:
+			rep.ReplaceExisting = true
 		}
+	}
+
+	est, err := estimateMigration(src, createOpts, preview, &o)
+	if err != nil {
+		return rep, err
+	}
+	rep.Estimate = est
+	short := est.Short()
+	if len(short) > 0 && rep.ReplaceExisting {
+		short = append(short, "the existing Fugu data is moved aside, not deleted: remove it yourself first if you no longer need it")
 	}
 
 	if o.DryRun {
 		rep.Plan = preview
-		rep.Backup = filepath.Join(o.BackupDir, "pufferpanel-pre-fugu-<timestamp>.tar.gz")
+		if o.Backup {
+			rep.Backup = filepath.Join(o.BackupDir, "pufferpanel-pre-fugu-<timestamp>.tar.gz")
+		}
 		if len(preview.Conflicts) > 0 && !restoreOpts.Force {
-			warn("target is not empty: %s (would need --force; a safety backup would be taken)", strings.Join(preview.Conflicts, ", "))
+			warn("target is not empty: %s (would need --force; it would be moved aside to <path>%s<timestamp>)", strings.Join(preview.Conflicts, ", "), replacedSuffix)
+		}
+		for _, sh := range short {
+			warn("not enough disk space: %s", sh)
+		}
+		if rep.ServiceWasActive = o.serviceActive(rep); rep.ServiceWasActive && o.StopService {
+			o.logf("would stop %s", o.ServiceName)
 		}
 		return rep, nil
 	}
 
 	// Refuse an unrelated, non-empty target before anything is written. The in-progress
-	// state below turns the next run into a resume that replaces the target without a
-	// safety backup, so it must never exist for a target that was not cleared for use.
+	// state below turns the next run into a resume that replaces the target without
+	// keeping it, so it must never exist for a target that was not cleared for use.
 	if len(preview.Conflicts) > 0 && !restoreOpts.Force {
-		return rep, fmt.Errorf("%w: %s\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (a safety backup is written to %s first)",
-			ErrTargetNotEmpty, strings.Join(preview.Conflicts, ", "), o.BackupDir)
+		return rep, fmt.Errorf("%w: %s\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (it is moved aside to <path>%s<timestamp> first, nothing is deleted)",
+			ErrTargetNotEmpty, strings.Join(preview.Conflicts, ", "), replacedSuffix)
+	}
+	if len(short) > 0 {
+		return rep, fmt.Errorf("%w: %s; nothing was changed", ErrInsufficientSpace, strings.Join(short, "; "))
+	}
+	o.logf("copying %s (%d files and folders), estimated time %s", fmtBytes(est.Bytes), est.Files, FormatEstimate(est.Duration))
+
+	// service handling
+	rep.ServiceWasActive = o.serviceActive(rep)
+	if rep.ServiceWasActive {
+		if o.StopService {
+			o.logf("stopping %s", o.ServiceName)
+			if err := o.Systemctl("stop", o.ServiceName); err != nil {
+				return rep, fmt.Errorf("stopping %s: %w", o.ServiceName, err)
+			}
+			rep.ServiceStopped = true
+		} else {
+			warn("%s is running: the database snapshot is consistent, but server files may change while they are copied (use --stop-service)", o.ServiceName)
+		}
 	}
 
-	// always back up first
-	if err := os.MkdirAll(o.BackupDir, 0700); err != nil {
-		return rep, err
+	if o.Backup {
+		if err := os.MkdirAll(o.BackupDir, 0700); err != nil {
+			return rep, err
+		}
+		createOpts.Output = UniqueArchivePath(o.BackupDir, "pufferpanel-pre-fugu")
+		o.logf("creating full backup %s", createOpts.Output)
+		if _, err := Create(createOpts); err != nil {
+			return rep, fmt.Errorf("backup failed, nothing was migrated: %w", err)
+		}
+		rep.Backup = createOpts.Output
 	}
-	createOpts.Output = UniqueArchivePath(o.BackupDir, "pufferpanel-pre-fugu")
-	o.logf("creating full backup %s", createOpts.Output)
-	if _, err := Create(createOpts); err != nil {
-		return rep, fmt.Errorf("backup failed, nothing was migrated: %w", err)
-	}
-	rep.Backup = createOpts.Output
 
 	started := time.Now().UTC()
 	if state != nil && !state.StartedAt.IsZero() && resume {
@@ -414,8 +461,13 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		return rep, err
 	}
 
-	restoreOpts.Archive = rep.Backup
-	res, err := Restore(restoreOpts)
+	var res *RestoreResult
+	if o.Backup {
+		restoreOpts.Archive = rep.Backup
+		res, err = Restore(restoreOpts)
+	} else {
+		res, err = copyDirect(src, createOpts, restoreOpts, m, raw)
+	}
 	rep.Restore = res
 	if res != nil {
 		rep.Plan = res.Plan
@@ -426,7 +478,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 			if state == nil {
 				_ = os.Remove(rep.StatePath)
 			}
-			return rep, fmt.Errorf("%w\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (a safety backup is written to %s first)", err, o.BackupDir)
+			return rep, fmt.Errorf("%w\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (it is moved aside to <path>%s<timestamp> first, nothing is deleted)", err, replacedSuffix)
 		}
 		return rep, fmt.Errorf("copying data failed (re-run to resume; PufferPanel is untouched): %w", err)
 	}
@@ -466,6 +518,49 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	}
 	rep.State = newState
 	return rep, nil
+}
+
+// serviceActive asks systemd whether the PufferPanel service runs, and records in rep
+// whether systemctl is available at all.
+func (o *MigrateOptions) serviceActive(rep *MigrateReport) bool {
+	err := o.Systemctl("is-active", "--quiet", o.ServiceName)
+	// inactive or unknown unit: systemctl ran but exited non-zero
+	rep.ServiceKnown = err == nil || !errors.Is(err, exec.ErrNotFound)
+	return err == nil
+}
+
+// copyDirect copies the installation straight into the target: the archive stream is
+// extracted while it is produced and never written to disk, so the copy is the only
+// space the migration needs. m and raw are the planned manifest and the source config.
+func copyDirect(src *Layout, createOpts CreateOptions, restoreOpts RestoreOptions, m *Manifest, raw []byte) (*RestoreResult, error) {
+	plan, err := BuildRestorePlan(&VerifyResult{Manifest: m, ConfigData: raw}, restoreOpts)
+	if err != nil {
+		return nil, err
+	}
+	if src.DBDialect != "sqlite3" {
+		// an external database is shared, not copied
+		createOpts.SkipDatabase = true
+	}
+	createOpts.directCopy = true
+	scratchParent := restoreOpts.DataRoot
+	if plan.Layout != nil {
+		scratchParent = plan.Layout.DataRoot
+	}
+	stream := func(w io.Writer) error {
+		// the database snapshot is taken on the target filesystem, inside the data root
+		// that is being filled (and removed before the copy finishes)
+		if err := os.MkdirAll(scratchParent, 0750); err != nil {
+			return err
+		}
+		workDir, err := os.MkdirTemp(scratchParent, ".fugu-migrate-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(workDir)
+		_, err = writeArchive(w, &createOpts, workDir, []string{workDir})
+		return err
+	}
+	return restorePlan(restoreOpts, plan, restoreSource{stream: stream})
 }
 
 // Text renders a human-readable report including rollback instructions.
@@ -526,17 +621,47 @@ func (r *MigrateReport) Text() string {
 		}
 	}
 	if r.ReplacedPristine {
-		p("  the default files of the fresh Fugu package install were replaced")
+		if r.DryRun {
+			p("  the default files of the fresh Fugu package install would be replaced (no backup needed)")
+		} else {
+			p("  the default files of the fresh Fugu package install were replaced")
+		}
+	}
+	if r.ReplaceExisting && r.DryRun {
+		p("  the existing Fugu data would be moved aside to <path>%s<timestamp> (instant, nothing is deleted)", replacedSuffix)
 	}
 	if r.DBUpgraded {
 		p("  database migrations applied")
 	}
+	if r.Estimate != nil && r.DryRun {
+		p("")
+		b.WriteString(r.Estimate.Text())
+	}
 	if r.Backup != "" {
 		p("")
-		p("Full backup of the PufferPanel installation: %s", r.Backup)
+		if r.DryRun {
+			p("Full backup of the PufferPanel installation (--backup): %s", r.Backup)
+		} else {
+			p("Full backup of the PufferPanel installation: %s", r.Backup)
+		}
+	} else if !r.DryRun && !r.AlreadyDone {
+		p("")
+		p("No backup was taken (pass --backup for one). PufferPanel's files were not modified,")
+		p("so switching back with \"fugu rollback\" does not need one.")
+	}
+	if r.Restore != nil && len(r.Restore.MovedAside) > 0 {
+		p("")
+		p("The Fugu data that was replaced was moved aside, nothing was deleted:")
+		var to []string
+		for _, m := range r.Restore.MovedAside {
+			p("  %s -> %s", m.From, m.To)
+			to = append(to, m.To)
+		}
+		p("Delete it once you no longer need it:")
+		p("  rm -rf -- %s", strings.Join(to, " "))
 	}
 	if r.Restore != nil && r.Restore.SafetyBackup != "" {
-		p("Safety backup of the replaced Fugu data: %s", r.Restore.SafetyBackup)
+		p("Safety backup of the replaced Fugu data (it could not be moved aside): %s", r.Restore.SafetyBackup)
 	}
 	if len(r.Warnings) > 0 {
 		p("")
