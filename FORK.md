@@ -131,6 +131,10 @@ add a note saying so.
   `/api/audit`, retention `panel.audit.retentionDays`). New scopes
   `users.status.edit`, `users.security.edit`, `users.sessions.view|edit`,
   `users.roles.view|edit`, `audit.view`. See `docs/features/users.md`.
+  New tables come from the additive migrations
+  `fugu-users-20261215-security-tables` and `fugu-audit-20261215-audit-log`;
+  the JS API client gains `client/api/src/roles.js` and `client/api/src/audit.js`.
+  Merged into `v3` on 2026-12-15.
 
 ### Performance and cleanup
 
