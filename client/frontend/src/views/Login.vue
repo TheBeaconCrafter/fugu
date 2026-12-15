@@ -7,6 +7,7 @@ import OtpInput from '@/components/ui/OtpInput.vue'
 import Loader from '@/components/ui/Loader.vue'
 import Btn from '@/components/ui/Btn.vue'
 import defaultRoute from '@/router/defaultRoute'
+import AuthLayout from './AuthLayout.vue'
 
 const { t } = useI18n()
 const api = inject('api')
@@ -162,9 +163,8 @@ async function nextStep(e) {
 </script>
 
 <template>
-  <div :class="['login', step]">
-    <h1 v-text="t('users.Login')" />
-    <form @keydown.enter="nextStep($event)">
+  <auth-layout :class="['login', step]" :title="t('users.Login')" :subtitle="t('users.LoginSubtitle')">
+    <form class="auth-form" @keydown.enter="nextStep($event)" @submit.prevent="nextStep()">
       <text-field
         ref="emailInput"
         v-model="email"
@@ -178,7 +178,7 @@ async function nextStep(e) {
         @blur="validateEmail"
         @change="validateEmail(true)"
       />
-      <a v-if="step !== 'email'" class="change-email" @click="step = 'email'; nextTick(() => emailInput.focus())" v-text="t('users.ChangeEmail')" />
+      <a v-if="step !== 'email'" class="change-email" href="#" @click.prevent="step = 'email'; nextTick(() => emailInput.focus())" v-text="t('users.ChangeEmail')" />
       <text-field
         v-if="step !== 'email'"
         v-model="password"
@@ -193,7 +193,7 @@ async function nextStep(e) {
         @change="validatePassword(true)"
       />
       <input v-else v-model="password" name="password" type="password" style="display:none;visibility:hidden;opacity:0;" />
-      <div v-if="step === 'secondFactor' && secondFactorData.otpEnabled">
+      <div v-if="step === 'secondFactor' && secondFactorData.otpEnabled" class="second-factor">
         <otp-input
           v-if="!otpRecovery"
           :disabled="loading"
@@ -220,16 +220,14 @@ async function nextStep(e) {
         @click="attemptPasskey2fa(true)"
         v-text="t('users.RetryPasskey')"
       />
-      <btn color="primary" :disabled="loading || !canNextStep()" @click="nextStep()">
-        <loader v-if="loading" />
+      <btn color="primary" class="auth-submit" :disabled="loading || !canNextStep()" @click="nextStep()">
+        <loader v-if="loading" small />
         <span v-else v-text="t('common.Next')" />
       </btn>
-      <btn
-        v-if="$config.registrationEnabled"
-        variant="text"
-        @click="$router.push({ name: 'Register' })"
-        v-text="t('users.RegisterLink')"
-      />
     </form>
-  </div>
+    <template v-if="$config.registrationEnabled" #footer>
+      <span v-text="t('users.NoAccount')" />
+      <router-link :to="{ name: 'Register' }" v-text="t('users.RegisterAction')" />
+    </template>
+  </auth-layout>
 </template>
