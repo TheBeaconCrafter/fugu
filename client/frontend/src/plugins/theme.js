@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { deriveColor } from '@/utils/theme'
 import { extract } from '@/utils/tar'
+import { themeOptions } from '@/utils/branding'
 
 import defaultStyles from '@/themes/default/theme.scss?inline'
 import defaultManifest from '@/themes/default/manifest.json'
@@ -78,6 +79,9 @@ let blobs = []
 
 const themeApi = {
   getThemes: () => availableThemes,
+  // [{ value: id, label: displayName }] for theme pickers, the built-in
+  // theme keeps its 'PufferPanel' id but is labelled 'Fugu'
+  getThemeOptions: () => themeOptions(availableThemes),
   getActiveTheme: () => activeTheme.value,
   setTheme: async (newTheme, settings = {}, save = true) => {
     blobs.map(b => URL.revokeObjectURL(b))

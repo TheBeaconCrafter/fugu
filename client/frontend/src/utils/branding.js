@@ -21,3 +21,17 @@ export function isDefaultBrandName(name) {
 export function displayBrandName(name) {
   return isDefaultBrandName(name) ? PRODUCT_NAME : name.trim()
 }
+
+// id of the built-in theme. It stays "PufferPanel" because it is stored in
+// user and panel settings (theme / panel.settings.defaultTheme); only the
+// label shown in theme pickers changes.
+export const DEFAULT_THEME_ID = 'PufferPanel'
+
+export function themeDisplayName(id) {
+  return id === DEFAULT_THEME_ID ? PRODUCT_NAME : id
+}
+
+// options for a <dropdown> theme picker: value = stored id, label = display name
+export function themeOptions(ids) {
+  return ids.map(id => ({ value: id, label: themeDisplayName(id) }))
+}

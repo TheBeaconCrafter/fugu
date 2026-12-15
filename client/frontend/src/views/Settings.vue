@@ -131,7 +131,7 @@ function updateThemeSetting(name, newSetting) {
       </div>
       <text-field v-model="panelTitle" :label="t('settings.CompanyName')" />
       <toggle v-model="registrationEnabled" :label="t('settings.RegistrationEnabled')" :hint="t('settings.RegistrationEnabledHint')" />
-      <dropdown v-model="theme" :options="$theme.getThemes()" :label="t('settings.DefaultTheme')" @change="themeChanged()" />
+      <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @change="themeChanged()" />
       <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
       <btn color="primary" @click="savePanelSettings()"><icon name="save" />{{ t('settings.SavePanelSettings') }}</btn>
     </div>

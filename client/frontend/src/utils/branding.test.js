@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRODUCT_NAME, displayBrandName, isDefaultBrandName } from './branding'
+import { DEFAULT_THEME_ID, PRODUCT_NAME, displayBrandName, isDefaultBrandName, themeDisplayName, themeOptions } from './branding'
 
 describe('branding', () => {
   it.each([
@@ -21,5 +21,26 @@ describe('branding', () => {
 
   it('names the product Fugu', () => {
     expect(PRODUCT_NAME).toBe('Fugu')
+  })
+})
+
+describe('theme names', () => {
+  it('keeps the stored default theme id', () => {
+    expect(DEFAULT_THEME_ID).toBe('PufferPanel')
+  })
+
+  it.each([
+    ['PufferPanel', 'Fugu'],
+    ['MyTheme', 'MyTheme'],
+    ['pufferpanel', 'pufferpanel']
+  ])('%s is shown as %s', (id, label) => {
+    expect(themeDisplayName(id)).toBe(label)
+  })
+
+  it('builds dropdown options with ids as values', () => {
+    expect(themeOptions(['MyTheme', 'PufferPanel'])).toEqual([
+      { value: 'MyTheme', label: 'MyTheme' },
+      { value: 'PufferPanel', label: 'Fugu' }
+    ])
   })
 })

@@ -61,7 +61,7 @@ function updateThemeSetting(name, newSetting) {
         <span :data-locale="option.value" /> {{ option.label }}
       </template>
     </dropdown>
-    <dropdown v-model="theme" :options="$theme.getThemes()" :label="t('common.theme.Theme')" @change="themeChanged()" />
+    <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('common.theme.Theme')" @change="themeChanged()" />
     <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
     <btn color="primary" @click="savePreferences()"><icon name="save" />{{ t('users.SavePreferences') }}</btn>
   </div>
