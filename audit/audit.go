@@ -85,9 +85,10 @@ func RecordWith(db *gorm.DB, c *gin.Context, e Entry) {
 }
 
 // OnSuccess returns middleware that records action after the rest of the chain ran, if the response status is
-// below 400. targetParam names the route parameter holding the target ID (empty for none). Put it before
-// middleware.HasTransaction in the chain so the entry is written after the transaction committed.
-func OnSuccess(action, targetType, targetParam string) gin.HandlerFunc {
+// below 400. targetParam names the route parameter holding the target ID (empty for none); detailParams are
+// further route parameters copied into Details. Put it before middleware.HasTransaction in the chain so the
+// entry is written after the transaction committed.
+func OnSuccess(action, targetType, targetParam string, detailParams ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()
 		if c.Writer.Status() >= http.StatusBadRequest {
@@ -96,6 +97,12 @@ func OnSuccess(action, targetType, targetParam string) gin.HandlerFunc {
 		e := Entry{Action: action, TargetType: targetType}
 		if targetParam != "" {
 			e.TargetId = c.Param(targetParam)
+		}
+		if len(detailParams) > 0 {
+			e.Details = make(map[string]interface{}, len(detailParams))
+			for _, p := range detailParams {
+				e.Details[p] = c.Param(p)
+			}
 		}
 		Record(c, e)
 	}

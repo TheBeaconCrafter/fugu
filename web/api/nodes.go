@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	uuid "github.com/gofrs/uuid/v5"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
@@ -20,18 +21,18 @@ import (
 
 func registerNodes(g *gin.RouterGroup) {
 	g.Handle("GET", "", middleware.RequiresPermission(scopes.ScopeNodesView), getAllNodes)
-	g.Handle("POST", "", middleware.RequiresPermission(scopes.ScopeNodesCreate), createNode)
+	g.Handle("POST", "", middleware.RequiresPermission(scopes.ScopeNodesCreate), audit.OnSuccess("node.create", audit.TargetNode, ""), createNode)
 	g.Handle("OPTIONS", "", response.CreateOptions("GET", "POST"))
 
 	g.Handle("GET", "/:id", middleware.RequiresPermission(scopes.ScopeNodesView), getNode)
-	g.Handle("PUT", "/:id", middleware.RequiresPermission(scopes.ScopeNodesEdit), updateNode)
-	g.Handle("DELETE", "/:id", middleware.RequiresPermission(scopes.ScopeNodesDelete), deleteNode)
+	g.Handle("PUT", "/:id", middleware.RequiresPermission(scopes.ScopeNodesEdit), audit.OnSuccess("node.update", audit.TargetNode, "id"), updateNode)
+	g.Handle("DELETE", "/:id", middleware.RequiresPermission(scopes.ScopeNodesDelete), audit.OnSuccess("node.delete", audit.TargetNode, "id"), deleteNode)
 	g.Handle("OPTIONS", "/:id", response.CreateOptions("PUT", "GET", "DELETE"))
 
 	g.Handle("GET", "/:id/features", middleware.RequiresPermission(scopes.ScopeNodesView), getFeatures)
 	g.Handle("OPTIONS", "/:id/features", response.CreateOptions("GET"))
 
-	g.Handle("GET", "/:id/deployment", middleware.RequiresPermission(scopes.ScopeNodesDeploy), deployNode)
+	g.Handle("GET", "/:id/deployment", middleware.RequiresPermission(scopes.ScopeNodesDeploy), audit.OnSuccess("node.deployment.view", audit.TargetNode, "id"), deployNode)
 	g.Handle("OPTIONS", "/:id/deployment", response.CreateOptions("GET"))
 }
 
