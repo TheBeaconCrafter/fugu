@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import SelectTemplate from '@/components/ui/serverCreateSteps/SelectTemplate.vue'
 import Environment from '@/components/ui/serverCreateSteps/Environment.vue'
 import Settings from '@/components/ui/serverCreateSteps/Settings.vue'
+import Icon from '@/components/ui/Icon.vue'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -66,8 +67,15 @@ async function settingsConfirmed(settings, envSettings) {
 </script>
 
 <template>
-  <div class="servercreate">
-    <h1 v-text="t('servers.Create')" />
+  <div class="page">
+    <router-link class="page-back" :to="{ name: 'ServerList' }"><icon name="back" />{{ t('servers.Servers') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title" v-text="t('servers.Create')" />
+        <p class="page-description" v-text="t('servers.CreateDescription')" />
+      </div>
+    </div>
+    <div class="servercreate">
     <div v-if="$api.auth.hasScope('nodes.view') && $api.auth.hasScope('templates.view')">
       <div :class="['progress', 'on-step-' + step]">
         <div :class="['step', 'step-environment', step === 'environment' ? 'step-current' : '']" />
@@ -92,6 +100,10 @@ async function settingsConfirmed(settings, envSettings) {
         @confirm="settingsConfirmed"
       />
     </div>
-    <div v-else v-text="t('servers.CreateMissingPermissions')" />
+    <div v-else class="empty-state">
+      <icon name="lock" />
+      <p v-text="t('servers.CreateMissingPermissions')" />
+    </div>
+    </div>
   </div>
 </template>

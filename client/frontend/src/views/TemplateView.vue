@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -31,6 +31,14 @@ const valid = ref({
   run: true
 })
 const ace = ref(null)
+const pageTitle = inject('pageTitle', null)
+const displayName = computed(() => {
+  try {
+    return JSON.parse(template.value).display || route.params.id
+  } catch {
+    return route.params.id
+  }
+})
 
 onBeforeRouteLeave(() => {
   if (unmodified === template.value) {
@@ -65,6 +73,8 @@ onMounted(async () => {
     unmodified = template.value
   }, 50)
 })
+
+watch(displayName, name => { if (pageTitle && template.value) pageTitle.value = name })
 
 async function deleteTemplate() {
   if (!canDelete()) return
@@ -119,7 +129,22 @@ function tabChanged(newTab) {
 </script>
 
 <template>
-  <div class="templateview">
+  <div class="page">
+    <router-link class="page-back" :to="{ name: 'TemplateList' }"><icon name="back" />{{ t('templates.Templates') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title">
+          <span v-if="template" v-text="displayName" />
+          <span v-else class="skeleton" style="width: 14rem; height: 1.75rem; display: inline-block" />
+        </h1>
+        <p class="page-description text-mono text-subtle" v-text="route.params.id" />
+      </div>
+      <div v-if="template && route.params.repo === '0'" class="page-actions">
+        <btn color="error" :disabled="!canDelete()" @click="deleteTemplate()"><icon name="remove" />{{ t('templates.Delete') }}</btn>
+        <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('templates.Save') }}</btn>
+      </div>
+    </div>
+    <div class="templateview">
     <loader v-if="!template" />
     <div v-else>
       <div v-if="route.params.repo !== '0'" class="alert info">
@@ -149,10 +174,7 @@ function tabChanged(newTab) {
           <Ace id="template-json" ref="ace" v-model="template" class="template-json-editor" mode="json" />
         </tab>
       </tabs>
-      <div v-if="route.params.repo === '0'" class="actions">
-        <btn color="error" :disabled="!canDelete()" @click="deleteTemplate()"><icon name="remove" />{{ t('templates.Delete') }}</btn>
-        <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('templates.Save') }}</btn>
-      </div>
+    </div>
     </div>
   </div>
 </template>

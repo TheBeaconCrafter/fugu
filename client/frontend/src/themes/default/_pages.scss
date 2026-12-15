@@ -1495,3 +1495,321 @@ button.item-row {
     margin: var(--space-3) 0 0;
   }
 }
+
+// --- auth pages (login, register, invite) ----------------------------------
+
+.auth-page {
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--inner-height, 100vh) - var(--topbar-height) - var(--space-6) - var(--space-8));
+  padding: var(--space-6) 0;
+}
+
+.auth-card {
+  width: min(100%, 26rem);
+  padding: var(--space-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-shadow: var(--shadow-md);
+  @include breakpoint-only(xs) {
+    padding: var(--space-6) var(--space-5);
+  }
+  .auth-brand {
+    display: flex;
+    justify-content: center;
+    font-size: 2rem;
+    color: var(--fg);
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .brand-mark {
+      width: 2.75rem;
+      height: 2.75rem;
+      color: var(--accent);
+    }
+    .brand-wordmark {
+      height: 2.25rem;
+      width: auto;
+    }
+    .brand-name {
+      font-family: var(--headline-font);
+      font-weight: var(--weight-semibold);
+      font-size: var(--text-xl);
+    }
+  }
+  .auth-heading {
+    text-align: center;
+  }
+  .auth-title {
+    margin: 0;
+    font-size: var(--text-xl);
+  }
+  .auth-subtitle {
+    margin: var(--space-1) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    .input-field-wrapper {
+      margin-top: 0;
+    }
+    .button.text {
+      margin: 0;
+    }
+  }
+  .auth-submit {
+    margin: var(--space-3) 0 0;
+    .loader {
+      margin: 0;
+    }
+  }
+  .change-email {
+    align-self: flex-end;
+    margin: calc(var(--space-2) * -1) 0 var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .second-factor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .auth-footer {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+    a {
+      font-weight: var(--weight-semibold);
+    }
+  }
+}
+
+// --- entity cards (nodes) and template tiles --------------------------------
+
+.entity-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  @include interactive-transition(border-color, box-shadow);
+  &:not(.is-skeleton):hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
+  }
+  &:focus-within {
+    border-color: var(--accent);
+  }
+  &.is-skeleton {
+    min-height: 7rem;
+  }
+}
+
+.entity-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  .badge {
+    flex-shrink: 0;
+  }
+}
+
+.entity-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  font-size: 1.25rem;
+  .icon::before {
+    color: var(--accent-text);
+  }
+}
+
+.entity-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  .title {
+    font-weight: var(--weight-semibold);
+    font-size: var(--text-md);
+    color: var(--fg);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    &:focus-visible {
+      outline: none;
+      &::after {
+        @include focus-ring;
+      }
+    }
+  }
+  .entity-sub {
+    font-size: var(--text-xs);
+  }
+}
+
+.template-repo {
+  .card-header {
+    margin-bottom: var(--space-3);
+  }
+  .card-title {
+    flex: 1;
+  }
+}
+
+.template-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  .template {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    @include interactive-transition(border-color, background-color);
+    &:hover {
+      border-color: var(--border-strong);
+      background-color: var(--surface-hover);
+    }
+    &:focus-visible {
+      @include focus-ring;
+    }
+    .title {
+      font-weight: var(--weight-medium);
+      color: var(--fg);
+    }
+    .subline {
+      font-size: var(--text-xs);
+    }
+  }
+}
+
+// --- users -----------------------------------------------------------------
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  .avatar {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    background-color: var(--surface-inset);
+  }
+  .title {
+    font-weight: var(--weight-semibold);
+    color: var(--fg);
+  }
+}
+
+.user-cell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  .show-sm {
+    font-size: var(--text-xs);
+    @include breakpoint(md) {
+      display: none;
+    }
+  }
+}
+
+.user-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  .avatar-lg {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background-color: var(--surface-inset);
+  }
+}
+
+.permission-group + .permission-group .section-title {
+  margin-top: var(--space-5);
+}
+
+// --- forms -----------------------------------------------------------------
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  @include breakpoint-only(xs) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field-with-action {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  .input-field-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+  > .button.icon {
+    margin-top: calc(12px + 0.4rem);
+  }
+}
+
+.markdown {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  pre {
+    max-height: 50vh;
+  }
+}
+
+.deploy-overlay .overlay {
+  width: min(52rem, 94vw);
+}
+
+.steps {
+  display: flex;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  .step-dot {
+    flex: 1;
+    height: 0.25rem;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-inset);
+    &.done, &.active {
+      background-color: var(--accent);
+    }
+    &.active {
+      opacity: 0.6;
+    }
+  }
+}
+
+// legacy page roots now live inside .page next to a page header
+.page > .servercreate, .page > .templateview, .page > .templatecreate, .page > .self {
+  margin-top: 0;
+}

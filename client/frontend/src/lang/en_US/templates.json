@@ -95,5 +95,8 @@
   "Import": "Import template",
   "import": {
     "CommunityWarning": "These templates are made by the community and provided without any warranties"
-  }
+  },
+  "ListDescription": "Blueprints used to create servers",
+  "SearchPlaceholder": "Search templates",
+  "NoTemplates": "This repository has no templates"
 }

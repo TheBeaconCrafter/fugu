@@ -46,5 +46,10 @@
     "Step4": "## Step 4\n\nEnable and (re)start the PufferPanel service on the new server by running `sudo systemctl enable --now pufferpanel`",
     "Step5": "### Your new node is now set up and ready to go"
   },
-  "DeploymentInstruction": "To deploy the node, install PufferPanel on the new server and place the code below in `/etc/pufferpanel/config.json`  \nRestart PufferPanel on the new server afterwards."
+  "DeploymentInstruction": "To deploy the node, install PufferPanel on the new server and place the code below in `/etc/pufferpanel/config.json`  \nRestart PufferPanel on the new server afterwards.",
+  "ListDescription": "Machines that run your servers",
+  "SearchPlaceholder": "Search nodes",
+  "NoNodes": "No nodes yet",
+  "SystemInfo": "System",
+  "CreateDescription": "Register a machine that will run servers"
 }

@@ -33,9 +33,15 @@ async function submit() {
 </script>
 
 <template>
-  <div class="usercreate">
-    <h1 v-text="t('users.Create')" />
-    <form @keydown.enter="submit()">
+  <div class="page usercreate-page">
+    <router-link class="page-back" :to="{ name: 'UserList' }"><icon name="back" />{{ t('users.Users') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title" v-text="t('users.Create')" />
+        <p class="page-description" v-text="t('users.CreateDescription')" />
+      </div>
+    </div>
+    <form class="card form-card" @keydown.enter="submit()" @submit.prevent="submit()">
       <text-field
         v-model="username"
         autofocus
@@ -60,7 +66,9 @@ async function submit() {
         :error="passwordError"
         @blur="passwordError = validate.password(password) ? '' : t('errors.ErrPasswordRequirements')"
       />
-      <btn color="primary" :disabled="!canSubmit()" @click="submit()"><icon name="save" />{{ t('users.Create') }}</btn>
+      <div class="form-actions">
+        <btn color="primary" :disabled="!canSubmit()" @click="submit()"><icon name="save" />{{ t('users.Create') }}</btn>
+      </div>
     </form>
   </div>
 </template>

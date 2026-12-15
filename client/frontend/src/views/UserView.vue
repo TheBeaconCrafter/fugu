@@ -1,5 +1,6 @@
 <script setup>
 import { ref, inject, onMounted } from 'vue'
+import md5 from 'js-md5'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
@@ -14,6 +15,7 @@ const api = inject('api')
 const toast = inject('toast')
 const validate = inject('validate')
 const events = inject('events')
+const pageTitle = inject('pageTitle', null)
 
 const username = ref('')
 const email = ref('')
@@ -104,12 +106,17 @@ const permissions = ref([])
 onMounted(async () => {
   const user = await api.user.get(route.params.id)
   username.value = user.username
+  if (pageTitle) pageTitle.value = user.username
   email.value = user.email
   if (api.auth.hasScope('users.perms.view')) {
     permissions.value = await api.user.getPermissions(route.params.id)
   }
   otpActive.value = user.otpActive !== undefined ? user.otpActive : false
 })
+
+function avatar() {
+  return 'https://www.gravatar.com/avatar/' + md5((email.value || '').trim().toLowerCase()) + '?d=mp&s=96'
+}
 
 function scopeLabel(scope) {
   return t('scopes.name.' + scope.replace(/\./g, '-'))
@@ -150,59 +157,84 @@ function togglePermission(scope) {
 </script>
 
 <template>
-  <div class="userview">
-    <div v-if="$api.auth.hasScope('users.info.view')" class="details">
-      <h1 v-text="t('users.Details')" />
-      <form @submit.prevent="submitDetails()">
-        <text-field
-          v-model="username"
-          :label="t('users.Username')"
-          icon="account"
-          :error="usernameError"
-          :disabled="!$api.auth.hasScope('users.info.edit')"
-          @blur="usernameError = validate.username(username) ? '' : t('errors.ErrUsernameRequirements')"
-        />
-        <text-field
-          v-model="email"
-          :label="t('users.Email')"
-          type="email"
-          icon="email"
-          :error="emailError"
-          :disabled="!$api.auth.hasScope('users.info.edit')"
-          @blur="emailError = validate.email(email) ? '' : t('errors.ErrEmailInvalid')"
-        />
-        <text-field
-          v-if="$api.auth.hasScope('users.info.edit')"
-          v-model="password"
-          :label="t('users.Password')"
-          type="password"
-          icon="lock"
-          :error="passwordError"
-          @blur="passwordError = (validate.password(password) || password.length === 0) ? '' : t('error.PasswordInvalid')"
-        />
-        <div v-if="$api.auth.hasScope('users.perms.view')">
-          <h2>{{ t('users.OtpEnabled') }}: {{ otpActive ? t('common.Yes') : t('common.No') }}</h2>
+  <div class="page userview-page">
+    <router-link class="page-back" :to="{ name: 'UserList' }"><icon name="back" />{{ t('users.Users') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading user-heading">
+        <img v-if="email" :src="avatar()" class="avatar avatar-lg" alt="" width="48" height="48" />
+        <div>
+          <h1 class="page-title">
+            <span v-if="username" v-text="username" />
+            <span v-else class="skeleton" style="width: 10rem; height: 1.75rem; display: inline-block" />
+          </h1>
+          <p class="page-description cluster">
+            <span class="text-muted" v-text="email" />
+            <span v-if="$api.auth.hasScope('users.perms.view')" :class="['badge', otpActive ? 'badge-success' : '']">{{ t('users.OtpEnabled') }}: {{ otpActive ? t('common.Yes') : t('common.No') }}</span>
+          </p>
         </div>
-        <btn v-if="$api.auth.hasScope('users.info.edit')" color="primary" :disabled="!canSubmitDetails()" @click="submitDetails()"><icon name="save" />{{ t('users.UpdateDetails') }}</btn>
-        <btn v-if="$api.auth.hasScope('users.info.edit')" color="error" @click="deleteUser()"><icon name="remove" />{{ t('users.Delete') }}</btn>
-      </form>
+      </div>
     </div>
 
-    <div v-if="$api.auth.hasScope('users.perms.view')" class="permissions">
-      <h1 v-text="t('users.Permissions')" />
-      <div v-for="(scopeCat, catName) in scopes" :key="scopeCat">
-        <h3 v-if="catName !== 'general'" v-text="permissionCategoryHeading(catName)" />
-        <toggle
-          v-for="scope in scopeCat"
-          :key="scope"
-          :model-value="permissions.indexOf(scope) >= 0"
-          :disabled="permissionDisabled(scope)"
-          :label="scopeLabel(scope)"
-          :hint="scopeHint(scope)"
-          @update:modelValue="togglePermission(scope)"
-        />
-      </div>
-      <btn v-if="api.auth.hasScope('user.perms.edit')" color="primary" @click="submitPermissions()"><icon name="save" />{{ t('users.UpdatePermissions') }}</btn>
+    <div class="page-columns">
+      <section v-if="$api.auth.hasScope('users.info.view')" class="card details">
+        <div class="card-header">
+          <h2 class="card-title" v-text="t('users.Details')" />
+        </div>
+        <form @submit.prevent="submitDetails()">
+          <text-field
+            v-model="username"
+            :label="t('users.Username')"
+            icon="account"
+            :error="usernameError"
+            :disabled="!$api.auth.hasScope('users.info.edit')"
+            @blur="usernameError = validate.username(username) ? '' : t('errors.ErrUsernameRequirements')"
+          />
+          <text-field
+            v-model="email"
+            :label="t('users.Email')"
+            type="email"
+            icon="email"
+            :error="emailError"
+            :disabled="!$api.auth.hasScope('users.info.edit')"
+            @blur="emailError = validate.email(email) ? '' : t('errors.ErrEmailInvalid')"
+          />
+          <text-field
+            v-if="$api.auth.hasScope('users.info.edit')"
+            v-model="password"
+            :label="t('users.Password')"
+            type="password"
+            icon="lock"
+            :error="passwordError"
+            @blur="passwordError = (validate.password(password) || password.length === 0) ? '' : t('errors.ErrPasswordRequirements')"
+          />
+          <div v-if="$api.auth.hasScope('users.info.edit')" class="form-actions">
+            <btn color="primary" :disabled="!canSubmitDetails()" @click="submitDetails()"><icon name="save" />{{ t('users.UpdateDetails') }}</btn>
+            <span class="spacer" />
+            <btn color="error" @click="deleteUser()"><icon name="remove" />{{ t('users.Delete') }}</btn>
+          </div>
+        </form>
+      </section>
+
+      <section v-if="$api.auth.hasScope('users.perms.view')" class="card permissions">
+        <div class="card-header">
+          <h2 class="card-title" v-text="t('users.Permissions')" />
+        </div>
+        <div v-for="(scopeCat, catName) in scopes" :key="catName" class="permission-group">
+          <h3 v-if="catName !== 'general'" class="section-title" v-text="permissionCategoryHeading(catName)" />
+          <toggle
+            v-for="scope in scopeCat"
+            :key="scope"
+            :model-value="permissions.indexOf(scope) >= 0"
+            :disabled="permissionDisabled(scope)"
+            :label="scopeLabel(scope)"
+            :hint="scopeHint(scope)"
+            @update:modelValue="togglePermission(scope)"
+          />
+        </div>
+        <div v-if="api.auth.hasScope('user.perms.edit')" class="form-actions">
+          <btn color="primary" @click="submitPermissions()"><icon name="save" />{{ t('users.UpdatePermissions') }}</btn>
+        </div>
+      </section>
     </div>
   </div>
 </template>

@@ -95,5 +95,6 @@
   "PermissionCount": "1 permission | {n} permissions",
   "DefinitionDescription": "Edit variables, install steps, run configuration and environment of this server.",
   "DangerZone": "Danger zone",
-  "DeleteDescription": "Deleting a server removes it and all of its files. Force delete also removes it from the panel when its node is unreachable."
+  "DeleteDescription": "Deleting a server removes it and all of its files. Force delete also removes it from the panel when its node is unreachable.",
+  "CreateDescription": "Pick a node, a template and configure your new server"
 }

@@ -5,12 +5,12 @@ import { useI18n } from 'vue-i18n'
 import markdown from '@/utils/markdownLazy.js'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
-import Loader from '@/components/ui/Loader.vue'
 import Overlay from '@/components/ui/Overlay.vue'
 import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 
 const api = inject('api')
+const pageTitle = inject('pageTitle', null)
 const toast = inject('toast')
 const events = inject('events')
 const { t } = useI18n()
@@ -33,6 +33,7 @@ const features = ref({})
 onMounted(async () => {
   const node = await api.node.get(route.params.id)
   name.value = node.name
+  if (pageTitle) pageTitle.value = node.name
   publicHost.value = node.publicHost
   publicPort.value = node.publicPort
   privateHost.value = node.privateHost
@@ -149,51 +150,102 @@ function closeDeploy() {
 </script>
 
 <template>
-  <div class="nodeview">
-    <h1 v-text="name" />
-    <loader v-if="featuresFetched === null" />
-    <div v-else-if="featuresFetched === false" class="features">
-      <div class="unreachable" v-text="t('nodes.Unreachable')" />
-    </div>
-    <div v-else class="features">
-      <div class="reachable" v-text="t('nodes.Reachable')" />
-      <div class="os">
-        <span v-text="t('nodes.features.os.label')" />
-        <span v-text="t('nodes.features.os.' + features.os)" />
+  <div class="page nodeview">
+    <router-link class="page-back" :to="{ name: 'NodeList' }"><icon name="back" />{{ t('nodes.Nodes') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title">
+          <span v-if="name" v-text="name" />
+          <span v-else class="skeleton" style="width: 12rem; height: 1.75rem; display: inline-block" />
+        </h1>
+        <p class="page-description cluster">
+          <span v-if="featuresFetched === null" class="badge badge-dot status-pill is-loading badge-unknown" v-text="t('common.Loading')" />
+          <span v-else-if="featuresFetched" class="badge badge-dot badge-success reachable" v-text="t('nodes.Reachable')" />
+          <span v-else class="badge badge-dot badge-error unreachable" v-text="t('nodes.Unreachable')" />
+          <span v-if="publicHost" class="text-mono text-subtle">{{ publicHost }}:{{ publicPort }}</span>
+        </p>
       </div>
-      <div class="arch">
-        <span v-text="t('nodes.features.arch.label')" />
-        <span v-text="t('nodes.features.arch.' + features.arch)" />
-      </div>
-      <div class="env">
-        <span v-text="t('nodes.features.envs')" />
-        <span v-text="features.envs.join(', ')" />
-      </div>
-      <div class="docker">
-        <span v-text="t('env.docker.name')" />
-        <span v-text="t('nodes.features.docker.' + features.docker)" />
+      <div v-if="route.params.id > 0" class="page-actions">
+        <btn @click="deploymentOpen = true"><icon name="install" />{{ t('nodes.Deploy') }}</btn>
       </div>
     </div>
-    <h2 v-text="t('nodes.Edit')" />
-    <div v-if="route.params.id > 0" class="edit">
-      <text-field v-model="name" class="name" :label="t('common.Name')" />
-      <text-field v-model="publicHost" class="public-host" :label="t('nodes.PublicHost')" />
-      <text-field v-model="publicPort" class="public-port" :label="t('nodes.PublicPort')" type="number" />
-      <toggle v-model="withPrivateHost" class="private-toggle" :label="t('nodes.WithPrivateAddress')" :hint="t('nodes.WithPrivateAddressHint')" />
-      <text-field v-if="withPrivateHost" v-model="privateHost" class="private-host" :label="t('nodes.PrivateHost')" />
-      <text-field v-if="withPrivateHost" v-model="privatePort" class="private-port" :label="t('nodes.PrivatePort')" type="number" />
-      <text-field v-model="sftpPort" class="sftp-port" :label="t('nodes.SftpPort')" type="number" />
-      <btn :disabled="!canSubmit()" color="primary" @click="submit()"><icon name="save" />{{ t('nodes.Update') }}</btn>
-      <btn color="error" @click="deleteNode()"><icon name="remove" />{{ t('nodes.Delete') }}</btn>
-      <btn @click="deploymentOpen = true" v-text="t('nodes.Deploy')" />
+
+    <div class="page-columns">
+      <section class="card features">
+        <div class="card-header">
+          <h2 class="card-title" v-text="t('nodes.SystemInfo')" />
+        </div>
+        <div v-if="featuresFetched === null" class="stack" aria-busy="true">
+          <span v-for="i in 4" :key="i" class="skeleton" style="height: 1.5rem" />
+        </div>
+        <div v-else-if="featuresFetched === false" class="empty-state">
+          <icon name="offline-alert" />
+          <p v-text="t('nodes.Unreachable')" />
+          <btn variant="text" @click="fetchFeatures()"><icon name="reload" />{{ t('files.Refresh') }}</btn>
+        </div>
+        <dl v-else class="key-values">
+          <div class="kv os">
+            <dt v-text="t('nodes.features.os.label')" />
+            <dd v-text="t('nodes.features.os.' + features.os)" />
+          </div>
+          <div class="kv arch">
+            <dt v-text="t('nodes.features.arch.label')" />
+            <dd v-text="t('nodes.features.arch.' + features.arch)" />
+          </div>
+          <div class="kv env">
+            <dt v-text="t('nodes.features.envs')" />
+            <dd class="cluster">
+              <span v-for="env in features.envs" :key="env" class="badge" v-text="env" />
+            </dd>
+          </div>
+          <div class="kv docker">
+            <dt v-text="t('env.docker.name')" />
+            <dd>
+              <span :class="['badge', features.docker ? 'badge-success' : '']" v-text="t('nodes.features.docker.' + features.docker)" />
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="card edit-card">
+        <div class="card-header">
+          <h2 class="card-title" v-text="t('nodes.Edit')" />
+        </div>
+        <form v-if="route.params.id > 0" class="edit" @submit.prevent="submit()">
+          <text-field v-model="name" class="name" :label="t('common.Name')" />
+          <div class="field-row">
+            <text-field v-model="publicHost" class="public-host" :label="t('nodes.PublicHost')" />
+            <text-field v-model="publicPort" class="public-port" :label="t('nodes.PublicPort')" type="number" />
+          </div>
+          <toggle v-model="withPrivateHost" class="private-toggle" :label="t('nodes.WithPrivateAddress')" :hint="t('nodes.WithPrivateAddressHint')" />
+          <div v-if="withPrivateHost" class="field-row">
+            <text-field v-model="privateHost" class="private-host" :label="t('nodes.PrivateHost')" />
+            <text-field v-model="privatePort" class="private-port" :label="t('nodes.PrivatePort')" type="number" />
+          </div>
+          <text-field v-model="sftpPort" class="sftp-port" :label="t('nodes.SftpPort')" type="number" />
+          <div class="form-actions">
+            <btn :disabled="!canSubmit()" color="primary" @click="submit()"><icon name="save" />{{ t('nodes.Update') }}</btn>
+            <span class="spacer" />
+            <btn color="error" @click="deleteNode()"><icon name="remove" />{{ t('nodes.Delete') }}</btn>
+          </div>
+        </form>
+        <!-- eslint-disable-next-line vue/no-v-html -->
+        <div v-else class="edit markdown" v-html="markdown(t('nodes.LocalNodeEdit'))" />
+      </section>
     </div>
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-else class="edit" v-html="markdown(t('nodes.LocalNodeEdit'))" />
-    <overlay v-model="deploymentOpen" closable :title="t('nodes.Deploy')" @close="closeDeploy()">
+
+    <overlay v-model="deploymentOpen" closable :title="t('nodes.Deploy')" class="deploy-overlay" @close="closeDeploy()">
+      <ol class="steps" :aria-label="t('nodes.Deploy')">
+        <li v-for="i in 5" :key="i" :class="['step-dot', i === currentStep ? 'active' : '', i < currentStep ? 'done' : '']" />
+      </ol>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div v-html="markdown(t(`nodes.deploy.Step${currentStep}`, { config: getDeployConfig() }))" />
-      <btn v-if="currentStep < 5" @click="currentStep += 1" v-text="t('common.Next')" />
-      <btn v-else @click="closeDeploy()" v-text="t('common.Close')" />
+      <div class="markdown" v-html="markdown(t(`nodes.deploy.Step${currentStep}`, { config: getDeployConfig() }))" />
+      <div class="form-actions">
+        <btn v-if="currentStep > 1" variant="text" @click="currentStep -= 1"><icon name="back" />{{ t('common.Back') }}</btn>
+        <span class="spacer" />
+        <btn v-if="currentStep < 5" color="primary" @click="currentStep += 1" v-text="t('common.Next')" />
+        <btn v-else color="primary" @click="closeDeploy()" v-text="t('common.Close')" />
+      </div>
     </overlay>
   </div>
 </template>

@@ -56,5 +56,16 @@
   "OtpUseRecovery": "Use a recovery code instead",
   "OtpUseAuthenticator": "Use an authenticator code instead",
   "UserInvited": "User invited",
-  "DeleteSuccess": "User deleted successfully"
+  "DeleteSuccess": "User deleted successfully",
+  "LoginSubtitle": "Sign in to manage your servers",
+  "NoAccount": "No account yet?",
+  "HaveAccount": "Already have an account?",
+  "RegisterSubtitle": "Create an account to get started",
+  "InviteSubtitle": "You were invited, finish setting up your account",
+  "ListDescription": "Everyone who can sign in to this panel",
+  "SearchPlaceholder": "Search by username or email",
+  "CreateDescription": "Add an account that can sign in to this panel",
+  "AccountDescription": "Your profile, preferences and security settings",
+  "RegisterAction": "Create one",
+  "LoginAction": "Sign in"
 }
