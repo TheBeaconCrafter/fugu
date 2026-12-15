@@ -54,6 +54,13 @@ add a note saying so.
 - _Pending:_ `fugu backup create` / `fugu backup restore`, `fugu migrate`, and
   `scripts/migrate-from-pufferpanel.sh` for Debian hosts.
 
+### Packaging
+
+- `.deb` and `.rpm` packages named `fugu` (amd64, arm64) from a single nfpm
+  definition (`packaging/nfpm.yaml`) replace upstream's separate deb/rpm build
+  actions. Install paths, user and unit are `fugu`; the packages coexist with
+  `pufferpanel` (no Conflicts). `make packages`, `make test-packages`.
+
 ### Performance
 
 - _Pending:_ API and daemon performance improvements.
