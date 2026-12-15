@@ -194,4 +194,5 @@ add a note saying so.
   through the additive migration `fugu-automations-20261215-tables`, and the
   optional `panel.automations.*` config keys. The engine only uses existing
   daemon endpoints, so upstream nodes keep working; the daemon's per-server
-  schedules are unchanged.
+  schedules are unchanged. The JS API client gains `client/api/src/automations.js`.
+  Merged into `v3` on 2026-12-15.
