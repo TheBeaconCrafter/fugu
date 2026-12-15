@@ -710,12 +710,23 @@ func getServerUsers(c *gin.Context) {
 		}
 	}
 
+	//Fugu: which picture to show for each user, in two queries for the whole list
+	emails := make(map[uint]string, len(users))
+	for k := range users {
+		emails[k.ID] = k.Email
+	}
+	avatars, err := services.AvatarRefs(db, emails)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+
 	data := make([]*models.UserPermissionsView, 0)
 	for k, v := range users {
 		data = append(data, &models.UserPermissionsView{
 			Username: k.Username,
 			Email:    k.Email,
 			Scopes:   v,
+			Avatar:   avatars[k.ID],
 		})
 	}
 

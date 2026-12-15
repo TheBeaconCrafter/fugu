@@ -49,6 +49,8 @@ type AuditLogView struct {
 	UserAgent     string                 `json:"userAgent"`
 	Success       bool                   `json:"success"`
 	Details       map[string]interface{} `json:"details"`
+	// ActorAvatar says which picture to show for a user actor that still exists (Fugu addition, optional).
+	ActorAvatar *AvatarRef `json:"actorAvatar,omitempty"`
 } //@name AuditLogEntry
 
 func FromAuditLog(a *AuditLog) *AuditLogView {

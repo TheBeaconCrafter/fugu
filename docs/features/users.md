@@ -109,9 +109,18 @@ Response:
   "lastLoginAt": "2026-12-15T10:00:00Z", "lastLoginIp": "192.0.2.4",
   "createdAt": "...", "updatedAt": "...",
   "admin": false,
-  "roles": [{"id": 1, "name": "Operators"}]
+  "roles": [{"id": 1, "name": "Operators"}],
+  "avatar": {"source": "upload", "url": "/api/users/4/avatar?v=1f2e3d4c5b6a7980"}
 }
 ```
+
+`avatar` (optional) says which picture to show, so a list needs no request
+per user: `source` is `upload` (`url` is the cacheable picture URL),
+`gravatar` (`url` is the Gravatar URL with `d=404`, so a missing Gravatar
+fails and the UI shows initials) or `initials` (no `url`). See
+[profile-settings.md](profile-settings.md#avatar-in-lists). The same object
+is on the server user list (`GET /api/servers/:id/user`, field `avatar`) and
+on audit entries (`actorAvatar`, user actors that still exist).
 
 `GET /api/users/:id/details` (`users.info.view`) returns one `UserDetails`.
 
@@ -186,15 +195,6 @@ Other users:
 paths without origin tracking (e.g. SFTP logins). `clientId`/`clientName` are
 set for OAuth2 client tokens. `current` marks the session making the request.
 
-### Server access overview
-
-`GET /api/users/:id/servers` (`users.perms.view`):
-
-```json
-{
-  "admin": false,
-  "allServers": false,
-  "globalScopes": ["login", "server.create"],
 ### Deleting a user and transferring their servers
 
 Upstream `DELETE /api/users/:id` drops the user's server access with the
@@ -223,6 +223,15 @@ does.
 Bulk delete takes the same option as `transferTo` in the body (see below).
 The UI shows the servers to move from `GET /api/users/:id/servers`.
 
+### Server access overview
+
+`GET /api/users/:id/servers` (`users.perms.view`):
+
+```json
+{
+  "admin": false,
+  "allServers": false,
+  "globalScopes": ["login", "server.create"],
   "servers": [{"serverId": "ab12cd34", "serverName": "Survival", "nodeId": 1,
                "nodeName": "node-1", "scopes": ["server.view", "server.console"]}]
 }
@@ -303,7 +312,8 @@ entry:
  "actorId": 1, "actorName": "admin", "actorClientId": "abc",
  "action": "user.status.change", "targetType": "user", "targetId": "4",
  "targetName": "alice", "ip": "192.0.2.4", "userAgent": "...", "success": true,
- "details": {"from": "active", "to": "suspended", "reason": "..."}}
+ "details": {"from": "active", "to": "suspended", "reason": "..."},
+ "actorAvatar": {"source": "initials"}}
 ```
 
 `GET /api/audit/actions` (`audit.view`) → distinct recorded action names, for

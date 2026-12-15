@@ -205,7 +205,7 @@ func getUserProfile(c *gin.Context) {
 }
 
 // @Summary Get a user's profile picture
-// @Description Serves the uploaded picture of a user (PNG or JPEG) with cache headers. 404 when the user has none or pictures are disabled; use the Gravatar URL then. Any logged-in user may load pictures, like the user lists show them. (Fugu addition)
+// @Description Serves the uploaded picture of a user (PNG or JPEG) with cache headers: the one uploaded in the web UI (user setting fugu.avatar with fugu.avatarSource "upload"), else the one uploaded through POST /api/self/avatar. 404 when the user has none or pictures are disabled; use the Gravatar URL then. Any logged-in user may load pictures, like the user lists show them. (Fugu addition)
 // @Produce png
 // @Produce jpeg
 // @Success 200 {file} binary
@@ -224,7 +224,7 @@ func getUserAvatar(c *gin.Context) {
 		return
 	}
 
-	avatar, err := (&services.Profile{DB: middleware.GetDatabase(c)}).GetAvatar(id)
+	avatar, err := services.ResolveAvatarImage(middleware.GetDatabase(c), id)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.AbortWithStatus(http.StatusNotFound)
 		return

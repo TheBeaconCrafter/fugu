@@ -201,11 +201,21 @@ func (us *User) detailViews(users []*models.User, adminSet map[uint]bool, t time
 		}
 	}
 
+	emails := make(map[uint]string, len(users))
+	for _, u := range users {
+		emails[u.ID] = u.Email
+	}
+	avatars, err := AvatarRefs(us.DB, emails)
+	if err != nil {
+		return nil, err
+	}
+
 	result := make([]*models.UserDetailView, len(users))
 	for k, u := range users {
 		v := models.NewUserDetailView(u, secs[u.ID], t)
 		v.Admin = adminSet[u.ID]
 		v.PasskeyCount = passkeys[u.ID]
+		v.Avatar = avatars[u.ID]
 		if r, ok := roles[u.ID]; ok {
 			v.Roles = r
 		}

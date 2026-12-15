@@ -164,6 +164,7 @@ models AuditLog.TargetName string json:"-" gorm:"column:target_name;not null;siz
 models AuditLog.TargetType string json:"-" gorm:"column:target_type;not null;size:50;default:'';index"
 models AuditLog.UserAgent string json:"-" gorm:"column:user_agent;not null;size:255;default:''"
 models AuditLogView.Action string json:"action"
+models AuditLogView.ActorAvatar *AvatarRef json:"actorAvatar,omitempty"
 models AuditLogView.ActorClientId string json:"actorClientId,omitempty"
 models AuditLogView.ActorId *uint json:"actorId"
 models AuditLogView.ActorName string json:"actorName"
@@ -291,6 +292,8 @@ models AutomationView.Variables map[string]string json:"variables"
 models AvatarInfo.GravatarUrl string json:"gravatarUrl"
 models AvatarInfo.Source string json:"source"
 models AvatarInfo.Url string json:"url"
+models AvatarRef.Source string json:"source"
+models AvatarRef.Url string json:"url,omitempty"
 models Backup.CreatedAt time.Time json:"createdAt"
 models Backup.FileName string json:"fileName" gorm:"NOT NULL;default='generic'"
 models Backup.ID uint json:"id" gorm:"column:id;primaryKey;autoIncrement"
@@ -426,10 +429,10 @@ models BulkUserRequest.Mode string json:"mode"
 models BulkUserRequest.Reason string json:"reason"
 models BulkUserRequest.RoleIds []uint json:"roleIds"
 models BulkUserRequest.Scopes []string json:"scopes"
+models BulkUserRequest.TransferTo uint json:"transferTo,omitempty"
 models BulkUserRequest.UserIds []uint json:"userIds"
 models BulkUserResponse.Failed int json:"failed"
 models BulkUserResponse.Results []*BulkUserResult json:"results"
-models BulkUserRequest.TransferTo uint json:"transferTo,omitempty"
 models BulkUserResponse.Succeeded int json:"succeeded"
 models BulkUserResult.Error *pufferpanel.Error json:"error,omitempty"
 models BulkUserResult.Id uint json:"id"
@@ -666,6 +669,7 @@ models UserDetailSearchResponse.(embedded) *pufferpanel.Metadata
 models UserDetailSearchResponse.Users []*UserDetailView json:"users"
 models UserDetailView.Admin bool json:"admin"
 models UserDetailView.AllowPasswordlessLogin bool json:"allowPasswordlessLogin"
+models UserDetailView.Avatar *AvatarRef json:"avatar,omitempty"
 models UserDetailView.CreatedAt time.Time json:"createdAt"
 models UserDetailView.Email string json:"email"
 models UserDetailView.FailedLoginCount int json:"failedLoginCount"
@@ -687,6 +691,7 @@ models UserEmailActionResponse.Error string json:"error,omitempty"
 models UserEmailActionResponse.ExpiresAt time.Time json:"expiresAt"
 models UserEmailActionResponse.Link string json:"link,omitempty"
 models UserEmailActionResponse.Sent bool json:"sent"
+models UserPermissionsView.Avatar *AvatarRef json:"avatar,omitempty"
 models UserPermissionsView.Email string json:"email"
 models UserPermissionsView.Scopes []*scopes.Scope json:"scopes"
 models UserPermissionsView.Username string json:"username,omitempty"
@@ -832,6 +837,9 @@ services AuditFilter.Success *bool
 services AuditFilter.TargetId string
 services AuditFilter.TargetType string
 services AuditFilter.Until *time.Time
+services AvatarImage.ContentType string
+services AvatarImage.Data []byte
+services AvatarImage.Hash string
 services Backup.DB *gorm.DB
 services BackupJobSearch.Kind string
 services BackupJobSearch.Page int
