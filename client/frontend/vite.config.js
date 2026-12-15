@@ -51,6 +51,12 @@ export default defineConfig({
       '/manifest.json': devProxy()
     }
   },
+  // pufferpanel-conditions loads its .wasm relative to its own module URL;
+  // pre-bundling moves the module into .vite/deps without the wasm file, so
+  // the dev server would answer with index.html instead.
+  optimizeDeps: {
+    exclude: ['pufferpanel-conditions']
+  },
   build: {
     sourcemap: true,
     chunkSizeWarningLimit: 550,
