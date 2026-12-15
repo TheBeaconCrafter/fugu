@@ -186,6 +186,37 @@ jobs:
           suggested-packages: |
             lib32gcc1
 
+      - name: Set up fugu build folder
+        run: |
+          mkdir -p FUGUBUILD/usr/sbin FUGUBUILD/usr/share/fugu FUGUBUILD/etc/fugu FUGUBUILD/lib/systemd/system FUGUBUILD/etc/apparmor.d
+          mkdir -p FUGUBUILD/var/lib/fugu/binaries FUGUBUILD/var/log/fugu FUGUBUILD/var/www/fugu
+          cp systemd/fugu/config.fugu.json FUGUBUILD/etc/fugu/config.json
+          cp build-artifacts/pufferpanel FUGUBUILD/usr/sbin/fugu
+          cp systemd/servicefiles/fugu.service FUGUBUILD/lib/systemd/system/fugu.service
+          cp systemd/servicefiles/fugu-apparmor.conf FUGUBUILD/etc/apparmor.d/fugu
+          install -m 0755 scripts/migrate-from-pufferpanel.sh scripts/rollback-to-pufferpanel.sh FUGUBUILD/usr/share/fugu/
+
+      - name: Build Package DEB AMD64 (fugu)
+        id: fugudebamd64
+        uses: pufferpanel/build-deb@master
+        with:
+          data-folder: FUGUBUILD
+          package: fugu
+          version: ${{ env.VERSION }}
+          license: Apache 2.0
+          architecture: amd64
+          maintainer: Fugu <fugu@localhost>
+          homepage: https://github.com/${{ github.repository }}
+          description: Game management server panel (personal fork of PufferPanel)
+          before-install: systemd/fugu/scripts/preinstall.sh
+          after-install: systemd/fugu/scripts/postinstall.sh
+          before-upgrade: systemd/fugu/scripts/preupgrade.sh
+          after-upgrade: systemd/fugu/scripts/postupgrade.sh
+          before-remove: systemd/fugu/scripts/preremove.sh
+          after-remove: systemd/fugu/scripts/postremove.sh
+          after-purge: systemd/fugu/scripts/purge.sh
+          extra-dpkg-args: '-Zxz'
+
       - name: Build Package RPM AMD64
         id: rpmamd64
         uses: pufferpanel/build-rpm@master
@@ -236,6 +267,12 @@ jobs:
         with:
           name: pufferpanel-${{ env.VERSION }}-1.x86_64.rpm
           path: ${{ steps.rpmamd64.outputs.file }}
+
+      - name: Publish Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fugu_${{ env.VERSION }}_amd64.deb
+          path: fugu_${{ env.VERSION }}_amd64.deb
 
   build-linux-arm64-binaries:
     name: Build Binaries - Linux ARM64
@@ -313,6 +350,37 @@ jobs:
           after-purge: systemd/scripts/purge.sh
           extra-dpkg-args: '-Zxz'
 
+      - name: Set up fugu build folder
+        run: |
+          mkdir -p FUGUBUILD/usr/sbin FUGUBUILD/usr/share/fugu FUGUBUILD/etc/fugu FUGUBUILD/lib/systemd/system FUGUBUILD/etc/apparmor.d
+          mkdir -p FUGUBUILD/var/lib/fugu/binaries FUGUBUILD/var/log/fugu FUGUBUILD/var/www/fugu
+          cp systemd/fugu/config.fugu.json FUGUBUILD/etc/fugu/config.json
+          cp build-artifacts/pufferpanel FUGUBUILD/usr/sbin/fugu
+          cp systemd/servicefiles/fugu.service FUGUBUILD/lib/systemd/system/fugu.service
+          cp systemd/servicefiles/fugu-apparmor.conf FUGUBUILD/etc/apparmor.d/fugu
+          install -m 0755 scripts/migrate-from-pufferpanel.sh scripts/rollback-to-pufferpanel.sh FUGUBUILD/usr/share/fugu/
+
+      - name: Build Package DEB ARM64 (fugu)
+        id: fugudebarm64
+        uses: pufferpanel/build-deb@master
+        with:
+          data-folder: FUGUBUILD
+          package: fugu
+          version: ${{ env.VERSION }}
+          license: Apache 2.0
+          architecture: arm64
+          maintainer: Fugu <fugu@localhost>
+          homepage: https://github.com/${{ github.repository }}
+          description: Game management server panel (personal fork of PufferPanel)
+          before-install: systemd/fugu/scripts/preinstall.sh
+          after-install: systemd/fugu/scripts/postinstall.sh
+          before-upgrade: systemd/fugu/scripts/preupgrade.sh
+          after-upgrade: systemd/fugu/scripts/postupgrade.sh
+          before-remove: systemd/fugu/scripts/preremove.sh
+          after-remove: systemd/fugu/scripts/postremove.sh
+          after-purge: systemd/fugu/scripts/purge.sh
+          extra-dpkg-args: '-Zxz'
+
       - name: Build Package RPM ARM64
         id: rpmarm64
         uses: pufferpanel/build-rpm@master
@@ -360,6 +428,12 @@ jobs:
         with:
           name: pufferpanel-${{ env.VERSION }}-1.aarch64.rpm
           path: ${{ steps.rpmarm64.outputs.file }}
+
+      - name: Publish Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fugu_${{ env.VERSION }}_arm64.deb
+          path: fugu_${{ env.VERSION }}_arm64.deb
 
   cleanup:
     runs-on: ubuntu-latest
