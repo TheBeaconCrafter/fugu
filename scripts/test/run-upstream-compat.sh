@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds an upstream PufferPanel ref and the current tree, then checks in a disposable golang container that
 # they can be mixed: databases upgrade and roll back both ways, a panel of one manages a node of the other
-# (HTTP, file manager, console/status/stats websocket), and PUFFER_*/FUGU_* variables work. Needs docker.
+# (HTTP, file manager, SFTP, console/status/stats websocket), and PUFFER_*/FUGU_* variables work. Needs docker.
 #
 #   scripts/test/run-upstream-compat.sh                       # against the fork point
 #   UPSTREAM_REF=v3.0.0 scripts/test/run-upstream-compat.sh   # any ref known to git

@@ -22,12 +22,17 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/pkg/sftp"
+	"golang.org/x/crypto/ssh"
 )
 
 type checker struct {
 	base   string
 	client *http.Client
 	jar    http.CookieJar
+
+	email    string
+	password string
 }
 
 func fail(format string, a ...any) {
@@ -83,7 +88,8 @@ func main() {
 	jar, _ := cookiejar.New(nil)
 	c := &checker{base: strings.TrimSuffix(os.Args[1], "/"), client: &http.Client{Jar: jar, Timeout: time.Minute}, jar: jar}
 
-	c.login(os.Args[2], os.Args[3])
+	c.email, c.password = os.Args[2], os.Args[3]
+	c.login()
 
 	switch os.Args[4] {
 	case "login":
@@ -108,8 +114,8 @@ func main() {
 }
 
 // login checks the session cookies, which the panel UI depends on
-func (c *checker) login(email, password string) {
-	c.call("POST", "/auth/login", map[string]string{"email": email, "password": password}, http.StatusOK)
+func (c *checker) login() {
+	c.call("POST", "/auth/login", map[string]string{"email": c.email, "password": c.password}, http.StatusOK)
 	u, _ := url.Parse(c.base)
 	names := map[string]bool{}
 	for _, cookie := range c.jar.Cookies(u) {
@@ -152,7 +158,7 @@ func (c *checker) createNode(output string) {
 	fmt.Printf("NODEID=%d\n", id)
 }
 
-// remoteServer creates a server on a remote node, uses the file manager, starts it and reads its console, status
+// remoteServer creates a server on a remote node, uses the file manager and SFTP, starts it and reads its console, status
 // and stats from the websocket the panel proxies from the node, then removes it again.
 func (c *checker) remoteServer(node string) {
 	const sid = "compat01"
@@ -177,6 +183,8 @@ func (c *checker) remoteServer(node string) {
 	if got := c.call("GET", "/api/servers/"+sid+"/file/hello.txt", nil, http.StatusOK); string(got) != "hello compat" {
 		fail("file content: %q", got)
 	}
+
+	c.sftpRead(sid, "hello.txt", "hello compat")
 
 	u, _ := url.Parse(c.base)
 	header := http.Header{}
@@ -248,4 +256,33 @@ func (c *checker) remoteServer(node string) {
 	c.call("POST", "/api/servers/"+sid+"/kill", nil, 0)
 	time.Sleep(time.Second)
 	c.call("DELETE", "/api/servers/"+sid, nil, 0)
+}
+
+// sftpRead reads a file over the node's SFTP server, which authenticates the user against the panel
+func (c *checker) sftpRead(sid, name, want string) {
+	sshConn, err := ssh.Dial("tcp", "127.0.0.1:5658", &ssh.ClientConfig{
+		User:            c.email + "#" + sid,
+		Auth:            []ssh.AuthMethod{ssh.Password(c.password)},
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		Timeout:         30 * time.Second,
+	})
+	if err != nil {
+		fail("sftp login: %s", err)
+	}
+	defer sshConn.Close()
+	client, err := sftp.NewClient(sshConn)
+	if err != nil {
+		fail("sftp session: %s", err)
+	}
+	defer client.Close()
+	f, err := client.Open(name)
+	if err != nil {
+		fail("sftp open %s: %s", name, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil || string(data) != want {
+		fail("sftp read %s: %q %v", name, data, err)
+	}
+	fmt.Printf("ok   sftp read %s on the node\n", name)
 }

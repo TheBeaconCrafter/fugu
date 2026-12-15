@@ -50,7 +50,7 @@ nodecfg() {
 	cat >"$1/config.json" <<EOF
 {"logs":"$1/logs","panel":{"enable":false},
  "daemon":{"data":{"root":"$1/data"},"sftp":{"host":"0.0.0.0:$3"},
-   "auth":{"url":"http://127.0.0.1:8080","clientId":"$4","clientSecret":"$5"}},
+   "auth":{"url":"http://127.0.0.1:8080/oauth2/token","clientId":"$4","clientSecret":"$5"}},
  "token":{"public":"http://127.0.0.1:8080/auth/publickey"},
  "web":{"host":"0.0.0.0:$2"},"security":{"disableUnshare":true}}
 EOF
@@ -164,8 +164,8 @@ if [ "$DB_DIALECT" = sqlite3 ]; then
 		rc=$?
 		check $rc "panel=$p node=$n: server on remote node, files, websocket"
 		if [ $rc -ne 0 ]; then
-			echo "--- panel log"; tail -20 "$D"/panel/logs/run-*.log
-			echo "--- node log"; tail -20 "$D"/node/logs/run-*.log
+			echo "--- panel logs"; tail -n 20 "$D"/panel/logs/*
+			echo "--- node logs"; tail -n 20 "$D"/node/logs/*
 		fi
 		stop "$NODE"
 		stop "$PANEL"
