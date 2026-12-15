@@ -7,6 +7,7 @@ import { NodeApi } from './nodes'
 import { ServerApi } from './servers'
 import { TemplateApi } from './templates'
 import { SettingsApi } from './settings'
+import { BeaconLabsApi } from './beaconlabs'
 
 export class ApiClient {
   _axios = null
@@ -35,6 +36,7 @@ export class ApiClient {
     this.user = new UserApi(this)
     this.template = new TemplateApi(this)
     this.settings = new SettingsApi(this)
+    this.beaconlabs = new BeaconLabsApi(this)
   }
 
   _handleError(e) {
