@@ -9,7 +9,7 @@ import Overlay from '@/components/ui/Overlay.vue'
 import Editor, { skipDownload } from './files/Editor.vue'
 import Upload from './files/Upload.vue'
 import TextField from '@/components/ui/TextField.vue'
-import { breadcrumbs, fileIcon, filesFromDataTransfer, isArchive, joinPath, sortFiles } from '@/utils/files'
+import { baseName, breadcrumbs, canDropInto, fileIcon, filesFromDataTransfer, INTERNAL_DRAG_TYPE, isArchive, isInternalDrag, isOsFileDrag, joinPath, moveTargets, resolveMovePath, sortFiles } from '@/utils/files'
 import { formatBytes, formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const { t, locale } = useI18n()
@@ -37,6 +37,13 @@ const archiveSelectedOpen = ref(false)
 const newItemName = ref('')
 const dragging = ref(false)
 const uploader = ref(null)
+// internal drag & drop move: paths being dragged and the hovered target key
+const dragSources = ref(null)
+const dropTarget = ref(null)
+const moveOpen = ref(false)
+const moveSubject = ref(null) // { sources: [paths], folder: bool }
+const moveInput = ref('')
+const moveError = ref('')
 let dragDepth = 0
 let requestId = 0
 
@@ -256,6 +263,7 @@ function contextActionsForFile(f) {
     actions.push({ icon: 'download', label: t('files.Download'), hotkey: 'd', action: () => download(f) })
   }
   if (canEdit && f.name !== '..') {
+    actions.push({ icon: 'file-move-to', label: t('files.Move'), hotkey: 'm', action: () => startMove(f) })
     actions.push({ icon: 'remove', label: t('files.Delete'), hotkey: 'Delete', class: 'action-delete', action: () => deleteFile(f) })
   }
   return actions
@@ -302,55 +310,251 @@ function toggleAll() {
 }
 
 // --- drag & drop upload ------------------------------------------------------
+// only files dragged in from the OS; row drags carry INTERNAL_DRAG_TYPE
 function hasFiles(e) {
-  return e.dataTransfer && [...(e.dataTransfer.types || [])].indexOf('Files') !== -1
+  return e.dataTransfer && isOsFileDrag(e.dataTransfer.types)
 }
 
 function onDragEnter(e) {
   if (!canEdit || !hasFiles(e)) return
+  e.preventDefault()
   dragDepth++
   dragging.value = true
 }
 
 function onDragOver(e) {
   if (!canEdit || !hasFiles(e)) return
+  e.preventDefault()
   e.dataTransfer.dropEffect = 'copy'
 }
 
-function onDragLeave() {
-  if (!canEdit) return
+function onDragLeave(e) {
+  if (!canEdit || !hasFiles(e)) return
   dragDepth = Math.max(0, dragDepth - 1)
   if (dragDepth === 0) dragging.value = false
 }
 
 async function onDrop(e) {
   if (!canEdit || !hasFiles(e)) return
+  e.preventDefault()
   dragDepth = 0
   dragging.value = false
   const entries = await filesFromDataTransfer(e.dataTransfer)
   if (uploader.value) await uploader.value.uploadEntries(entries)
+}
+
+// --- drag & drop move ----------------------------------------------------------
+function canDrag(f) {
+  return canEdit && f.name !== '..'
+}
+
+function onRowDragStart(e, f) {
+  if (!canDrag(f)) {
+    e.preventDefault()
+    return
+  }
+  const names = f.isSelected && selection.value.length > 0 ? selection.value.map(s => s.name) : [f.name]
+  dragSources.value = names.map(n => joinPath(currentPath.value, n))
+  e.dataTransfer.effectAllowed = 'move'
+  e.dataTransfer.setData(INTERNAL_DRAG_TYPE, JSON.stringify(dragSources.value))
+  e.dataTransfer.setData('text/plain', dragSources.value.join('\n'))
+  if (names.length > 1 && typeof e.dataTransfer.setDragImage === 'function') {
+    const ghost = document.createElement('div')
+    ghost.className = 'file-drag-ghost'
+    ghost.textContent = t('files.MoveItems', { n: names.length }, names.length)
+    document.getElementById('root').appendChild(ghost)
+    e.dataTransfer.setDragImage(ghost, -8, -8)
+    setTimeout(() => ghost.remove(), 0)
+  }
+}
+
+function onRowDragEnd() {
+  dragSources.value = null
+  dropTarget.value = null
+}
+
+// target folder (relative to the server root) of a row, or null for files
+function rowTargetPath(f) {
+  if (f.isFile) return null
+  if (f.name === '..') return joinPath(currentPath.value.slice(0, -1))
+  return joinPath(currentPath.value, f.name)
+}
+
+function crumbTargetPath(depth) {
+  return joinPath(currentPath.value.slice(0, depth))
+}
+
+function onTargetDragOver(e, key, target) {
+  if (!e.dataTransfer || !isInternalDrag(e.dataTransfer.types) || !dragSources.value) return
+  if (target === null || !canDropInto(dragSources.value, target)) {
+    e.dataTransfer.dropEffect = 'none'
+    if (dropTarget.value === key) dropTarget.value = null
+    return
+  }
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'move'
+  dropTarget.value = key
+}
+
+function onTargetDragLeave(e, key) {
+  if (dropTarget.value !== key) return
+  if (e.relatedTarget && e.currentTarget.contains(e.relatedTarget)) return
+  dropTarget.value = null
+}
+
+async function onTargetDrop(e, target) {
+  if (!e.dataTransfer || !isInternalDrag(e.dataTransfer.types)) return
+  e.preventDefault()
+  e.stopPropagation()
+  const sources = dragSources.value
+  onRowDragEnd()
+  if (!sources || target === null || !canDropInto(sources, target)) return
+  await runMoves(moveTargets(sources, target))
+}
+
+// moves one by one; returns the number of moved items
+async function runMoves(moves, { overwrite = false, confirmOverwrite = false } = {}) {
+  let moved = 0
+  loading.value = true
+  try {
+    for (const m of moves) {
+      try {
+        await props.server.moveFile(m.from, m.to, overwrite)
+        moved++
+      } catch (e) {
+        const status = e && e.status
+        if (status === 501) {
+          toast.error(t('files.MoveNotSupported'))
+          break
+        } else if (status === 409 && confirmOverwrite) {
+          askOverwrite(m)
+        } else if (status === 409) {
+          toast.error(t('files.MoveTargetExists', { name: '/' + m.to }))
+        } else if (status === 400 || status === 404) {
+          toast.error(t('files.MoveFailed', { name: baseName(m.from) }))
+        } else {
+          // other errors were already reported by the api client
+          break
+        }
+      }
+    }
+  } finally {
+    loading.value = false
+    if (moved > 0) {
+      toast.success(t('files.Moved', { n: moved }, moved))
+      deselectAll()
+      await refresh()
+    }
+  }
+  return moved
+}
+
+function askOverwrite(move) {
+  events.emit(
+    'confirm',
+    t('files.MoveConfirmOverwrite', { name: '/' + move.to }),
+    {
+      text: t('files.MoveOverwrite'),
+      icon: 'check',
+      color: 'error',
+      action: () => runMoves([move], { overwrite: true })
+    },
+    {
+      color: 'primary'
+    }
+  )
+}
+
+// keyboard alternative: "Move or rename" in the row menu (full new path) and
+// "Move selected" in the selection toolbar (target folder)
+function startMove(f) {
+  const from = joinPath(currentPath.value, f.name)
+  moveSubject.value = { sources: [from], folder: false, name: f.name }
+  moveInput.value = '/' + from
+  moveError.value = ''
+  moveOpen.value = true
+}
+
+function startMoveSelected() {
+  moveSubject.value = { sources: selection.value.map(f => joinPath(currentPath.value, f.name)), folder: true }
+  moveInput.value = '/' + getCurrentPath()
+  moveError.value = ''
+  moveOpen.value = true
+}
+
+async function submitMove() {
+  const subject = moveSubject.value
+  if (!subject) return
+  const input = moveInput.value.trim()
+  let moves
+  if (subject.folder) {
+    const isRoot = /^\/+$/.test(input)
+    const target = isRoot ? '' : resolveMovePath(getCurrentPath(), input)
+    if (target === null) {
+      moveError.value = t('files.MoveInvalidPath')
+      return
+    }
+    if (!canDropInto(subject.sources, target)) {
+      moveError.value = t('files.MoveInvalidTarget')
+      return
+    }
+    moves = moveTargets(subject.sources, target)
+  } else {
+    const from = subject.sources[0]
+    const to = resolveMovePath(getCurrentPath(), input)
+    if (to === from) {
+      // unchanged: nothing to do
+      moveOpen.value = false
+      return
+    }
+    if (to === null || to.startsWith(from + '/')) {
+      moveError.value = t('files.MoveInvalidPath')
+      return
+    }
+    moves = [{ from, to }]
+  }
+  moveOpen.value = false
+  await runMoves(moves, { confirmOverwrite: !subject.folder })
 }
 </script>
 
 <template>
   <section
     v-hotkey="'Control+a'"
-    :class="['card', 'file-manager', dragging ? 'is-dragging' : '']"
+    :class="['card', 'file-manager', dragging ? 'is-dragging' : '', dragSources ? 'is-moving' : '']"
     @hotkey="selectAll()"
-    @dragenter.prevent="onDragEnter"
-    @dragover.prevent="onDragOver"
+    @dragenter="onDragEnter"
+    @dragover="onDragOver"
     @dragleave="onDragLeave"
-    @drop.prevent="onDrop"
+    @drop="onDrop"
   >
     <div class="file-toolbar">
       <nav class="file-breadcrumbs" :aria-label="t('files.Path')">
         <ol>
           <li>
-            <button type="button" class="crumb crumb-root" :aria-label="t('files.Root')" :data-tooltip="t('files.Root')" @click="goToDepth(0)"><icon name="server-root" /></button>
+            <button
+              type="button"
+              :class="['crumb', 'crumb-root', dropTarget === 'crumb:0' ? 'is-drop-target' : '']"
+              :aria-label="t('files.Root')"
+              :data-tooltip="dragSources ? null : t('files.Root')"
+              @click="goToDepth(0)"
+              @dragover="onTargetDragOver($event, 'crumb:0', crumbTargetPath(0))"
+              @dragleave="onTargetDragLeave($event, 'crumb:0')"
+              @drop="onTargetDrop($event, crumbTargetPath(0))"
+            ><icon name="server-root" /></button>
           </li>
           <li v-for="crumb in crumbs" :key="crumb.depth">
             <icon name="path-separator" class="crumb-separator" />
-            <button v-if="crumb.depth < crumbs.length" type="button" class="crumb" @click="goToDepth(crumb.depth)" v-text="crumb.name" />
+            <button
+              v-if="crumb.depth < crumbs.length"
+              type="button"
+              :class="['crumb', dropTarget === 'crumb:' + crumb.depth ? 'is-drop-target' : '']"
+              @click="goToDepth(crumb.depth)"
+              @dragover="onTargetDragOver($event, 'crumb:' + crumb.depth, crumbTargetPath(crumb.depth))"
+              @dragleave="onTargetDragLeave($event, 'crumb:' + crumb.depth)"
+              @drop="onTargetDrop($event, crumbTargetPath(crumb.depth))"
+              v-text="crumb.name"
+            />
             <span v-else class="crumb crumb-current" aria-current="page" v-text="crumb.name" />
           </li>
         </ol>
@@ -365,6 +569,7 @@ async function onDrop(e) {
       </div>
       <div v-else class="file-actions file-selection-actions">
         <span class="selection-count" v-text="t('files.Selected', undefined, selection.length)" />
+        <btn v-if="canEdit" v-hotkey="'f s m'" variant="icon" :tooltip="t('files.MoveSelected', undefined, selection.length)" :aria-label="t('files.MoveSelected', undefined, selection.length)" @click="startMoveSelected()"><icon name="file-move-to" /></btn>
         <btn v-if="canEdit" v-hotkey="'f s a'" variant="icon" :tooltip="t('files.ArchiveSelected')" :aria-label="t('files.ArchiveSelected')" @click="newItemName = ''; archiveSelectedOpen = true"><icon name="archive" /></btn>
         <btn v-if="canEdit" v-hotkey="'f s d'" variant="icon" :tooltip="t('files.DeleteSelected', undefined, selection.length)" :aria-label="t('files.DeleteSelected', undefined, selection.length)" @click="deleteSelected()"><icon name="remove" /></btn>
         <btn v-hotkey="'Escape'" variant="icon" :tooltip="t('files.DeselectAll')" :aria-label="t('files.DeselectAll')" @click="deselectAll()"><icon name="close" /></btn>
@@ -391,8 +596,14 @@ async function onDrop(e) {
           :ref="trackFileEl(index)"
           role="row"
           tabindex="0"
-          :class="['file-row', 'file', file.isFile ? 'is-file' : 'is-folder', file.isSelected ? 'selected' : '']"
+          :class="['file-row', 'file', file.isFile ? 'is-file' : 'is-folder', file.isSelected ? 'selected' : '', dropTarget === 'row:' + file.name ? 'is-drop-target' : '', dragSources && dragSources.indexOf(joinPath(currentPath, file.name)) !== -1 ? 'is-drag-source' : '']"
+          :draggable="canDrag(file) ? 'true' : 'false'"
           @click="openFile(file)"
+          @dragstart="onRowDragStart($event, file)"
+          @dragend="onRowDragEnd"
+          @dragover="onTargetDragOver($event, 'row:' + file.name, rowTargetPath(file))"
+          @dragleave="onTargetDragLeave($event, 'row:' + file.name)"
+          @drop="onTargetDrop($event, rowTargetPath(file))"
           @keydown.enter="openFile(file)"
           @keydown.space.prevent="file.name !== '..' && (file.isSelected = !file.isSelected)"
         >
@@ -454,6 +665,14 @@ async function onDrop(e) {
         <text-field v-model="newItemName" autofocus />
         <div class="form-actions">
           <btn color="primary" :disabled="!newItemName || newItemName.trim() === ''" @click="createFolder()"><icon name="check" />{{ t('files.CreateFolder') }}</btn>
+        </div>
+      </form>
+    </overlay>
+    <overlay v-model="moveOpen" closable :title="moveSubject && moveSubject.folder ? t('files.MoveSelectedTitle', undefined, moveSubject.sources.length) : t('files.MoveTitle', { name: moveSubject ? moveSubject.name : '' })">
+      <form class="file-move-form" @submit.prevent="submitMove()">
+        <text-field v-model="moveInput" autofocus :error="moveError" :hint="moveSubject && moveSubject.folder ? t('files.MoveFolderHint') : t('files.MovePathHint')" @update:model-value="moveError = ''" />
+        <div class="form-actions">
+          <btn color="primary" :disabled="!moveInput || moveInput.trim() === ''" @click="submitMove()"><icon name="check" />{{ t('files.MoveSubmit') }}</btn>
         </div>
       </form>
     </overlay>

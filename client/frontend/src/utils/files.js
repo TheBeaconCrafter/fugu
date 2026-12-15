@@ -44,7 +44,8 @@ export function breadcrumbs(segments) {
 
 // Collects files from a drop event. Uses the entries API when available so
 // dropped folders are walked recursively; every result has a relative path.
-// returns [{ file: File, path: 'dir/file.txt' }]
+// Empty folders come back as { path, directory: true } so they are created too.
+// returns [{ file: File, path: 'dir/file.txt' } | { path: 'dir/empty', directory: true }]
 export async function filesFromDataTransfer(dataTransfer) {
   if (!dataTransfer) return []
   const items = dataTransfer.items ? [...dataTransfer.items] : []
@@ -66,21 +67,91 @@ async function walkEntry(entry, prefix, out) {
   } else if (entry.isDirectory) {
     const reader = entry.createReader()
     let batch
+    let empty = true
     do {
       batch = await new Promise((resolve, reject) => reader.readEntries(resolve, reject))
+      if (batch.length > 0) empty = false
       for (const child of batch) await walkEntry(child, prefix + entry.name + '/', out)
     } while (batch.length > 0)
+    if (empty) out.push({ path: prefix + entry.name, directory: true })
   }
 }
 
 // parent folders (relative, deepest last) that need to exist for the given
-// relative file paths, e.g. ['a/b/c.txt'] -> ['a', 'a/b']
-export function foldersFor(paths) {
+// relative file paths, e.g. ['a/b/c.txt'] -> ['a', 'a/b']; extra folders
+// (empty dropped folders) are created including themselves
+export function foldersFor(paths, folders = []) {
   const set = new Set()
+  const add = (parts) => {
+    for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/'))
+  }
   for (const p of paths) {
     const parts = p.split('/')
     parts.pop()
-    for (let i = 1; i <= parts.length; i++) set.add(parts.slice(0, i).join('/'))
+    add(parts)
   }
+  for (const f of folders) add(f.split('/').filter(Boolean))
   return [...set].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
+}
+
+// --- moving files -------------------------------------------------------------
+
+// dataTransfer type that marks drags of rows inside the file manager, so they
+// are never mistaken for files dragged in from the OS
+export const INTERNAL_DRAG_TYPE = 'application/x-fugu-files'
+
+export function isInternalDrag(types) {
+  return [...(types || [])].indexOf(INTERNAL_DRAG_TYPE) !== -1
+}
+
+export function isOsFileDrag(types) {
+  const list = [...(types || [])]
+  return list.indexOf('Files') !== -1 && list.indexOf(INTERNAL_DRAG_TYPE) === -1
+}
+
+export function parentPath(path) {
+  const i = path.lastIndexOf('/')
+  return i === -1 ? '' : path.substring(0, i)
+}
+
+export function baseName(path) {
+  return path.substring(path.lastIndexOf('/') + 1)
+}
+
+// true when every source path (relative to the server root) can be moved
+// into the folder `target` ('' is the root): not onto itself, not into its
+// own descendant and not where it already is
+export function canDropInto(sources, target) {
+  if (!Array.isArray(sources) || sources.length === 0) return false
+  return sources.every(src => {
+    if (!src) return false
+    if (src === target) return false
+    if (target.startsWith(src + '/')) return false
+    return parentPath(src) !== target
+  })
+}
+
+// [{ from, to }] for moving the sources into the folder `target`
+export function moveTargets(sources, target) {
+  return sources.map(from => ({ from, to: joinPath([target], baseName(from)) }))
+}
+
+// Resolves what the user typed in the move dialog: absolute ("/a/b") from the
+// server root, otherwise relative to `currentDir`. "." and ".." are resolved;
+// returns null for an empty result or one that leaves the server root.
+export function resolveMovePath(currentDir, input) {
+  if (typeof input !== 'string') return null
+  const value = input.trim()
+  if (value === '') return null
+  const parts = value.startsWith('/') ? [] : (currentDir || '').split('/').filter(Boolean)
+  for (const seg of value.split('/')) {
+    if (seg === '' || seg === '.') continue
+    if (seg === '..') {
+      if (parts.length === 0) return null
+      parts.pop()
+    } else {
+      parts.push(seg)
+    }
+  }
+  return parts.length === 0 ? null : parts.join('/')
 }

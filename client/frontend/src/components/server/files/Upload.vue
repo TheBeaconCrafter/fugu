@@ -39,9 +39,9 @@ function base(rel) {
   return [props.path, rel].filter(p => p !== '').join('/')
 }
 
-async function prepareFolders(relPaths) {
+async function prepareFolders(relPaths, extraFolders) {
   uploadState.value = { state: 'create folders' }
-  for (const folder of foldersFor(relPaths)) {
+  for (const folder of foldersFor(relPaths, extraFolders)) {
     const full = base(folder)
     const type = await props.server.fileExists(full)
     if (type === 'file') throw `${full} exists as file`
@@ -54,14 +54,17 @@ function onUploadProgress(event) {
   if (file) file.progress = Math.min(event.loaded, file.size)
 }
 
-// entries: [{ file: File, path: 'relative/path/name.ext' }]
-async function uploadEntries(entries) {
-  if (!entries || entries.length === 0) return
+// entries: [{ file: File, path: 'relative/path/name.ext' }], plus
+// { path, directory: true } for empty folders that should be created
+async function uploadEntries(all) {
+  if (!all || all.length === 0) return
+  const entries = all.filter(e => !e.directory)
+  const emptyFolders = all.filter(e => e.directory).map(e => e.path)
   uploadState.value = { state: 'preparing' }
   uploading.value = true
   let failed = false
   try {
-    if (entries.some(e => e.path.indexOf('/') !== -1)) await prepareFolders(entries.map(e => e.path))
+    if (emptyFolders.length > 0 || entries.some(e => e.path.indexOf('/') !== -1)) await prepareFolders(entries.map(e => e.path), emptyFolders)
     uploadState.value = {
       state: 'upload files',
       current: 0,

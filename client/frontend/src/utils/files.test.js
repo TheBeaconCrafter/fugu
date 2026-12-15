@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { breadcrumbs, fileIcon, filesFromDataTransfer, foldersFor, isArchive, joinPath, sortFiles } from './files'
+import { baseName, breadcrumbs, canDropInto, fileIcon, filesFromDataTransfer, foldersFor, INTERNAL_DRAG_TYPE, isArchive, isInternalDrag, isOsFileDrag, joinPath, moveTargets, parentPath, resolveMovePath, sortFiles } from './files'
 
 describe('isArchive', () => {
   it.each([
@@ -93,5 +93,86 @@ describe('filesFromDataTransfer', () => {
 
   it('handles a missing data transfer', async () => {
     expect(await filesFromDataTransfer(null)).toEqual([])
+  })
+})
+
+describe('filesFromDataTransfer empty folders', () => {
+  it('returns empty dropped folders as directory entries', async () => {
+    const dirEntry = (name, children) => {
+      let done = false
+      return { isDirectory: true, name, createReader: () => ({ readEntries: (ok) => { ok(done ? [] : children); done = true } }) }
+    }
+    const res = await filesFromDataTransfer({ items: [{ kind: 'file', webkitGetAsEntry: () => dirEntry('logs', [dirEntry('old', [])]) }], files: [] })
+    expect(res).toEqual([{ path: 'logs/old', directory: true }])
+  })
+
+  it('creates empty folders and their parents', () => {
+    expect(foldersFor(['a/x.txt'], ['b/c', 'a'])).toEqual(['a', 'b', 'b/c'])
+  })
+})
+
+describe('drag types', () => {
+  it('tells internal row drags from OS file drags', () => {
+    expect(isOsFileDrag(['Files'])).toBe(true)
+    expect(isOsFileDrag(['Files', INTERNAL_DRAG_TYPE])).toBe(false)
+    expect(isOsFileDrag(['text/plain'])).toBe(false)
+    expect(isOsFileDrag(undefined)).toBe(false)
+    expect(isInternalDrag([INTERNAL_DRAG_TYPE, 'text/plain'])).toBe(true)
+    expect(isInternalDrag(['Files'])).toBe(false)
+  })
+})
+
+describe('parentPath / baseName', () => {
+  it.each([
+    ['a.txt', '', 'a.txt'],
+    ['dir/sub/a.txt', 'dir/sub', 'a.txt'],
+    ['dir', '', 'dir']
+  ])('%s', (path, parent, base) => {
+    expect(parentPath(path)).toBe(parent)
+    expect(baseName(path)).toBe(base)
+  })
+})
+
+describe('canDropInto', () => {
+  it.each([
+    [['a.txt'], 'dir', true],
+    [['dir/a.txt'], '', true],
+    [['dir/a.txt'], 'dir', false], // already there
+    [['a.txt'], '', false], // already in root
+    [['dir'], 'dir', false], // onto itself
+    [['dir'], 'dir/sub', false], // into its own descendant
+    [['dir'], 'dir2', true], // a sibling sharing the prefix
+    [['a.txt', 'dir'], 'dir', false], // one source is the target
+    [['a.txt', 'b.txt'], 'other', true],
+    [[], 'dir', false],
+    [undefined, 'dir', false]
+  ])('%o -> %s', (sources, target, expected) => {
+    expect(canDropInto(sources, target)).toBe(expected)
+  })
+})
+
+describe('moveTargets', () => {
+  it('keeps the names and joins them onto the target folder', () => {
+    expect(moveTargets(['dir/a.txt', 'b'], 'other/x')).toEqual([
+      { from: 'dir/a.txt', to: 'other/x/a.txt' },
+      { from: 'b', to: 'other/x/b' }
+    ])
+    expect(moveTargets(['dir/a.txt'], '')).toEqual([{ from: 'dir/a.txt', to: 'a.txt' }])
+  })
+})
+
+describe('resolveMovePath', () => {
+  it.each([
+    ['dir', 'new.txt', 'dir/new.txt'],
+    ['dir', '/new.txt', 'new.txt'],
+    ['dir/sub', '../x/a.txt', 'dir/x/a.txt'],
+    ['', './a//b/', 'a/b'],
+    ['dir', '..', null],
+    ['', '../a', null],
+    ['dir', '   ', null],
+    ['dir', '/', null],
+    ['dir', undefined, null]
+  ])('%s + %s', (dir, input, expected) => {
+    expect(resolveMovePath(dir, input)).toBe(expected)
   })
 })

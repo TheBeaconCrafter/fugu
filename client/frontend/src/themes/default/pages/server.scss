@@ -767,6 +767,38 @@ html[dir="rtl"] .power-menu-list {
   }
 }
 
+// drag & drop move: the hovered folder (row or crumb) gets the accent tint
+// and a 1px inset ring; the dragged rows fade
+.file-body .file-row.is-drop-target,
+.file-breadcrumbs .crumb.is-drop-target {
+  background-color: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--fg);
+}
+
+.file-body .file-row.is-drag-source {
+  opacity: 0.5;
+}
+
+// while moving, hovering doesn't highlight rows that are no target
+.file-manager.is-moving .file-body .file-row:hover:not(.is-drop-target) {
+  background-color: transparent;
+}
+
+.file-drag-ghost {
+  position: fixed;
+  top: -1000px;
+  left: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
 .file-skeleton .file-row {
   grid-template-columns: 1fr;
 }
