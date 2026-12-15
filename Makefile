@@ -76,3 +76,29 @@ test: test-go ## Run all tests
 .PHONY: test-go
 test-go: client/frontend/dist/index.html ## Run Go vet and tests inside Docker (golang image)
 	$(GO_DOCKER) sh -c 'go vet ./... && go test ./...'
+
+## ---- packages ------------------------------------------------------------
+
+PKG_GO_IMAGE ?= golang:1.27-bookworm
+NFPM_IMAGE   ?= goreleaser/nfpm:v2.49.2
+PKG_ARCHES   ?= amd64 arm64
+PKG_FORMATS  ?= deb rpm
+PKG_VERSION  ?= $(shell packaging/version.sh)
+PKG_HASH     ?= $(shell git rev-parse --short=8 HEAD 2>/dev/null || echo unknown)
+
+.PHONY: packages
+packages: client/frontend/dist/index.html ## Build the fugu .deb and .rpm for amd64 and arm64 into out/ (Docker, nfpm)
+	docker run --rm \
+		-v "$(CURDIR)":/src -v pp-gomod:/go/pkg/mod -v pp-gocache:/root/.cache/go-build -w /src \
+		-e VERSION="$(PKG_VERSION)" -e HASH="$(PKG_HASH)" -e ARCHES="$(PKG_ARCHES)" \
+		$(PKG_GO_IMAGE) sh packaging/build-binaries.sh
+	@set -e; for arch in $(PKG_ARCHES); do for fmt in $(PKG_FORMATS); do \
+		echo "### fugu $(PKG_VERSION) $$arch $$fmt"; \
+		docker run --rm -v "$(CURDIR)":/src -w /src -e VERSION="$(PKG_VERSION)" -e ARCH="$$arch" \
+			$(NFPM_IMAGE) pkg -f packaging/nfpm.yaml -p "$$fmt" -t out/; \
+	done; done
+	@ls -l out/*.deb out/*.rpm
+
+.PHONY: test-packages
+test-packages: client/frontend/dist/index.html ## Install/upgrade/remove the packages in debian, ubuntu, fedora and rocky containers
+	bash scripts/tests/packages.sh
