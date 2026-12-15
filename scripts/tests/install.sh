@@ -123,6 +123,10 @@ docker run --rm -v "$repo":/src -w /src -e ARCH="$ARCH" -e RPM_ARCH="$RPM_ARCH" 
 	export GPG_KEY_ID=test@fugu.invalid REPO_URL=http://fugu-install-server:8000/repo
 	pk=$WORK/pkgs
 	packaging/repo/build-repo.sh "$WORK/www/repo-old" "$pk/fugu_${OLD_VERSION}-1_${ARCH}.deb" "$pk/fugu-${OLD_VERSION}-1.${RPM_ARCH}.rpm"
+	# backdate the old site: both builds can finish within one second, and the test web
+	# server only sends second-precision Last-Modified, so apt would answer "Hit" (not
+	# modified) for the new index and never see the new version
+	find "$WORK/www/repo-old" -exec touch -h -d "@$(($(date +%s) - 3600))" {} +
 	# a second run on the same site adds the new version, like CI on the next tag
 	cp -a "$WORK/www/repo-old" "$WORK/www/repo-new"
 	packaging/repo/build-repo.sh "$WORK/www/repo-new" "$pk/fugu_${NEW_VERSION}-1_${ARCH}.deb" "$pk/fugu-${NEW_VERSION}-1.${RPM_ARCH}.rpm"
