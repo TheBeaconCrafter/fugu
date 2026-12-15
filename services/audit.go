@@ -37,7 +37,7 @@ func (as *Audit) Search(f AuditFilter) ([]*models.AuditLogView, int64, error) {
 	}
 	if f.Action != "" {
 		if len(f.Action) > 1 && f.Action[len(f.Action)-1] == '*' {
-			query = query.Where("action LIKE ? ESCAPE '\\'", likeEscape(f.Action[:len(f.Action)-1])+"%")
+			query = query.Where("action LIKE ? ESCAPE '!'", likeEscape(f.Action[:len(f.Action)-1])+"%")
 		} else {
 			query = query.Where("action = ?", f.Action)
 		}

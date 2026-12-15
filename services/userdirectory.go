@@ -43,8 +43,10 @@ func IsValidUserSort(sort string) bool {
 	return ok
 }
 
+// likeEscape escapes LIKE wildcards with "!" (use ESCAPE '!'). A backslash would need different quoting on MySQL
+// than on SQLite and PostgreSQL, "!" is portable.
 func likeEscape(s string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	r := strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
 	return r.Replace(s)
 }
 
@@ -66,7 +68,7 @@ func (us *User) SearchDetails(f UserFilter) ([]*models.UserDetailView, int64, er
 
 	if q := strings.TrimSpace(f.Query); q != "" {
 		pattern := "%" + likeEscape(q) + "%"
-		query = query.Where("(users.username LIKE ? ESCAPE '\\' OR users.email LIKE ? ESCAPE '\\')", pattern, pattern)
+		query = query.Where("(users.username LIKE ? ESCAPE '!' OR users.email LIKE ? ESCAPE '!')", pattern, pattern)
 	}
 	if u := strings.ReplaceAll(f.Username, "*", "%"); u != "" && u != "%" {
 		query = query.Where("users.username LIKE ?", u)
@@ -234,7 +236,9 @@ func (us *User) ServerAccess(userId uint) (*models.UserServerAccessResponse, err
 	byServer := map[string]*models.Permissions{}
 	for _, p := range all {
 		if p.ServerIdentifier == nil || *p.ServerIdentifier == "" {
-			resp.GlobalScopes = p.Scopes
+			if p.Scopes != nil {
+				resp.GlobalScopes = p.Scopes
+			}
 			continue
 		}
 		serverIds = append(serverIds, *p.ServerIdentifier)
@@ -256,10 +260,12 @@ func (us *User) ServerAccess(userId uint) (*models.UserServerAccessResponse, err
 			ServerName: s.Name,
 			Scopes:     byServer[s.Identifier].Scopes,
 		}
-		if s.RawNodeID != nil {
-			view.NodeId = *s.RawNodeID
-			view.NodeName = s.Node.Name
+		if view.Scopes == nil {
+			view.Scopes = []*scopes.Scope{}
 		}
+		//servers on the local node have no node_id; AfterFind fills in the local node then
+		view.NodeId = s.Node.ID
+		view.NodeName = s.Node.Name
 		resp.Servers = append(resp.Servers, view)
 	}
 	return resp, nil
