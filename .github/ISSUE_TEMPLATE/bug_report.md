@@ -7,9 +7,8 @@ assignees: ''
 
 ---
 
-Please use our [Discord](https://discord.gg/v8dz49e) for issues, questions, or help with installation or configuration of PufferPanel.
-This issue tracker is only for confirmed bug reports. Please consider joining our Discord and asking there before opening an issue here.
-Please delete these 3 lines before submitting your issue.
+Please report Fugu bugs here, not to the PufferPanel team. Security problems: see SECURITY.md instead of opening a public issue.
+Please delete these 2 lines before submitting your issue.
 
 **Describe the bug**
 A clear and concise description of what the bug is.
@@ -37,6 +36,11 @@ If applicable, add screenshots to help explain your problem.
  - OS: [e.g. iOS8.1]
  - Browser [e.g. stock browser, safari]
  - Version [e.g. 22]
+
+**Fugu version and environment**
+ - Fugu version (`fugu version`):
+ - Host OS / install method (Debian package, Docker, source):
+ - Migrated from PufferPanel? (yes/no, which version):
 
 **Additional context**
 Add any other context about the problem here.

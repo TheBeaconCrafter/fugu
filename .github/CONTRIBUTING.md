@@ -1,23 +1,50 @@
-# Contributing to PufferPanel
+# Contributing to Fugu
 
-We welcome any contributions to PufferPanel, whether in the form of bug reports, feature suggestions, and even code submissions. When submitting any of those, please follow this documentation to help speed up the process.
+Fugu is a personal-use fork of [PufferPanel](https://github.com/pufferpanel/pufferpanel).
+Bug reports, ideas and pull requests are welcome, but it is maintained in spare
+time with no support guarantees.
 
-# Reporting Bugs
+**Please report Fugu problems here, not to the PufferPanel team.** Upstream
+does not support Fugu. If a bug also happens on an unmodified PufferPanel
+install, it is worth reporting upstream too, following their guidelines.
 
-A bug is when the software does not behave in a way that is expected. It is **not** invalid configurations which render the panel broken.
+# Reporting bugs
 
-If you believe you have located a bug, please report it to the [Bug Tracker](https://github.com/PufferPanel/PufferPanel/issues).
+A bug is when the software does not behave as expected. A configuration that
+leaves the panel broken is **not** a bug.
 
-**Please make sure there is not an issue for your specific bug already!** If you find that someone else has reported a bug you have, please comment on that issue stating you have replicated that bug. Do not make a new issue.
+Report bugs on the fork's [issue tracker](https://github.com/TheBeaconCrafter/pufferpanel/issues). Check that the bug has
+not already been reported; if it has, add your details to the existing issue
+instead of opening a new one.
 
-When submitting those bugs, follow these standards:
-* The title of the issue should **clearly** and **quickly** explain the issue. A good title would be "Cannot delete IPs from node if it has 2 or more ports".
-* The description should contain the following information
-  * A complete description of the problem. This should explain what you expect the panel to do and what the panel actually did.
-  * Steps to reproduce the bug. It is hard to figure out what the bug truly is if we cannot do it ourselves.
+A good bug report has:
+* A title that **clearly** and **quickly** explains the problem, for example
+  "Cannot delete IPs from node if it has 2 or more ports".
+* A description with:
+  * What you expected to happen and what actually happened.
+  * Steps to reproduce.
+  * The Fugu version (`fugu version`), OS, and whether you migrated from
+    PufferPanel.
 
-# How to Contribute
+Security problems: do **not** open a public issue, see [SECURITY.md](../SECURITY.md).
 
-When submitting new code to the panel, you **must** follow both the standards outlined later in this documentation, along with the following:
-* All PRs must contain a reference to an **existing** issue. If there is no issue for your PR to reference, then create a new issue, following the guidelines above.
-* PRs may only contain **1** feature or enhancement. Kitchen sinks will be throw out the window.
+# How to contribute code
+
+Read [AGENTS.md](../AGENTS.md) first. It covers the architecture, how to build
+and test, and the rules below in more detail.
+
+* **Compatibility comes first.** The HTTP API, OAuth2 flow, websocket messages,
+  database schema and migrations, server/template JSON formats, `config.json`
+  keys and on-disk data layout must stay compatible with upstream PufferPanel
+  v3. You can add things; you can't remove or rename them.
+* **One change per PR.** PRs should hold **1** feature, fix or enhancement.
+  Kitchen-sink PRs will be sent back.
+* **Tests.** Behaviour changes need tests (Go: table-driven `*_test.go`;
+  frontend logic: vitest).
+* **Commit messages** use `type(optional-scope): short description`, for
+  example `fix(sftp): handle empty path`. Types: feat, fix, docs, perf,
+  refactor, test, build, ci, chore, style.
+* **Licensing.** Contributions are made under the Apache License 2.0. Keep
+  existing copyright and license headers, don't use PufferPanel logos or
+  trademarks as Fugu branding, and add a line to [FORK.md](../FORK.md) for
+  notable changes to upstream behaviour.
