@@ -46,7 +46,11 @@ func (ss *Session) createWithOrigin(session *models.Session, origin SessionOrigi
 		return "", err
 	}
 	session.Token = hashed
-	session.ExpirationTime = time.Now().Add(time.Hour)
+	if session.ClientId == nil {
+		session.ExpirationTime = time.Now().Add(UserSessionLifetime())
+	} else {
+		session.ExpirationTime = time.Now().Add(time.Hour)
+	}
 	origin = origin.clean()
 
 	err = ss.DB.Transaction(func(tx *gorm.DB) error {
