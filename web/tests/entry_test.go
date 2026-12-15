@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -48,8 +49,10 @@ func TestMain(m *testing.M) {
 	_ = os.Mkdir("binaries", 0755)
 	_ = os.Mkdir("backups", 0755)
 
-	newPath := os.Getenv("PATH")
-	_ = os.Setenv("PATH", newPath+string(os.PathSeparator)+config.BinariesFolder.Value())
+	//the same as cmd/run.go: the absolute binaries folder is appended as a new PATH entry, so a JDK that one
+	//install downloaded is found by the next one (and by the servers, which run in their own directory)
+	binariesPath, _ := filepath.Abs(config.BinariesFolder.Value())
+	_ = os.Setenv("PATH", fmt.Sprintf("%s%c%s", os.Getenv("PATH"), os.PathListSeparator, binariesPath))
 
 	err = files.InitSharedFileSystems()
 	if err != nil {
@@ -98,10 +101,14 @@ func TestMain(m *testing.M) {
 			sftp.Run()
 		}()
 
-		//sleep just to give time for the services to start
-		time.Sleep(5 * time.Second)
-
-		exitCode = m.Run()
+		//wait for the services to start (sftp creates its host key first)
+		if !waitForListener(webService.Addr, 30*time.Second) {
+			fmt.Printf("Web server did not start listening on %s\n", webService.Addr)
+		} else if !waitForListener(config.SftpHost.Value(), 30*time.Second) {
+			fmt.Printf("SFTP server did not start listening on %s\n", config.SftpHost.Value())
+		} else {
+			exitCode = m.Run()
+		}
 		database.Close()
 	} else {
 		fmt.Printf("Error preparing users: %s", err.Error())

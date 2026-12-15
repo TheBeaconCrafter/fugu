@@ -261,7 +261,7 @@ var CreateServerData = `{
       "desc": "Version of Java to use",
       "display": "Java Version",
       "required": true,
-      "value": "17"
+      "value": "25"
     },
     "memory": {
       "type": "integer",
@@ -519,7 +519,7 @@ var EditServerData = []byte(`{
       "desc": "Version of Java to use",
       "display": "Java Version",
       "required": true,
-      "value": "17"
+      "value": "25"
     },
     "memory": {
       "type": "integer",
