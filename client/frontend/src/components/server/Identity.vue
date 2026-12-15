@@ -251,7 +251,7 @@ async function reset(kind) {
             </div>
             <btn v-if="suggestion && !slug" variant="text" @click="slug = suggestion">{{ t('servers.identity.UseSuggestion') }}</btn>
             <btn v-if="current.slug && !slugChanged" variant="text" :disabled="slugSaving" @click="removeSlug()">{{ t('servers.identity.Remove') }}</btn>
-            <btn color="neutral" :disabled="slugSaving || !slugChanged || !!slugLocalError" @click="saveSlug()">{{ t('common.Save') }}</btn>
+            <btn v-if="slugChanged || !current.slug" color="neutral" :disabled="slugSaving || !slugChanged || !!slugLocalError" @click="saveSlug()">{{ t('common.Save') }}</btn>
           </div>
         </form>
       </div>
