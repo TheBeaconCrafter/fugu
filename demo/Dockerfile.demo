@@ -9,7 +9,10 @@
 ###
 # Frontend
 ###
-FROM node:22-alpine AS frontend
+# The bundle is the same on every architecture, so build it once on the build
+# host (no QEMU emulation in multi-platform builds such as linux/amd64 on
+# Apple Silicon).
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend
 WORKDIR /build
 COPY client/package.json client/yarn.lock ./
 COPY client/api/package.json api/
@@ -17,7 +20,10 @@ COPY client/frontend/package.json frontend/
 RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
     yarn install --frozen-lockfile --network-timeout 600000
 COPY client/ ./
-RUN rm -rf frontend/dist api/dist && yarn build
+# Source maps are ~5 MB of the embedded bundle and of no use in the demo.
+RUN rm -rf frontend/dist api/dist && yarn build && \
+    find frontend/dist -name '*.map' -delete && \
+    find frontend/dist -type d -empty -delete
 
 ###
 # Backend
@@ -29,7 +35,9 @@ ENV CGO_ENABLED=1 \
     CGO_CFLAGS="-D_LARGEFILE64_SOURCE"
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY . .
+# client/ comes from the frontend stage; leaving it (and the docs) out keeps
+# frontend or docs edits from invalidating the Go build layer.
+COPY --exclude=client --exclude=docs --exclude=*.md . .
 COPY --from=frontend /build/frontend/dist client/frontend/dist
 ARG version=demo
 RUN --mount=type=cache,target=/go/pkg/mod \
