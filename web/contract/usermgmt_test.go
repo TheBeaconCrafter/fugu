@@ -35,6 +35,7 @@ var userDetailShape = shape{
 	"updatedAt":              "string",
 	"admin":                  "bool",
 	"roles":                  "array",
+	"avatar":                 "?object",
 }
 
 var roleShape = shape{
@@ -80,6 +81,7 @@ var auditEntryShape = shape{
 	"userAgent":     "string",
 	"success":       "bool",
 	"details":       "object",
+	"actorAvatar":   "?object",
 }
 
 // newManagedUser seeds a throw-away user with the given global scopes and a session token.
