@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"archive/tar"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,5 +35,23 @@ func TestRestoreLogsAndWebDirWithoutConfigKeys(t *testing.T) {
 	eq(t, l.WebFiles, web)
 	if st, err := os.Stat(logs); err != nil || !st.IsDir() {
 		t.Fatalf("logs dir not created: %v", err)
+	}
+}
+
+func TestGenericArchiveOnlyRestoresGenericComponents(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	archive := filepath.Join(base, "a.tar.gz")
+	craftArchive(t, archive, []Component{{Name: "servers", Role: RoleServers, Kind: TypeDir, SourcePath: target}},
+		[]tarEntry{{Name: "servers/x", Type: tar.TypeReg, Body: "x"}}, nil)
+	res, err := Restore(RestoreOptions{Archive: archive, Log: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Plan.Targets[0].Skip == "" {
+		t.Fatal("non-generic component of a generic archive not skipped")
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatal("restored a non-generic component of a generic archive")
 	}
 }

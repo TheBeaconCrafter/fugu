@@ -286,6 +286,11 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		// (optionally remapped) original location
 		plan.Mappings = mapper
 		for _, c := range m.Components {
+			if c.Role != RoleGenericDir {
+				// only "path" components carry a validated absolute source path
+				plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Skip: "role " + c.Role + " has no target in an archive without config.json"})
+				continue
+			}
 			t, _ := mapper.Rewrite(c.SourcePath)
 			plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Target: t})
 		}
