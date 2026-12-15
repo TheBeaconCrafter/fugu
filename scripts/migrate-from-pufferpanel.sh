@@ -176,6 +176,8 @@ rollback() {
 	ROLLBACK_ARMED=0
 	warn "rolling back to PufferPanel"
 	sc stop "$FUGU_SERVICE" >/dev/null 2>&1 || true
+	# a failed start leaves the unit "failed", which keeps the whole system "degraded"
+	sc reset-failed "$FUGU_SERVICE" >/dev/null 2>&1 || true
 	if [ "$FUGU_WAS_ENABLED" -eq 0 ]; then
 		sc disable "$FUGU_SERVICE" >/dev/null 2>&1 || true
 	fi
