@@ -142,17 +142,47 @@ on remote nodes) in the config.
 ## Rolling back
 
 ```sh
-sudo /usr/share/fugu/rollback-to-pufferpanel.sh [--dry-run] [-y]
+sudo fugu rollback --dry-run   # checks only
+sudo fugu rollback             # asks once, then switches
 ```
 
-This stops and disables Fugu, enables and starts PufferPanel again and waits
-for its health check. PufferPanel's files were never modified, so it comes
-back as it was at the time of the migration. Changes made in Fugu in the
-meantime stay in Fugu's copy. Other options: `--pufferpanel-config`,
-`--fugu-config`, `--health-url`, `--health-timeout` (see `--help`).
+Steps:
 
-The rollback script also runs `fugu migrate --mark-rolled-back`, so running
-the migration again later copies the current PufferPanel data again.
+1. Preflight: root, systemd, PufferPanel's config and `pufferpanel.service`
+   still installed, and the same lock as `fugu migrate`. If PufferPanel is
+   already running and Fugu is stopped, there is nothing to do.
+2. Stop `fugu.service` and check that it shut down cleanly (`ActiveState`
+   inactive, `Result` success). If not, Fugu is started again and the
+   rollback stops; `--force` switches anyway.
+3. Back up Fugu with `fugu backup create` to
+   `/var/backups/fugu/fugu-before-rollback-<time>.tar.gz` and verify it. The
+   panel's server backups folder is left out. Skip with `--no-backup`.
+4. Disable Fugu, enable and start PufferPanel, and wait for its health check.
+5. If PufferPanel fails to start or answer, or the rollback is interrupted,
+   PufferPanel is stopped again and Fugu is started as it was.
+6. Mark the migration as rolled back (`fugu migrate --mark-rolled-back`).
+
+PufferPanel's files were never modified, so it comes back as it was at the
+time of the migration. Changes made in Fugu are not carried over; they stay
+in Fugu's files and in the backup (`fugu backup restore` puts them back).
+With an external MySQL/PostgreSQL database both installs share the same
+database, so panel changes are visible on both sides.
+
+Other options: `--backup-dir`, `--service`, `--pufferpanel-config`,
+`--fugu-config`, `--health-url`, `--health-timeout` (see `--help`). The
+packaged `/usr/share/fugu/rollback-to-pufferpanel.sh` is the same script.
+
+### Switching back and forth
+
+`sudo fugu migrate` after a rollback switches to Fugu again. Because
+PufferPanel ran last, it copies PufferPanel's current data again; the Fugu
+data it replaces goes to a `fugu-safety-*.tar.gz` backup first. So the two
+commands can be run as often as needed:
+
+```sh
+sudo fugu migrate     # PufferPanel -> Fugu
+sudo fugu rollback    # Fugu -> PufferPanel
+```
 
 ## Offline copy: `fugu migrate --copy-only`
 

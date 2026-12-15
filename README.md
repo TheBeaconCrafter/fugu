@@ -97,7 +97,7 @@ A container image can be built with the included `Dockerfile`
 
 Run `./fugu --help` for all commands. Besides the upstream ones (`run`, which
 the help list hides, `runService`, `user`, `db`, `version`) Fugu adds
-`backup`, `migrate` and `demo`.
+`backup`, `migrate`, `rollback` and `demo`.
 
 ## Migrating from PufferPanel
 
@@ -106,8 +106,9 @@ then copies a PufferPanel install to Fugu's own paths (`/etc/fugu`,
 `/var/lib/fugu`, ...) without modifying the original, so you can roll back.
 On a packaged install, `sudo fugu migrate` does the whole switch from
 `pufferpanel.service` to `fugu.service`, with automatic rollback;
-`fugu migrate --copy-only` only copies the data. The package also ships
-`/usr/share/fugu/rollback-to-pufferpanel.sh`.
+`fugu migrate --copy-only` only copies the data. `sudo fugu rollback`
+switches back to PufferPanel the same way (Fugu is backed up first, and
+started again if PufferPanel does not come up).
 `fugu backup create|verify|restore` handles full backups. See
 [docs/migration.md](docs/migration.md).
 

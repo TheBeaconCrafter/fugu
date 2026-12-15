@@ -52,8 +52,10 @@ Options: `--yes` (no prompt), `--keep-pufferpanel-running` (copy while PufferPan
 stop it only for the switch), `--force` (copy again although already migrated),
 `--health-url`, `--health-timeout`, `--to-root`, `--backup-dir`, ...
 
-PufferPanel's files are only read. To go back: `/usr/share/fugu/rollback-to-pufferpanel.sh`
-(stops Fugu, starts PufferPanel; changes made in Fugu in the meantime stay in Fugu).
+PufferPanel's files are only read. To go back: `fugu rollback`, which runs the embedded
+`rollback-to-pufferpanel.sh` (stops Fugu and checks the shutdown, backs Fugu up, starts
+PufferPanel, and starts Fugu again if PufferPanel does not come up; changes made in Fugu
+stay in Fugu and in the backup).
 Running the migration again after a rollback copies the current PufferPanel data again.
 
 External MySQL/PostgreSQL databases are shared by both installs rather than copied (the

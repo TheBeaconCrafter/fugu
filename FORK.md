@@ -121,7 +121,9 @@ add a note saying so.
   into MySQL/PostgreSQL follow the foreign key order.
 - `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
   for Debian hosts, with automatic rollback, and an end-to-end test in
-  `scripts/test/`.
+  `scripts/test/`. Both are embedded in the binary: `fugu migrate` and
+  `fugu rollback` (clean-shutdown check, backup of Fugu, automatic return to
+  Fugu if PufferPanel does not come up).
 - A separate `fugu` package (`packaging/`, `systemd/fugu/`,
   `systemd/servicefiles/fugu.service`), see Packaging below.
 - Hardening: `fugu migrate` refuses an unrelated target before recording any
