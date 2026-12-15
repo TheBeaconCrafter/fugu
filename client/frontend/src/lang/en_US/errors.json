@@ -52,5 +52,10 @@
   "ErrNoContainerNoneFound": "No container found",
   "ErrNoMountFound": "No mount found",
   "ErrUnsupportedMountType": "Unsupported mount type",
-  "ErrServerRunning": "Server is running"
+  "ErrServerRunning": "Server is running",
+  "ErrAutomationInvalid": "Invalid automation: {field} {reason}",
+  "ErrAutomationTargetPermission": "You are missing {scope} on server {server}",
+  "ErrAutomationRunning": "This automation is already running",
+  "ErrAutomationEngineUnavailable": "The automation engine is not running",
+  "ErrRunNotActive": "This run has already finished"
 }
