@@ -1,0 +1,17 @@
+import { describe, it, expect } from 'vitest'
+import routes from './routes'
+
+describe('routes', () => {
+  it('uses every hotkey only once', () => {
+    const keys = routes({}).map(r => r.meta && r.meta.hotkey).filter(Boolean)
+    expect(keys.length).toBeGreaterThan(0)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it('documents every hotkey in hotkeys.json', async () => {
+    const { default: hotkeys } = await import('@/lang/en_US/hotkeys.json')
+    for (const r of routes({})) {
+      if (r.meta && r.meta.hotkey) expect(hotkeys.Global[r.meta.hotkey], r.meta.hotkey).toBeTruthy()
+    }
+  })
+})

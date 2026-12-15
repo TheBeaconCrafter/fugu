@@ -71,7 +71,7 @@ export default (api) => [
       group: 'main',
       feature: 'beaconlabs',
       icon: 'beaconlabs',
-      hotkey: 'g b'
+      hotkey: 'g v'
     }
   },
   {

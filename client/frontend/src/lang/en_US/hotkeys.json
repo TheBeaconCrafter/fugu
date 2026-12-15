@@ -3,12 +3,12 @@
   "Global": {
     "Title": "Global",
     "g a": "Go to Account",
-    "g b": "Go to BeaconLabs",
     "g c": "Go to Panel Configuration",
     "g n": "Go to Nodes",
     "g s": "Go to Servers",
     "g t": "Go to Templates",
     "g u": "Go to Users",
+    "g v": "Go to BeaconLabs",
     "/": "Global Search",
     "g l": "Go to Audit Log",
     "g w": "Go to Automations",

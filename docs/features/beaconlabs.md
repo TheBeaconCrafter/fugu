@@ -418,7 +418,8 @@ pass the returned `epoch` as `since` on the next call to tail (poll every 2 to
   `/state` are hidden.
 - `client/frontend/src/components/beaconlabs/` has one component per tab, the
   action dialog (every `POST /actions` action with field validation and the
-  console output) and `BeaconLabsSettings.vue` (Settings, Integrations).
+  console output). The Settings, Integrations form is
+  `views/settings/BeaconLabsSettings.vue`.
 - `client/frontend/src/utils/beaconlabs.js` holds the logic (setup state, error
   kinds, action payloads and validation, YAML lint, durations, log filters),
   tested in `beaconlabs.test.js`.
