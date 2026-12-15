@@ -12,13 +12,15 @@ type Permission struct {
 	DB *gorm.DB
 }
 
+// GetForUser returns every permission set (global and per server) of a user.
+// The User, Client and Server associations are not loaded, callers only need the scopes and identifiers.
 func (ps *Permission) GetForUser(id uint) ([]*models.Permissions, error) {
 	var allPerms []*models.Permissions
 	permissions := &models.Permissions{
 		UserId: &id,
 	}
 
-	err := ps.DB.Preload(clause.Associations).Where(permissions).Find(&allPerms).Error
+	err := ps.DB.Where(permissions).Find(&allPerms).Error
 
 	return allPerms, err
 }
