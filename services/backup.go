@@ -35,3 +35,10 @@ func (bs *Backup) Delete(id uint) error {
 		ID: id,
 	}).Error
 }
+
+// CountForServer returns how many backups the server has.
+func (bs *Backup) CountForServer(serverID string) (int64, error) {
+	var count int64
+	err := bs.DB.Model(&models.Backup{}).Where("server_id = ?", serverID).Count(&count).Error
+	return count, err
+}

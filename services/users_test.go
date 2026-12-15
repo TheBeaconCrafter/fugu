@@ -572,3 +572,20 @@ func TestDeleteUserData(t *testing.T) {
 		assert.Zero(t, count)
 	}
 }
+
+func TestSession_CreateForUserWithOriginUsesSessionLifetime(t *testing.T) {
+	db := newUsersDb(t)
+	u := createTestUser(t, db, "lifetime", scopes.ScopeLogin)
+	require.NoError(t, config.SessionLifetimeMinutes.Set(240, false))
+	t.Cleanup(func() { _ = config.SessionLifetimeMinutes.Set(60, false) })
+
+	ss := &Session{DB: db}
+	_, err := ss.CreateForUserWithOrigin(u, SessionOrigin{Ip: "192.0.2.5", UserAgent: "test"})
+	require.NoError(t, err)
+
+	var session models.Session
+	require.NoError(t, db.Where("user_id = ?", u.ID).First(&session).Error)
+	remaining := time.Until(session.ExpirationTime)
+	assert.Greater(t, remaining, 239*time.Minute)
+	assert.LessOrEqual(t, remaining, 240*time.Minute)
+}

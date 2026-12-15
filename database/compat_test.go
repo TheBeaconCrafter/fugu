@@ -112,3 +112,23 @@ func appliedMigrationIds(t *testing.T, db *gorm.DB) []string {
 	require.NoError(t, db.Table("migrations").Order("id").Pluck("id", &ids).Error)
 	return ids
 }
+
+// TestUpgrade_CreatesUserAvatars checks the profile picture table comes from its named migration, works
+// with the model and survives a second upgrade.
+func TestUpgrade_CreatesUserAvatars(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "avatars.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000"
+	db := openTestDb(t, dsn)
+
+	require.NoError(t, Upgrade(db, false))
+	require.True(t, db.Migrator().HasTable(&models.UserAvatar{}))
+	assert.Contains(t, appliedMigrationIds(t, db), "fugu-profile-avatars-20261215")
+
+	require.NoError(t, db.Create(&models.UserAvatar{UserID: 7, ContentType: "image/png", Hash: "abc", Data: []byte{1, 2, 3}}).Error)
+	require.NoError(t, Upgrade(db, false))
+
+	var avatar models.UserAvatar
+	require.NoError(t, db.First(&avatar, "user_id = ?", 7).Error)
+	assert.Equal(t, []byte{1, 2, 3}, avatar.Data)
+
+	assert.Contains(t, Models(), interface{}(&models.UserAvatar{}))
+}

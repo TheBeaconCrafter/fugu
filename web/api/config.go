@@ -34,6 +34,12 @@ func panelConfig(c *gin.Context) {
 			Name: config.CompanyName.Value(),
 		},
 		RegistrationEnabled: config.RegistrationEnabled.Value(),
+		DefaultLocale:       config.DefaultLocale.Value(),
+		AllowUserAvatars:    config.AllowUserAvatars.Value(),
+		PasswordPolicy: PasswordPolicyConfig{
+			MinLength:  config.PasswordMinLength.Value(),
+			Complexity: config.PasswordComplexity.Value(),
+		},
 	})
 }
 
@@ -41,7 +47,17 @@ type EditableConfig struct {
 	Themes              ThemeConfig    `json:"themes"`
 	Branding            BrandingConfig `json:"branding"`
 	RegistrationEnabled bool           `json:"registrationEnabled"`
+
+	//Fugu additions, public so the login and registration pages can use them
+	DefaultLocale    string               `json:"defaultLocale"`
+	AllowUserAvatars bool                 `json:"allowUserAvatars"`
+	PasswordPolicy   PasswordPolicyConfig `json:"passwordPolicy"`
 } //@name EditableConfigSettings
+
+type PasswordPolicyConfig struct {
+	MinLength  int    `json:"minLength" example:"8"`
+	Complexity string `json:"complexity" example:"none" enums:"none,mixed,strong"`
+} //@name PasswordPolicyConfig
 
 type ThemeConfig struct {
 	Active    string   `json:"active" example:"default"`
