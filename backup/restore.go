@@ -59,6 +59,10 @@ type RestoreOptions struct {
 	Owner string
 
 	Log func(format string, args ...interface{})
+
+	// preserveOwner applies the owners recorded in the archive (set by Restore when it
+	// runs as root and no Owner is given).
+	preserveOwner bool
 }
 
 func (o *RestoreOptions) logf(format string, args ...interface{}) {
@@ -95,7 +99,12 @@ type RestorePlan struct {
 	DatabaseNote  string          `json:"databaseNote,omitempty"`
 	Conflicts     []string        `json:"conflicts,omitempty"`
 	importDB      bool
+	// configOwner is the archived owner of config.json (set during extraction)
+	configOwner *owner
 }
+
+// owner is a numeric uid/gid pair.
+type owner struct{ uid, gid int }
 
 // RestoreResult is returned by Restore.
 type RestoreResult struct {
@@ -139,6 +148,18 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 	if opts.DryRun {
 		return res, nil
 	}
+
+	// folders around the restored data that this restore creates (and may therefore chown)
+	var configDir string
+	if plan.ConfigPath != "" {
+		configDir = filepath.Dir(plan.ConfigPath)
+	}
+	var dataRoot string
+	if plan.Layout != nil {
+		dataRoot = plan.Layout.DataRoot
+	}
+	created := missingPaths(configDir, plan.LogsDir, dataRoot)
+	opts.preserveOwner = opts.Owner == "" && canChown()
 
 	// paths we are about to wipe
 	var wipe []string
@@ -228,11 +249,29 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 	}
 
 	if opts.Owner != "" {
-		if err := chownTargets(plan, opts.Owner); err != nil {
+		if err := chownTargets(plan, opts.Owner, created); err != nil {
+			return res, err
+		}
+	} else if opts.preserveOwner {
+		if err := chownGenerated(plan, created); err != nil {
 			return res, err
 		}
 	}
 	return res, nil
+}
+
+// missingPaths returns the subset of paths that do not exist yet.
+func missingPaths(paths ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range paths {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Lstat(p); os.IsNotExist(err) {
+			out[p] = true
+		}
+	}
+	return out
 }
 
 // BuildRestorePlan computes targets, config rewrites and conflicts without changing anything.
@@ -669,6 +708,34 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 
 	var dirs []pendingDir
 	var links []createdLink
+	owners := map[string]int{}
+	lookupID := func(kind, name string, fallback int) int {
+		if name == "" {
+			return fallback
+		}
+		key := kind + ":" + name
+		if id, ok := owners[key]; ok {
+			return id
+		}
+		id := fallback
+		if kind == "u" {
+			if u, err := user.Lookup(name); err == nil {
+				if n, err := strconv.Atoi(u.Uid); err == nil {
+					id = n
+				}
+			}
+		} else if g, err := user.LookupGroup(name); err == nil {
+			if n, err := strconv.Atoi(g.Gid); err == nil {
+				id = n
+			}
+		}
+		owners[key] = id
+		return id
+	}
+	// archived owner of an entry: by name when that user exists here, else by number (like tar)
+	entryOwner := func(hdr *tar.Header) owner {
+		return owner{uid: lookupID("u", hdr.Uname, hdr.Uid), gid: lookupID("g", hdr.Gname, hdr.Gid)}
+	}
 	for {
 		hdr, err := a.tr.Next()
 		if err == io.EOF {
@@ -692,6 +759,10 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 		t, ok := targets[compName]
 		if !ok {
 			return invalid("entry %s belongs to unknown component", name)
+		}
+		if t.Component.Role == RoleConfig && t.Skip == "" && hdr.Typeflag == tar.TypeReg {
+			o := entryOwner(hdr)
+			plan.configOwner = &o
 		}
 		if t.Skip != "" || t.Component.Role == RoleConfig || t.Component.Role == RoleDBJSONL {
 			continue
@@ -732,6 +803,12 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				}
 			}
 			dirs = append(dirs, pendingDir{root: root, rel: relPath, full: full, mode: fileMode(hdr.Mode), mtime: hdr.ModTime})
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+			}
 		case TypeFile:
 			if d := filepath.Dir(relPath); d != "." {
 				if err := root.MkdirAll(d, 0750); err != nil {
@@ -779,6 +856,14 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 			if err := root.Chtimes(relPath, hdr.ModTime, hdr.ModTime); err != nil {
 				return err
 			}
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+				// chown clears setuid/setgid, but those are never restored anyway; the
+				// sticky bit and permissions survive
+			}
 		case TypeSymlink:
 			if hdr.Linkname != exp.Link {
 				return invalid("symlink %s changed since verification", name)
@@ -800,6 +885,12 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 				return err
 			}
 			links = append(links, createdLink{full: full, link: hdr.Linkname, compRoot: compRoot})
+			if opts.preserveOwner {
+				o := entryOwner(hdr)
+				if err := root.Lchown(relPath, o.uid, o.gid); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
@@ -978,32 +1069,105 @@ func ParseOwner(owner string) (int, int, error) {
 	return uid, gid, nil
 }
 
-func chownTargets(plan *RestorePlan, owner string) error {
-	uid, gid, err := ParseOwner(owner)
+// chownTargets gives everything the restore wrote to owner. Restored components are
+// chowned recursively (they were empty or cleared before); the config file and database
+// files individually; the folders around them (config, logs, data root) only when this
+// restore created them, so that e.g. --target-config /etc/config.json never hands /etc
+// to the service user. System folders are never chowned.
+func chownTargets(plan *RestorePlan, ownerSpec string, created map[string]bool) error {
+	uid, gid, err := ParseOwner(ownerSpec)
 	if err != nil {
-		return fmt.Errorf("resolving owner %q: %w", owner, err)
+		return fmt.Errorf("resolving owner %q: %w", ownerSpec, err)
 	}
-	var paths []string
+	var recursive, single []string
 	for _, t := range plan.Targets {
 		if t.Skip == "" && t.Component.Role != RoleDBJSONL && t.Target != "" {
-			paths = append(paths, t.Target)
+			recursive = append(recursive, t.Target)
 		}
 	}
+	single = append(single, generatedFiles(plan)...)
+	for p := range created {
+		single = append(single, p)
+	}
+	if err := chownPaths(uid, gid, recursive); err != nil {
+		return err
+	}
+	return chownSingle(uid, gid, single)
+}
+
+// generatedFiles lists files the restore writes itself rather than extracts.
+func generatedFiles(plan *RestorePlan) []string {
+	var out []string
 	if plan.ConfigPath != "" {
-		paths = append(paths, plan.ConfigPath, filepath.Dir(plan.ConfigPath))
+		out = append(out, plan.ConfigPath)
 	}
-	if plan.LogsDir != "" {
-		paths = append(paths, plan.LogsDir)
+	if plan.Layout != nil && plan.Layout.SQLitePath != "" {
+		for _, s := range []string{"", "-wal", "-shm"} {
+			out = append(out, plan.Layout.SQLitePath+s)
+		}
 	}
+	return out
+}
+
+// chownGenerated is used when archived owners are applied: files and folders the restore
+// generated itself get the archived owner of config.json (the config) or of the restored
+// data root (database import, created config/logs folders), which is the service user.
+func chownGenerated(plan *RestorePlan, created map[string]bool) error {
+	var svc *owner
 	if plan.Layout != nil {
-		paths = append(paths, plan.Layout.DataRoot)
-		if plan.Layout.SQLitePath != "" {
-			for _, s := range []string{"", "-wal", "-shm"} {
-				paths = append(paths, plan.Layout.SQLitePath+s)
+		// a data root only created (by MkdirAll) during this restore says nothing
+		trustworthy := plan.hasDataRootComponent() || !created[plan.Layout.DataRoot]
+		if fi, err := os.Lstat(plan.Layout.DataRoot); err == nil && trustworthy {
+			if uid, gid, ok := fileOwner(fi); ok {
+				svc = &owner{uid, gid}
 			}
 		}
 	}
-	return chownPaths(uid, gid, paths)
+	if plan.configOwner != nil && plan.ConfigPath != "" {
+		if err := chownSingle(plan.configOwner.uid, plan.configOwner.gid, []string{plan.ConfigPath}); err != nil {
+			return err
+		}
+	}
+	if svc == nil {
+		return nil
+	}
+	var single []string
+	if plan.importDB && plan.Layout.SQLitePath != "" {
+		for _, s := range []string{"", "-wal", "-shm"} {
+			single = append(single, plan.Layout.SQLitePath+s)
+		}
+	}
+	for p := range created {
+		if p != plan.Layout.DataRoot {
+			single = append(single, p)
+		}
+	}
+	return chownSingle(svc.uid, svc.gid, single)
+}
+
+func (p *RestorePlan) hasDataRootComponent() bool {
+	for _, t := range p.Targets {
+		if t.Component.Role == RoleDataRoot && t.Skip == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// chownSingle chowns each existing path itself (not recursively), skipping system folders.
+func chownSingle(uid, gid int, paths []string) error {
+	for _, p := range paths {
+		if protectedPaths[filepath.Clean(p)] {
+			continue
+		}
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		if err := os.Lchown(p, uid, gid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ChownPaths recursively chowns the given paths (missing ones are ignored) to owner,
@@ -1018,6 +1182,9 @@ func ChownPaths(owner string, paths ...string) error {
 
 func chownPaths(uid, gid int, paths []string) error {
 	for _, p := range paths {
+		if protectedPaths[filepath.Clean(p)] {
+			return fmt.Errorf("refusing to recursively chown system folder %s", p)
+		}
 		if _, err := os.Lstat(p); err != nil {
 			continue
 		}

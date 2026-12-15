@@ -10,8 +10,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -422,6 +424,45 @@ type archiveWriter struct {
 	m    *Manifest
 	opts *CreateOptions
 	skip []string
+	// ownerFrom, when set, supplies the owner recorded for the entries being written
+	// instead of the file itself (generated database snapshots get the live file's owner)
+	ownerFrom os.FileInfo
+	names     map[string]string
+}
+
+// setOwner records the numeric and symbolic owner of fi in hdr, so a restore running as
+// root can give files back to the user the panel service runs as.
+func (w *archiveWriter) setOwner(hdr *tar.Header, fi os.FileInfo) {
+	if w.ownerFrom != nil {
+		fi = w.ownerFrom
+	}
+	uid, gid, ok := fileOwner(fi)
+	if !ok {
+		return
+	}
+	hdr.Uid, hdr.Gid = uid, gid
+	hdr.Uname = w.lookupName("u", uid)
+	hdr.Gname = w.lookupName("g", gid)
+}
+
+func (w *archiveWriter) lookupName(kind string, id int) string {
+	key := kind + strconv.Itoa(id)
+	if n, ok := w.names[key]; ok {
+		return n
+	}
+	var name string
+	if kind == "u" {
+		if u, err := user.LookupId(strconv.Itoa(id)); err == nil {
+			name = u.Username
+		}
+	} else if g, err := user.LookupGroupId(strconv.Itoa(id)); err == nil {
+		name = g.Name
+	}
+	if w.names == nil {
+		w.names = map[string]string{}
+	}
+	w.names[key] = name
+	return name
 }
 
 func (w *archiveWriter) writeMarker() error {
@@ -463,6 +504,12 @@ func (w *archiveWriter) notice(p, reason string) {
 
 func (w *archiveWriter) writeComponent(p walkPlan) error {
 	w.opts.logf("archiving %s from %s", p.comp.Name, p.comp.SourcePath)
+	w.ownerFrom = nil
+	if p.temp && p.comp.Role == RoleDBSQLite {
+		if fi, err := os.Stat(p.comp.SourcePath); err == nil {
+			w.ownerFrom = fi
+		}
+	}
 	if p.comp.Kind == TypeFile {
 		fi, err := os.Lstat(p.root)
 		if err != nil {
@@ -541,6 +588,7 @@ func tarMode(fi os.FileInfo) int64 {
 func (w *archiveWriter) writeDir(name string, fi os.FileInfo) error {
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name + "/", Typeflag: tar.TypeDir, Mode: tarMode(fi), ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
@@ -551,6 +599,7 @@ func (w *archiveWriter) writeDir(name string, fi os.FileInfo) error {
 func (w *archiveWriter) writeSymlink(name, link string, fi os.FileInfo) error {
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name, Typeflag: tar.TypeSymlink, Linkname: link, Mode: 0777, ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
@@ -575,6 +624,7 @@ func (w *archiveWriter) writeFile(full, name string, fi os.FileInfo) error {
 	size := fi.Size()
 	mt := fi.ModTime().UTC().Truncate(time.Second)
 	hdr := &tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: tarMode(fi), Size: size, ModTime: mt, Format: tar.FormatPAX}
+	w.setOwner(hdr, fi)
 	if err := w.tw.WriteHeader(hdr); err != nil {
 		return err
 	}
