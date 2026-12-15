@@ -160,11 +160,14 @@ html[dir="rtl"] .banner-status {
     }
   }
 
+  // the address wins the space; the node name gives way first
   .server-tile-node {
     display: inline-flex;
+    flex: 0 1 auto;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
+    max-width: 40%;
     margin-left: auto;
     color: var(--fg-muted);
     .icon::before {
