@@ -219,9 +219,15 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 		}
 	}
 
+	dirTargets := map[string]bool{}
+	for _, t := range plan.Targets {
+		if t.Component.Kind == TypeDir {
+			dirTargets[t.Target] = true
+		}
+	}
 	for _, w := range wipe {
 		opts.logf("clearing %s", w)
-		if err := clearPath(w); err != nil {
+		if err := clearPath(w, dirTargets[w]); err != nil {
 			return res, err
 		}
 	}
@@ -539,6 +545,13 @@ func findConflicts(targets []RestoreTarget) []string {
 		if err != nil {
 			continue
 		}
+		if fi.Mode()&os.ModeSymlink != 0 && t.Component.Kind == TypeDir {
+			// a folder that is a symlink (e.g. a data root on another disk) is restored
+			// into, so what matters is the folder it points to
+			if st, err := os.Stat(t.Target); err == nil && st.IsDir() {
+				fi = st
+			}
+		}
 		if !fi.IsDir() {
 			out = append(out, t.Target)
 			continue
@@ -604,17 +617,28 @@ func checkWipeAllowed(p string) error {
 	if !filepath.IsAbs(p) || protectedPaths[p] {
 		return fmt.Errorf("refusing to replace contents of %s", p)
 	}
+	// clearPath empties the folder a symlink points to, so check that one as well
+	if real, err := filepath.EvalSymlinks(p); err == nil && protectedPaths[filepath.Clean(real)] {
+		return fmt.Errorf("refusing to replace contents of %s (a link to %s)", p, real)
+	}
 	return nil
 }
 
 // clearPath removes a file, or the contents of a directory (keeping the directory itself).
-func clearPath(p string) error {
+// A symlink to a directory is kept and the directory it points to is emptied, so a data
+// root living on another disk stays there.
+func clearPath(p string, followDirLink bool) error {
 	fi, err := os.Lstat(p)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
 		}
 		return err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 && followDirLink {
+		if st, err := os.Stat(p); err == nil && st.IsDir() {
+			fi = st
+		}
 	}
 	if !fi.IsDir() {
 		return os.Remove(p)
