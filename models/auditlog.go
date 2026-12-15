@@ -26,7 +26,7 @@ type AuditLog struct {
 	TargetName    string    `gorm:"column:target_name;not null;size:255;default:''" json:"-"`
 	Ip            string    `gorm:"column:ip;not null;size:64;default:''" json:"-"`
 	UserAgent     string    `gorm:"column:user_agent;not null;size:255;default:''" json:"-"`
-	Success       bool      `gorm:"column:success;not null;default:true" json:"-"`
+	Success       bool      `gorm:"column:success;not null;default:false" json:"-"`
 	Details       string    `gorm:"column:details;type:text" json:"-"`
 }
 
