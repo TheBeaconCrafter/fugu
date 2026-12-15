@@ -6657,6 +6657,15 @@ $mdi-icons: (
 .icon-nav-menu {
   @include icon-name(menu);
 }
+.icon-theme {
+  @include icon-name(palette-outline);
+}
+.icon-notifications {
+  @include icon-name(bell-outline);
+}
+.icon-camera {
+  @include icon-name(camera-outline);
+}
 .icon-menu {
   @include icon-name(dots-horizontal);
 }
