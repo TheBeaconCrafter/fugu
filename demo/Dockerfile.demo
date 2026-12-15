@@ -69,7 +69,8 @@ WORKDIR /var/lib/fugu
 VOLUME /var/lib/fugu
 EXPOSE 8080 5657
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+# start-interval: probe every second while starting (Docker 25+), so `make demo` returns as soon as the panel answers
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=1s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/api/config || exit 1
 
 ENTRYPOINT ["/usr/local/bin/fugu-demo-entrypoint"]
