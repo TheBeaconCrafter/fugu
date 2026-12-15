@@ -12,7 +12,8 @@
     "/": "Global Search",
     "g l": "Go to Audit Log",
     "g w": "Go to Automations",
-    "g b": "Go to Backups"
+    "g b": "Go to Backups",
+    "g h": "Go to Status"
   },
   "Self": {
     "Title": "Account",

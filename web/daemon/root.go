@@ -10,6 +10,7 @@ import (
 	"github.com/moby/moby/client"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/config"
+	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
@@ -22,6 +23,9 @@ func RegisterDaemonRoutes(e *gin.RouterGroup) {
 
 	e.GET("features", getFeatures)
 	e.Handle("OPTIONS", "features", response.CreateOptions("GET"))
+
+	e.GET("overview", middleware.ValidateJWT, getOverview)
+	e.Handle("OPTIONS", "overview", response.CreateOptions("GET"))
 
 	RegisterServerRoutes(e)
 }
@@ -57,7 +61,7 @@ func getFeatures(c *gin.Context) {
 	if testDocker() {
 		features = append(features, "docker")
 	}
-	features = append(features, FeatureFuguBackups, FeatureFuguFileMove)
+	features = append(features, FeatureFuguBackups, FeatureFuguFileMove, FeatureFuguOverview)
 
 	if config.DockerDisallowHost.Value() {
 		envs = utils.Remove(envs, "host")

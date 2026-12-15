@@ -34,6 +34,7 @@ var contractPackages = []string{
 	"conditions",
 	"models",
 	"oauth2",
+	"overview",
 	"response",
 	"scopes",
 	"servers",

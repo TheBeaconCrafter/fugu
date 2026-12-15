@@ -107,6 +107,9 @@ var (
 	ScopeBackupTargetsView = registerNonServerScope("backups.targets.view")
 	ScopeBackupTargetsEdit = registerNonServerScope("backups.targets.edit")
 	ScopeBackupPanel       = registerNonServerScope("backups.panel")
+
+	// Fugu: installation status page (all nodes and servers, host usage). Admin only by default.
+	ScopeStatusView = registerNonServerScope("status.view")
 )
 
 func (s *Scope) String() string {

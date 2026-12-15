@@ -226,7 +226,7 @@ export function describeUserAgent(ua) {
 // of GET /api/scopes ([{ value, forServer }]) or plain strings; server scopes
 // are skipped. Known groups keep a fixed order, unknown prefixes follow.
 const GROUP_ORDER = ['general', 'servers', 'nodes', 'users', 'templates', 'automations', 'backups', 'beaconlabs', 'audit', 'other']
-const GENERAL = ['admin', 'login', 'self.edit', 'self.clients', 'settings.edit']
+const GENERAL = ['admin', 'login', 'self.edit', 'self.clients', 'settings.edit', 'status.view']
 
 export function scopeGroup(scope) {
   if (GENERAL.includes(scope)) return 'general'

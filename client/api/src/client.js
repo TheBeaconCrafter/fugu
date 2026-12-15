@@ -12,6 +12,7 @@ import { RoleApi } from './roles'
 import { AuditApi } from './audit'
 import { BeaconLabsApi } from './beaconlabs'
 import { BackupApi } from './backups'
+import { StatusApi } from './status'
 
 export class ApiClient {
   _axios = null
@@ -27,6 +28,7 @@ export class ApiClient {
   role = null
   audit = null
   backup = null
+  status = null
 
   constructor(
     host,
@@ -49,6 +51,7 @@ export class ApiClient {
     this.audit = new AuditApi(this)
     this.beaconlabs = new BeaconLabsApi(this)
     this.backup = new BackupApi(this)
+    this.status = new StatusApi(this)
   }
 
   _handleError(e) {

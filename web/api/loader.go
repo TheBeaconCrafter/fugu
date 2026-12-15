@@ -32,6 +32,7 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 	registerAudit(rg.Group("/audit"))
 	registerBeaconLabs(rg.Group("/beaconlabs"))
 	registerBackups(rg.Group("/backups")) // Fugu
+	registerStatus(rg.Group("/status"))   // Fugu
 
 	rg.GET("/config", panelConfig)
 }

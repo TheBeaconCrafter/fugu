@@ -60,6 +60,19 @@ export default (api) => [
     }
   },
   {
+    // Fugu: installation status page (all nodes and servers), see docs/features/status.md
+    path: '/status',
+    component: () => import('@/views/Status.vue'),
+    name: 'Status',
+    meta: {
+      tkey: 'status.Status',
+      permission: 'status.view',
+      group: 'main',
+      icon: 'status',
+      hotkey: 'g h'
+    }
+  },
+  {
     // Fugu: optional BeaconLabs (BeaconLabsVelocity) page, see docs/features/beaconlabs.md.
     // Listed in the sidebar only while the integration is switched on.
     path: '/beaconlabs',

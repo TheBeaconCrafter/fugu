@@ -445,3 +445,25 @@ add a note saying so.
   page shows player heads (mc-heads.net, then minotar.net, then a local
   initial), a fuller player drawer, an IP drawer, resolved names and an
   activity section on the overview. Additive only.
+
+### Status page
+
+- New admin page `/status` (sidebar *Overview*, hotkey `g h`): a summary
+  strip, a "needs attention" list shown only when a node is offline, a server
+  crashed or a disk, memory or CPU runs high, one row per node with trend
+  line and bars, and a sortable server table that defaults to running
+  servers; refreshes every 15 s only while visible (`views/Status.vue`,
+  `utils/status.js`). See `docs/features/status.md`.
+- New panel endpoint `GET /api/status` behind the new global scope
+  `status.view`, and new daemon endpoint `GET /daemon/overview` (node token,
+  feature flag `fugu-overview`). The panel asks each node once, concurrently,
+  with a 4 s timeout and a 5 s shared cache on both sides (`overview/`); nodes
+  without the endpoint (upstream PufferPanel) are shown as "limited" from
+  `/daemon/features`. Stats are collected on demand only for running servers;
+  the websocket-driven stats loop is unchanged. Minecraft player counts use a
+  server list ping with a 1 s timeout (`query.MinecraftWithTimeout`).
+- The daemon remembers in memory when a server started and whether its last
+  exit was an unrequested crash (`servers/overview.go`); nothing is persisted.
+- `services.Node.CallNodeBounded`: a node call whose whole duration, including
+  the http/https probe (cached per node for 10 minutes), honours its context.
+  The upstream `CallNode` is unchanged.

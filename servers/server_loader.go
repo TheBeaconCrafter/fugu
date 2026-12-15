@@ -200,6 +200,7 @@ func Delete(id string) (err error) {
 		logging.Error.Printf("Error removing server: %s", err)
 	}
 	allServers = append(allServers[:index], allServers[index+1:]...)
+	forgetLifecycle(id)
 	return
 }
 

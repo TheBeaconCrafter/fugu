@@ -115,6 +115,7 @@ var clientFiles fs.ReadFileFS
 // @scope.backups.targets.view Allows viewing backup targets (Fugu, admin)
 // @scope.backups.targets.edit Allows creating, editing and deleting backup targets (Fugu, admin)
 // @scope.backups.panel Allows managing, running and downloading panel backups and viewing all backup jobs (Fugu, admin)
+// @scope.status.view Allows viewing the installation status page: every node and server with usage and players (Fugu, admin)
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)

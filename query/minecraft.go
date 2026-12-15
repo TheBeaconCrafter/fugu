@@ -2,6 +2,8 @@ package query
 
 import (
 	"fmt"
+	"time"
+
 	"github.com/dreamscached/minequery/v2"
 )
 
@@ -13,6 +15,16 @@ type MinecraftResponse struct {
 }
 
 func Minecraft(ip string, port int) (MinecraftResponse, error) {
+	return minecraftPing(minequery.Ping17, ip, port)
+}
+
+// MinecraftWithTimeout is Minecraft with a connection timeout instead of the library default of 15 seconds
+// (Fugu status page).
+func MinecraftWithTimeout(ip string, port int, timeout time.Duration) (MinecraftResponse, error) {
+	return minecraftPing(minequery.NewPinger(minequery.WithTimeout(timeout)).Ping17, ip, port)
+}
+
+func minecraftPing(ping func(string, int) (*minequery.Status17, error), ip string, port int) (MinecraftResponse, error) {
 	if port == 0 {
 		return MinecraftResponse{}, fmt.Errorf("port is required")
 	}
@@ -20,7 +32,7 @@ func Minecraft(ip string, port int) (MinecraftResponse, error) {
 		ip = "127.0.0.1"
 	}
 
-	res, err := minequery.Ping17(ip, port)
+	res, err := ping(ip, port)
 	if err != nil {
 		return MinecraftResponse{}, err
 	}

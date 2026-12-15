@@ -218,6 +218,7 @@ describe('scopes', () => {
   it.each([
     ['admin', 'general'],
     ['self.edit', 'general'],
+    ['status.view', 'general'],
     ['server.create', 'servers'],
     ['nodes.view', 'nodes'],
     ['users.status.edit', 'users'],
