@@ -109,7 +109,7 @@ func TestGetRepoTemplateSummaries_Cache(t *testing.T) {
 
 	//callers may modify the result without corrupting the cache
 	first[0].Name = "changed"
-	first = append(first[:1], first[2:]...)
+	first[1] = nil
 
 	//a new template on disk is not seen until the repo is refreshed
 	writeRepo(t, dir, 3)

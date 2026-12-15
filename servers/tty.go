@@ -248,6 +248,8 @@ func (t *tty) handleClose(environment *pufferpanel.Environment, callback func(ex
 		_ = t.mainProcess.Process.Release()
 	}
 
+	//wait for a stats collection that is still running against the old process
+	//lint:ignore SA2001 the empty critical section is intentional
 	t.statLocker.Lock()
 	t.statLocker.Unlock()
 
