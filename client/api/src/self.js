@@ -102,4 +102,19 @@ export class SelfApi {
     await this._api.delete(`/api/self/oauth2/${clientId}`)
     return true
   }
+
+  async getSessions() {
+    const res = await this._api.get('/api/self/sessions')
+    return res.data
+  }
+
+  async revokeOtherSessions() {
+    await this._api.delete('/api/self/sessions')
+    return true
+  }
+
+  async revokeSession(sessionId) {
+    await this._api.delete(`/api/self/sessions/${sessionId}`)
+    return true
+  }
 }

@@ -526,5 +526,9 @@ var migrations = [][]*gormigrate.Migration{
 			ID:      "fugu-automations-20261215-tables",
 			Migrate: addAutomationTables,
 		},
+		{
+			ID:      "fugu-beaconlabs-20261215-settings",
+			Migrate: createBeaconLabsSettings,
+		},
 	},
 }

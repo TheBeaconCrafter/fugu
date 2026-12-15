@@ -81,6 +81,11 @@ func (us *User) ValidatePasswordLogin(email string, password string) (result Pas
 		return
 	}
 
+	//suspended and locked accounts may not log in (checked after the password, so the status is not revealed to guessers)
+	if err = (&UserSecurity{DB: us.DB}).CheckLogin(result.User.ID); err != nil {
+		return
+	}
+
 	if result.User.OtpActive {
 		result.NeedsSecondFactor = true
 		result.OtpEnabled = true

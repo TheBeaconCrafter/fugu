@@ -111,6 +111,31 @@ add a note saying so.
   frontend packages. Upstream-only workflows run only in the upstream
   repository.
 
+### User management and audit log
+
+- Accounts can be suspended or locked (with a reason); blocked accounts cannot
+  log in (web, SFTP, OAuth2 client credentials) and their sessions and tokens
+  are rejected at once. Optional automatic lockout after failed logins
+  (`panel.security.lockoutAttempts`, off by default). Last login time and IP
+  are tracked. New data lives in new tables, upstream tables are untouched.
+- Admin actions: force a password change on next login, reset OTP/passkeys,
+  send invite and password reset emails (new `/auth/password-reset`
+  endpoints), list and revoke a user's sessions and OAuth2 clients, bulk
+  actions, a server access overview, an extended searchable user list
+  (`/api/users/details`) and permission roles (named scope sets that expand
+  into the existing global permissions). Users can list and revoke their own
+  sessions (`/api/self/sessions`).
+- Nobody can suspend, lock or delete themselves, and no action (including the
+  upstream user delete and permission edit) may remove the last active admin.
+- Audit log of security-relevant and admin actions (`audit` package,
+  `/api/audit`, retention `panel.audit.retentionDays`). New scopes
+  `users.status.edit`, `users.security.edit`, `users.sessions.view|edit`,
+  `users.roles.view|edit`, `audit.view`. See `docs/features/users.md`.
+  New tables come from the additive migrations
+  `fugu-users-20261215-security-tables` and `fugu-audit-20261215-audit-log`;
+  the JS API client gains `client/api/src/roles.js` and `client/api/src/audit.js`.
+  Merged into `v3` on 2026-12-15.
+
 ### Performance and cleanup
 
 - Static frontend assets are cached and served precompressed (`web/static.go`),
@@ -186,3 +211,20 @@ add a note saying so.
   editor with cron presets, a readable description and the next fire times,
   target picker, "New from template" (e.g. "Restart with warning"), a run now
   dialog and a live run view per target server with step status and logs.
+
+### BeaconLabs integration
+
+- Optional, disabled-by-default integration with the BeaconLabsVelocity proxy
+  plugin under `/api/beaconlabs` (`beaconlabs/`, `web/api/beaconlabs.go`):
+  reads and writes the plugin's MariaDB database with parameterized queries,
+  runs validated plugin commands on the proxy console, reads/edits the
+  plugin's YAML files (secrets redacted) and filters its log lines. Everything
+  goes through the upstream daemon API, so upstream daemons keep working.
+- New table `fugu_beaconlabs_settings` (additive migration
+  `fugu-beaconlabs-20261215-settings`); the database password is stored
+  AES-GCM sealed and never returned. Read-only safety mode is on by default.
+- New global scopes `beaconlabs.view`, `beaconlabs.ips.view`,
+  `beaconlabs.manage`, `beaconlabs.settings`. See
+  `docs/features/beaconlabs.md`.
+  The JS API client gains `client/api/src/beaconlabs.js`. Merged into `v3`
+  on 2026-12-15.
