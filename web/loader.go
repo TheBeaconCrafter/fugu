@@ -86,6 +86,7 @@ var clientFiles fs.ReadFileFS
 // @scope.server.console.send Allows sending commands to a server's console
 // @scope.server.stats Allows getting stats of a server like CPU and memory usage
 // @scope.server.status Allows getting the status of a server
+// @scope.server.backup.schedule Allows editing the backup schedule and retention of a server (Fugu)
 // @scope.settings.edit Allows for editing of panel settings
 // @scope.templates.view Allows viewing templates
 // @scope.templates.local.edit Allows editing of templates in the local repo
@@ -96,6 +97,9 @@ var clientFiles fs.ReadFileFS
 // @scope.users.info.edit Allows for editing a user's info
 // @scope.users.perms.view Allows for viewing a user's global permissions
 // @scope.users.perms.edit Allows for editing a user's global permissions
+// @scope.backups.targets.view Allows viewing backup targets (Fugu, admin)
+// @scope.backups.targets.edit Allows creating, editing and deleting backup targets (Fugu, admin)
+// @scope.backups.panel Allows managing, running and downloading panel backups and viewing all backup jobs (Fugu, admin)
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)

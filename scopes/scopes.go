@@ -62,6 +62,9 @@ var (
 	ScopeServerBackupRestore = registerServerScope("server.backup.restore")
 	ScopeServerBackupDelete  = registerServerScope("server.backup.delete")
 
+	// Fugu: edit the backup schedule/retention of a server (docs/features/backups.md)
+	ScopeServerBackupSchedule = registerServerScope("server.backup.schedule")
+
 	ScopeSettingsEdit = registerNonServerScope("settings.edit")
 
 	ScopeTemplatesView       = registerNonServerScope("templates.view")
@@ -76,6 +79,12 @@ var (
 	ScopeUserPermsEdit  = registerNonServerScope("users.perms.edit")
 
 	ScopePanel = registerNonServerScope("panel")
+
+	// Fugu: backup targets and panel backups. They expose infrastructure (storage URLs, the panel
+	// database), so only admins should hold them.
+	ScopeBackupTargetsView = registerNonServerScope("backups.targets.view")
+	ScopeBackupTargetsEdit = registerNonServerScope("backups.targets.edit")
+	ScopeBackupPanel       = registerNonServerScope("backups.panel")
 )
 
 func (s *Scope) String() string {
