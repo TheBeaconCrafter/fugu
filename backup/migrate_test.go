@@ -1,0 +1,317 @@
+package backup
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+type fakeSystemctl struct {
+	active bool
+	calls  []string
+}
+
+func (f *fakeSystemctl) run(args ...string) error {
+	f.calls = append(f.calls, strings.Join(args, " "))
+	switch args[0] {
+	case "is-active":
+		if f.active {
+			return nil
+		}
+		return errors.New("exit status 3")
+	case "stop":
+		f.active = false
+	}
+	return nil
+}
+
+type migrateEnv struct {
+	src  *fakeInstall
+	dst  string
+	opts MigrateOptions
+	sys  *fakeSystemctl
+}
+
+func newMigrateEnv(t *testing.T) *migrateEnv {
+	base := t.TempDir()
+	e := &migrateEnv{src: newFakeInstall(t, filepath.Join(base, "src")), dst: filepath.Join(base, "dst"), sys: &fakeSystemctl{active: true}}
+	e.opts = MigrateOptions{
+		FromConfig: e.src.ConfigPath,
+		ToConfig:   filepath.Join(e.dst, "etc", "fugu", "config.json"),
+		ToRoot:     filepath.Join(e.dst, "var", "lib", "fugu"),
+		ToLogs:     filepath.Join(e.dst, "var", "log", "fugu"),
+		ToWeb:      filepath.Join(e.dst, "var", "www", "fugu"),
+		BackupDir:  filepath.Join(e.dst, "var", "backups", "fugu"),
+		Systemctl:  e.sys.run,
+		Log:        t.Logf,
+	}
+	return e
+}
+
+// treeDigest hashes every non-database file of a tree (path, mode, content, link target).
+func treeDigest(t *testing.T, root string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if strings.Contains(filepath.Base(p), "database.db") {
+			return nil
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		v := fi.Mode().String()
+		switch {
+		case fi.Mode().IsRegular():
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			s := sha256.Sum256(b)
+			v += hex.EncodeToString(s[:])
+		case fi.Mode()&fs.ModeSymlink != 0:
+			l, _ := os.Readlink(p)
+			v += l
+		}
+		out[p] = v
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func countFiles(t *testing.T, dir string) int {
+	t.Helper()
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0
+		}
+		t.Fatal(err)
+	}
+	return len(ents)
+}
+
+func TestMigrateFakePufferPanel(t *testing.T) {
+	e := newMigrateEnv(t)
+	before := treeDigest(t, e.src.Base)
+	srcCounts := dbCounts(t, e.src.ConfigPath)
+
+	e.opts.StopService = true
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Log("\n" + rep.Text())
+	if !rep.ServiceWasActive || !rep.ServiceStopped {
+		t.Fatalf("service not stopped: %+v", rep)
+	}
+	if strings.Join(e.sys.calls, ";") != "is-active --quiet pufferpanel;stop pufferpanel" {
+		t.Fatalf("unexpected systemctl calls %v", e.sys.calls)
+	}
+	if rep.Backup == "" || !strings.HasPrefix(rep.Backup, e.opts.BackupDir) {
+		t.Fatalf("no backup: %q", rep.Backup)
+	}
+	vr, err := Verify(rep.Backup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vr.Manifest.SourceProduct != ProductPufferPanel {
+		t.Fatalf("source product %s", vr.Manifest.SourceProduct)
+	}
+	if !rep.DBUpgraded || rep.State.Status != MigrationComplete {
+		t.Fatalf("incomplete: %+v", rep)
+	}
+
+	l, err := LoadLayout(e.opts.ToConfig, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, l.DataRoot, e.opts.ToRoot)
+	eq(t, l.Logs, e.opts.ToLogs)
+	eq(t, l.WebFiles, e.opts.ToWeb)
+	eq(t, l.SQLitePath, filepath.Join(e.opts.ToRoot, "database.db"))
+	eq(t, l.Config.GetString("panel.sessionKey"), fakeSessionKey)
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "abcd1234", "server.properties")), "motd=hello\n")
+	eq(t, readFile(t, filepath.Join(e.opts.ToWeb, "custom.css")), "body{}")
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "sftp.key")), "-----BEGIN SFTP KEY-----")
+	if st, err := os.Stat(e.opts.ToLogs); err != nil || !st.IsDir() {
+		t.Fatal("logs folder missing")
+	}
+	dstCounts := dbCounts(t, e.opts.ToConfig)
+	for k, v := range srcCounts {
+		if dstCounts[k] != v {
+			t.Errorf("table %s: %d rows want %d", k, dstCounts[k], v)
+		}
+	}
+	// PufferPanel installation untouched
+	after := treeDigest(t, e.src.Base)
+	if len(before) != len(after) {
+		t.Fatalf("source tree changed: %d vs %d entries", len(before), len(after))
+	}
+	for k, v := range before {
+		if after[k] != v {
+			t.Errorf("source changed: %s", k)
+		}
+	}
+	if dbCounts(t, e.src.ConfigPath)["users"] != 1 {
+		t.Fatal("source database changed")
+	}
+	text := rep.Text()
+	for _, want := range []string{"Rollback", "systemctl enable --now pufferpanel", rep.Backup, "daemon.data.root"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("report misses %q", want)
+		}
+	}
+
+	// idempotent: a second run does nothing
+	backups := countFiles(t, e.opts.BackupDir)
+	e.sys.calls = nil
+	rep2, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep2.AlreadyDone || countFiles(t, e.opts.BackupDir) != backups || len(e.sys.calls) != 0 {
+		t.Fatalf("second run was not a no-op: %+v calls=%v", rep2, e.sys.calls)
+	}
+	if !strings.Contains(rep2.Text(), "already complete") {
+		t.Error("report does not say already complete")
+	}
+
+	// --force migrates again and keeps a safety backup of the Fugu data
+	writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "fugu-only.json"), "{}", 0644)
+	e.opts.Force = true
+	rep3, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep3.Restore == nil || rep3.Restore.SafetyBackup == "" {
+		t.Fatal("forced re-migration must take a safety backup")
+	}
+	if _, err := os.Stat(filepath.Join(e.opts.ToRoot, "servers", "fugu-only.json")); !os.IsNotExist(err) {
+		t.Fatal("forced re-migration should replace target data")
+	}
+}
+
+func TestMigrateResumesPartialCopy(t *testing.T) {
+	e := newMigrateEnv(t)
+	e.sys.active = false
+	statePath := filepath.Join(filepath.Dir(e.opts.ToConfig), MigrationStateName)
+	if err := writeMigrationState(statePath, &MigrationState{Status: MigrationInProgress, Source: e.src.ConfigPath}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "half-copied.bin"), "partial", 0644)
+
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Resumed || rep.Restore.SafetyBackup != "" {
+		t.Fatalf("expected resume without safety backup: %+v", rep)
+	}
+	if rep.ServiceStopped || rep.ServiceWasActive {
+		t.Fatal("inactive service reported as running")
+	}
+	if _, err := os.Stat(filepath.Join(e.opts.ToRoot, "servers", "half-copied.bin")); !os.IsNotExist(err) {
+		t.Fatal("partial file kept")
+	}
+	st, err := ReadMigrationState(statePath)
+	if err != nil || st.Status != MigrationComplete {
+		t.Fatalf("state %+v %v", st, err)
+	}
+	dbCounts(t, e.opts.ToConfig)
+}
+
+func TestMigrateRefusesUnrelatedTarget(t *testing.T) {
+	e := newMigrateEnv(t)
+	writeFile(t, filepath.Join(e.opts.ToRoot, "someone-elses.txt"), "x", 0644)
+	_, err := Migrate(e.opts)
+	if !errors.Is(err, ErrTargetNotEmpty) {
+		t.Fatalf("expected ErrTargetNotEmpty, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(e.opts.ToConfig), MigrationStateName)); !os.IsNotExist(err) {
+		t.Fatal("state file left behind after refusing")
+	}
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "someone-elses.txt")), "x")
+	// a backup was still taken first
+	if countFiles(t, e.opts.BackupDir) != 1 {
+		t.Fatal("expected the pre-migration backup")
+	}
+}
+
+func TestMigrateDryRun(t *testing.T) {
+	e := newMigrateEnv(t)
+	e.opts.DryRun = true
+	e.opts.StopService = true
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(e.dst); !os.IsNotExist(err) {
+		t.Fatal("dry run created files")
+	}
+	if rep.ServiceStopped || strings.Contains(strings.Join(e.sys.calls, ";"), "stop") {
+		t.Fatal("dry run stopped the service")
+	}
+	if rep.Plan == nil || len(rep.Plan.Targets) == 0 || rep.Plan.Layout.DataRoot != e.opts.ToRoot {
+		t.Fatalf("no plan: %+v", rep.Plan)
+	}
+	if !strings.Contains(rep.Text(), "DRY RUN") {
+		t.Error("report does not mention dry run")
+	}
+}
+
+func TestMigrateRejectsBadInput(t *testing.T) {
+	e := newMigrateEnv(t)
+	tests := []struct {
+		name string
+		mod  func(o *MigrateOptions)
+		want string
+	}{
+		{"missing source", func(o *MigrateOptions) { o.FromConfig = filepath.Join(e.dst, "nope.json") }, "no PufferPanel installation"},
+		{"target inside source", func(o *MigrateOptions) { o.ToRoot = filepath.Join(e.src.DataRoot, "fugu") }, "inside the PufferPanel installation"},
+		{"target contains source", func(o *MigrateOptions) { o.ToRoot = e.src.Base }, "contains the PufferPanel installation"},
+		{"backup inside source", func(o *MigrateOptions) { o.BackupDir = filepath.Join(e.src.DataRoot, "b") }, "inside the PufferPanel installation"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			o := e.opts
+			tt.mod(&o)
+			_, err := Migrate(o)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("expected %q, got %v", tt.want, err)
+			}
+		})
+	}
+	// state from another source
+	statePath := filepath.Join(filepath.Dir(e.opts.ToConfig), MigrationStateName)
+	if err := writeMigrationState(statePath, &MigrationState{Status: MigrationComplete, Source: "/other/config.json"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Migrate(e.opts); err == nil || !strings.Contains(err.Error(), "/other/config.json") {
+		t.Fatalf("expected source mismatch error, got %v", err)
+	}
+}
+
+func TestUniqueArchivePath(t *testing.T) {
+	dir := t.TempDir()
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		p := UniqueArchivePath(dir, "x")
+		if seen[p] {
+			t.Fatalf("duplicate path %s", p)
+		}
+		seen[p] = true
+		writeFile(t, p, "", 0600)
+	}
+}

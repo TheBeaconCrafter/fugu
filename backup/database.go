@@ -128,6 +128,19 @@ func planDatabase(opts *CreateOptions, l *Layout, m *Manifest, workDir string) (
 		}
 	}
 
+	if opts.planOnly {
+		m.Database.Format = format
+		role, kind := RoleDBJSONL, TypeDir
+		if format == DBFormatSQLite {
+			role, kind = RoleDBSQLite, TypeFile
+		}
+		src := l.DBDialect
+		if l.SQLitePath != "" {
+			src = l.SQLitePath
+		}
+		return &walkPlan{comp: Component{Name: "database", Role: role, Kind: kind, SourcePath: src}, temp: true}, nil
+	}
+
 	db, err := OpenDatabase(l)
 	if err != nil {
 		return nil, fmt.Errorf("opening database: %w", err)

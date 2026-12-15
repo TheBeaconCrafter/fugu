@@ -170,7 +170,7 @@ func Restore(opts RestoreOptions) (*RestoreResult, error) {
 				return res, fmt.Errorf("safety backup directory %s is inside restore target %s; choose another with --safety-dir", dir, w)
 			}
 		}
-		out := filepath.Join(dir, fmt.Sprintf("fugu-safety-%s.tar.gz", time.Now().UTC().Format("20060102T150405Z")))
+		out := UniqueArchivePath(dir, "fugu-safety")
 		opts.logf("target not empty, writing safety backup to %s", out)
 		sopts := CreateOptions{Output: out, IncludeServers: true, IncludeBackups: true, IncludeCache: true, IncludeBinaries: true, Log: opts.Log}
 		if _, err := os.Stat(plan.ConfigPath); plan.ConfigPath != "" && err == nil {
@@ -509,6 +509,19 @@ var protectedPaths = map[string]bool{
 	"/lib64": true, "/opt": true, "/proc": true, "/root": true, "/run": true, "/sbin": true, "/srv": true,
 	"/sys": true, "/tmp": true, "/usr": true, "/var": true, "/var/lib": true, "/var/log": true,
 	"/var/www": true, "/usr/local": true, "/mnt": true, "/media": true,
+}
+
+// UniqueArchivePath returns <dir>/<prefix>-<UTC timestamp>.tar.gz, adding a counter when
+// such a file already exists.
+func UniqueArchivePath(dir, prefix string) string {
+	stamp := time.Now().UTC().Format("20060102T150405Z")
+	p := filepath.Join(dir, fmt.Sprintf("%s-%s.tar.gz", prefix, stamp))
+	for i := 1; ; i++ {
+		if _, err := os.Lstat(p); os.IsNotExist(err) {
+			return p
+		}
+		p = filepath.Join(dir, fmt.Sprintf("%s-%s-%d.tar.gz", prefix, stamp, i))
+	}
 }
 
 func checkWipeAllowed(p string) error {
@@ -967,6 +980,20 @@ func chownTargets(plan *RestorePlan, owner string) error {
 			}
 		}
 	}
+	return chownPaths(uid, gid, paths)
+}
+
+// ChownPaths recursively chowns the given paths (missing ones are ignored) to owner,
+// "user" or "user:group". Symlinks are not followed.
+func ChownPaths(owner string, paths ...string) error {
+	uid, gid, err := ParseOwner(owner)
+	if err != nil {
+		return fmt.Errorf("resolving owner %q: %w", owner, err)
+	}
+	return chownPaths(uid, gid, paths)
+}
+
+func chownPaths(uid, gid int, paths []string) error {
 	for _, p := range paths {
 		if _, err := os.Lstat(p); err != nil {
 			continue

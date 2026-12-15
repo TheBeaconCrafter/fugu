@@ -53,6 +53,9 @@ type CreateOptions struct {
 
 	// Log receives progress messages; may be nil.
 	Log func(format string, args ...interface{})
+
+	// planOnly resolves components without reading the database or any data.
+	planOnly bool
 }
 
 // CreateResult is returned by Create.
@@ -186,6 +189,21 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 		return nil, err
 	}
 	return &CreateResult{Output: out, Manifest: m, Size: fi.Size()}, nil
+}
+
+// PlanBackup returns the manifest header and components Create would produce for opts,
+// without touching the database or reading any data (used for dry runs).
+func PlanBackup(opts CreateOptions) (*Manifest, error) {
+	opts.planOnly = true
+	m := &Manifest{FormatVersion: FormatVersion, Database: DatabaseInfo{Format: DBFormatNone}}
+	plan, err := planInstallation(&opts, m, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range plan {
+		m.Components = append(m.Components, p.comp)
+	}
+	return m, nil
 }
 
 // walkPlan is one component to archive.
