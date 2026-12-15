@@ -7,6 +7,7 @@
 @use "./settings";
 @use "./components";
 @use "./utilities";
+@use "./pages";
 
 #root {
   --chartjs-font-family: var(--standard-font);
