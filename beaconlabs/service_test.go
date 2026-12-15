@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pufferpanel/pufferpanel/v3"
 )
 
 func testKey(t *testing.T) []byte {
@@ -177,6 +179,9 @@ func (f *fakeGW) ReadFileTail(_, _ string, _ int) ([]byte, bool, error) {
 	return nil, false, ErrNotFound
 }
 func (f *fakeGW) WriteFile(_, _ string, _ []byte) error { return nil }
+func (f *fakeGW) ListDir(_, _ string) ([]pufferpanel.FileDesc, error) {
+	return nil, ErrNotFound
+}
 
 func TestRunCommand(t *testing.T) {
 	gw := &fakeGW{console: []byte("\x1b[32m[12:00:00 INFO]: BeaconLabs » Bob has been banned\x1b[0m\n"), epoch: 10}
