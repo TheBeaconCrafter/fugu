@@ -206,6 +206,9 @@ var nodeShape = shape{
 	"privatePort": "number",
 	"sftpPort":    "number",
 	"isLocal":     "bool",
+	// Fugu identity additions
+	"nickname":    "string",
+	"displayName": "string",
 }
 
 // models.NodeView embedded in a server view, after RemoveServerPrivateInfo
@@ -217,6 +220,9 @@ var serverNodeShape = shape{
 	"publicPort": "number",
 	"sftpPort":   "number",
 	"isLocal":    "bool",
+	// Fugu identity additions
+	"nickname":    "string",
+	"displayName": "string",
 }
 
 // models.ServerView as returned to clients.
@@ -233,6 +239,19 @@ var serverShape = shape{
 	"nodeId": "?number",
 	"data":   "?any",
 	"users":  "?array",
+	// Fugu identity additions, absent when unset
+	"slug":             "?string",
+	"bannerUrl":        "?string",
+	"iconUrl":          "?string",
+	"defaultBannerUrl": "?string",
+}
+
+// models.ServerIdentityView (Fugu identity endpoints)
+var serverIdentityShape = shape{
+	"slug":             "?string",
+	"bannerUrl":        "?string",
+	"iconUrl":          "?string",
+	"defaultBannerUrl": "?string",
 }
 
 // models.PermissionView
