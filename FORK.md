@@ -105,6 +105,12 @@ add a note saying so.
   `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
   Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
   package.
+- `scripts/install.sh` (`curl | sudo bash`) installs and upgrades the package
+  from a signed apt/dnf repository (`packaging/repo/build-repo.sh`, published
+  to GitHub Pages by `build.yml` on stable tags when `FUGU_GPG_PRIVATE_KEY` is
+  set) or from the GitHub release with `SHA256SUMS` verification;
+  `fugu version --check` (`updatecheck/`) asks GitHub for a newer release on
+  request only. `make test-install`; see `docs/install.md`.
 - CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
   builds binaries, both package formats and the image and publishes releases
   to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and

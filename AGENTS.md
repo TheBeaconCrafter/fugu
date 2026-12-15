@@ -114,6 +114,8 @@ regenerates Swagger docs with `swag` and injects the version through
   `scripts/test/run-migration-test.sh` is the example. Changes to the
   migration scripts, the fugu unit or the package scripts must also pass
   `make test-migration` (about five minutes, one heavy container at a time).
+  Changes to `scripts/install.sh`, `packaging/repo/` or `updatecheck/` must
+  pass `make test-install` (debian, ubuntu, fedora, rocky; see `docs/install.md`).
 - `web/tests` takes several minutes; while iterating, run only the packages
   you touched.
 - Every behaviour change or new feature needs tests where it makes sense.
