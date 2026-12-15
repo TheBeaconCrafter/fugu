@@ -192,6 +192,9 @@ func Create(opts CreateOptions) (*CreateResult, error) {
 	if err := os.Rename(partial, out); err != nil {
 		return nil, err
 	}
+	if err := syncDir(filepath.Dir(out)); err != nil {
+		return nil, err
+	}
 	fi, err := os.Stat(out)
 	if err != nil {
 		return nil, err

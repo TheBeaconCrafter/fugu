@@ -738,10 +738,30 @@ func writeConfig(p string, cfg ConfigMap) error {
 		_ = tmp.Close()
 		return err
 	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), p)
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(p))
+}
+
+// syncDir makes a rename or file creation in dir durable.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if err := d.Sync(); err != nil && !errors.Is(err, os.ErrInvalid) {
+		return err
+	}
+	return nil
 }
 
 type pendingDir struct {
@@ -990,6 +1010,13 @@ func extract(archive string, plan *RestorePlan, opts *RestoreOptions, warn func(
 					return err
 				}
 			}
+		}
+	}
+
+	// everything extracted must be on disk before config.json pointing at it is written
+	for _, r := range roots {
+		if err := syncFilesystem(r); err != nil {
+			return fmt.Errorf("flushing restored data to disk: %w", err)
 		}
 	}
 
