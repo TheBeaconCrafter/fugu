@@ -79,7 +79,7 @@ func TestMigrateMoveAsideFallsBackToSafetyBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "fugu-only.json"), "{}", 0644)
-	if _, err := MarkRolledBack(MigrationStatePath(e.opts.ToConfig)); err != nil {
+	if _, err := MarkRolledBack(MigrationStatePath(e.opts.ToConfig), false); err != nil {
 		t.Fatal(err)
 	}
 	rename = func(from, to string) error {
@@ -220,4 +220,47 @@ func TestMeasureTree(t *testing.T) {
 	if h := headroom(1 << 20); h != minHeadroom {
 		t.Errorf("headroom %d", h)
 	}
+}
+
+// TestMigrateReplacesUnusedCopy: after a failed switch-over (Fugu never served) the copy
+// is ours and unused, so a retry replaces it instead of keeping a second full copy.
+func TestMigrateReplacesUnusedCopy(t *testing.T) {
+	e := newMigrateEnv(t)
+	if _, err := Migrate(e.opts); err != nil {
+		t.Fatal(err)
+	}
+	statePath := MigrationStatePath(e.opts.ToConfig)
+	if found, err := MarkRolledBack(statePath, true); !found || err != nil {
+		t.Fatalf("mark: %v %v", found, err)
+	}
+	if st, _ := ReadMigrationState(statePath); !st.SwitchFailed || st.Status != MigrationRolledBack {
+		t.Fatalf("state %+v", st)
+	}
+	writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "leftover.json"), "{}", 0644)
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.ReplaceExisting || len(rep.Restore.MovedAside) != 0 || rep.Restore.SafetyBackup != "" {
+		t.Fatalf("the unused copy must be replaced, not kept: %+v %+v", rep, rep.Restore)
+	}
+	if m, _ := filepath.Glob(filepath.Join(filepath.Dir(e.opts.ToRoot), "*.replaced-*")); len(m) != 0 {
+		t.Fatalf("moved aside: %v", m)
+	}
+	if _, err := os.Stat(filepath.Join(e.opts.ToRoot, "servers", "leftover.json")); !os.IsNotExist(err) {
+		t.Fatal("leftover of the unused copy kept in the target")
+	}
+	if st, _ := ReadMigrationState(statePath); st.Status != MigrationComplete || st.SwitchFailed {
+		t.Fatalf("state %+v", st)
+	}
+
+	// a rollback by the user (Fugu was used) keeps the data
+	if _, err := MarkRolledBack(statePath, false); err != nil {
+		t.Fatal(err)
+	}
+	rep, err = Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	movedTo(t, rep, e.opts.ToRoot)
 }

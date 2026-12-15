@@ -277,6 +277,7 @@ fi
 cat /tmp/fail.out
 rm -f "$STATE/fail-start-fugu"
 check "rollback announced" contains /tmp/fail.out "rolling back to PufferPanel"
+check "the Fugu data of the user's rollback was moved aside" contains /tmp/fail.out "moved /var/lib/fugu aside"
 check "pufferpanel running" active pufferpanel
 check "pufferpanel enabled" enabled pufferpanel
 check "fugu stopped" inactive fugu
@@ -298,14 +299,17 @@ check "pufferpanel running" active pufferpanel
 check "fugu stopped" inactive fugu
 
 step "keep PufferPanel running during the copy"
+replaced_before=$(find /var/lib -maxdepth 1 -name 'fugu.replaced-*' | wc -l)
 "$MIGRATE" --yes --keep-pufferpanel-running | tee /tmp/keep.out
+replaced_after=$(find /var/lib -maxdepth 1 -name 'fugu.replaced-*' | wc -l)
 check "data changed after the rollback was copied again" contains /var/lib/fugu/servers/abc12345/added-later.txt "after rollback"
 check "fugu running" active fugu
 check "pufferpanel stopped at switch-over" inactive pufferpanel
 check "pufferpanel disabled" disabled pufferpanel
 check "fugu answers" wait_http
-check "replaced fugu data was moved aside, not archived" test -z "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
-check "replaced fugu data reported" contains /tmp/keep.out "moved aside"
+check "the unused copy of the failed attempt was not archived" test -z "$(ls /var/backups/fugu/fugu-safety-*.tar.gz 2>/dev/null)"
+check "the unused copy of the failed attempt was replaced, not kept" test "$replaced_after" -eq "$replaced_before"
+check "replacing the unused copy reported" contains /tmp/keep.out "never put into service"
 check "short downtime announced" contains /tmp/keep.out "Downtime: PufferPanel stays up during the copy"
 
 step "package pre-upgrade backup"

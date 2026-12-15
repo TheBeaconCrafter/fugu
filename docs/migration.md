@@ -154,6 +154,9 @@ stopped machine) the handoff refuses to start and points to `--copy-only`, see
 - Only if a path cannot be renamed (it is a mount point or on another
   filesystem) is it archived to `/var/backups/fugu/fugu-safety-<time>.tar.gz`
   instead, and the output says so.
+- The copy of a **failed attempt** (interrupted, or Fugu did not start or
+  answer, so the script rolled back on its own) was never used. A retry
+  replaces it like a fresh install instead of keeping a second full copy.
 
 ### The script directly
 

@@ -448,7 +448,7 @@ check "fugu binary reports Fugu" contains "$T/fugu-version.out" '^Fugu '
 check "space and time estimate shown before the copy" sh -c "grep -q 'estimated time:' '$T/migrate.out' && grep -q 'free space:     enough' '$T/migrate.out'"
 check "copied directly, no backup" contains "$T/migrate.out" "copying the data directly, no backup"
 check "no backup archive written" test -z "$(ls /var/backups/fugu/*.tar.gz 2>/dev/null)"
-check "the fresh package defaults were not backed up or kept" sh -c "! grep -q 'safety backup' '$T/migrate.out' && ! ls -d $FUGU_ROOT.replaced-* /etc/fugu/config.json.replaced-* 2>/dev/null"
+check "the unused copy of the failed attempt was replaced, not backed up or kept" sh -c "grep -q 'never put into service' '$T/migrate.out' && ! grep -q 'safety backup' '$T/migrate.out' && ! ls -d $FUGU_ROOT.replaced-* /etc/fugu/config.json.replaced-* 2>/dev/null"
 check "config rewritten to the Fugu layout" contains /etc/fugu/config.json '/var/lib/fugu/database.db'
 check "config no longer mentions /var/lib/pufferpanel" sh -c '! grep -q /var/lib/pufferpanel /etc/fugu/config.json'
 check "custom listening address and port preserved" jqt '.web.host == "127.0.0.1:8187"' /etc/fugu/config.json

@@ -78,7 +78,11 @@ type MigrationState struct {
 	CompletedAt time.Time `json:"completedAt,omitempty"`
 	// RolledBackAt is set by MarkRolledBack.
 	RolledBackAt time.Time `json:"rolledBackAt,omitempty"`
-	ToolVersion  string    `json:"toolVersion"`
+	// SwitchFailed marks a rollback of a switch-over that failed before Fugu served (it
+	// did not start or answer): the copy was never used, so the next migration replaces
+	// it like an interrupted copy instead of moving it aside.
+	SwitchFailed bool   `json:"switchFailed,omitempty"`
+	ToolVersion  string `json:"toolVersion"`
 }
 
 // MigrateReport describes the outcome of Migrate.
@@ -168,15 +172,18 @@ func ReadMigrationState(p string) (*MigrationState, error) {
 
 // MarkRolledBack records that the switch-over to Fugu was undone, so that the next
 // migration copies the PufferPanel data again instead of reporting "already complete".
-// It returns false (and changes nothing) unless a completed migration is recorded; an
-// interrupted migration stays resumable.
-func MarkRolledBack(statePath string) (bool, error) {
+// switchFailed says that Fugu never served (the migration script undoing a failed
+// switch-over), so the unused copy may be replaced without keeping it. It returns false
+// (and changes nothing) unless a completed migration is recorded; an interrupted
+// migration stays resumable.
+func MarkRolledBack(statePath string, switchFailed bool) (bool, error) {
 	s, err := ReadMigrationState(statePath)
 	if err != nil || s == nil || s.Status != MigrationComplete {
 		return false, err
 	}
 	s.Status = MigrationRolledBack
 	s.RolledBackAt = time.Now().UTC()
+	s.SwitchFailed = switchFailed
 	return true, writeMigrationState(statePath, s)
 }
 
@@ -309,7 +316,12 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	// after a rollback the target holds our own earlier copy: replace it (moved aside, Fugu
 	// may have been used in between)
 	rolledBack := state != nil && state.Status == MigrationRolledBack
-	if rolledBack {
+	// a copy whose switch-over failed was never used: replace it like a partial copy
+	unusedCopy := rolledBack && state.SwitchFailed
+	switch {
+	case unusedCopy:
+		o.logf("the previous copy was never put into service (its switch-over failed on %s), replacing it", state.RolledBackAt.Format(time.RFC3339))
+	case rolledBack:
 		o.logf("previous migration was rolled back on %s, copying the PufferPanel data again", state.RolledBackAt.Format(time.RFC3339))
 	}
 
@@ -320,7 +332,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		WebDir:             o.ToWeb,
 		RelocateUnmapped:   true,
 		Force:              o.Force || resume || rolledBack,
-		SkipSafetyBackup:   resume && !o.Force,
+		SkipSafetyBackup:   (resume || unusedCopy) && !o.Force,
 		MoveAside:          true,
 		SafetyBackupDir:    o.BackupDir,
 		SkipDatabaseImport: src.DBDialect != "sqlite3",
@@ -358,8 +370,8 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	}
 	if len(preview.Conflicts) > 0 {
 		switch {
-		case resume && !o.Force:
-			// our own partial copy, replaced as it is
+		case (resume || unusedCopy) && !o.Force:
+			// our own partial or unused copy, replaced as it is
 		case !restoreOpts.Force:
 			if ok, reason := pristineTarget(preview); ok {
 				// nothing worth keeping: replaced without a backup or a moved-aside copy

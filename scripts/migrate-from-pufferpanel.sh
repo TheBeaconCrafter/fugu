@@ -193,7 +193,8 @@ wait_healthy() {
 }
 
 mark_rolled_back() {
-	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back >/dev/null 2>&1 ||
+	# Fugu never served: the next run may replace this copy instead of moving it aside
+	"$FUGU_BIN" migrate --to-config "$TO_CONFIG" --mark-rolled-back --switch-failed >/dev/null 2>&1 ||
 		warn "could not mark the migration as rolled back"
 }
 

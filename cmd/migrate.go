@@ -41,7 +41,7 @@ To switch back to PufferPanel later, run "fugu rollback".`,
 
 var migrateOpts backup.MigrateOptions
 var migrateOwner string
-var migrateMarkRolledBack bool
+var migrateMarkRolledBack, migrateSwitchFailed bool
 var copyOnly, migrateYes bool
 var healthURL string
 var healthTimeout uint
@@ -68,12 +68,14 @@ func init() {
 	f.BoolVar(&migrateOpts.DryRun, "dry-run", false, "only show what would be done")
 	f.BoolVar(&migrateOpts.SkipDBUpgrade, "skip-db-upgrade", false, "do not run database migrations on the copy")
 	f.BoolVar(&migrateMarkRolledBack, "mark-rolled-back", false, "only record that the switch-over was undone, so the next migration copies the PufferPanel data again (used by fugu rollback)")
+	f.BoolVar(&migrateSwitchFailed, "switch-failed", false, "with --mark-rolled-back: Fugu never served, the next migration replaces the unused copy instead of moving it aside (used by the migration script)")
+	_ = f.MarkHidden("switch-failed")
 }
 
 func runMigrate(cmd *cobra.Command, args []string) {
 	if migrateMarkRolledBack {
 		statePath := backup.MigrationStatePath(migrateOpts.ToConfig)
-		found, err := backup.MarkRolledBack(statePath)
+		found, err := backup.MarkRolledBack(statePath, migrateSwitchFailed)
 		if err != nil {
 			fail("%s", err)
 		}

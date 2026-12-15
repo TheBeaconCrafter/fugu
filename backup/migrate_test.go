@@ -501,7 +501,7 @@ func TestMigrateAfterRollbackCopiesAgain(t *testing.T) {
 	statePath := MigrationStatePath(e.opts.ToConfig)
 	// PufferPanel is used again after the rollback
 	writeFile(t, filepath.Join(e.src.DataRoot, "servers", "after-rollback.json"), "{}", 0644)
-	found, err := MarkRolledBack(statePath)
+	found, err := MarkRolledBack(statePath, false)
 	if err != nil || !found {
 		t.Fatalf("mark: %v %v", found, err)
 	}
@@ -522,14 +522,14 @@ func TestMigrateAfterRollbackCopiesAgain(t *testing.T) {
 	if st.Status != MigrationComplete {
 		t.Fatalf("state %+v", st)
 	}
-	if found, err := MarkRolledBack(filepath.Join(e.dst, "none.json")); found || err != nil {
+	if found, err := MarkRolledBack(filepath.Join(e.dst, "none.json"), false); found || err != nil {
 		t.Fatalf("missing state: %v %v", found, err)
 	}
 	// an interrupted migration stays resumable
 	if err := writeMigrationState(statePath, &MigrationState{Status: MigrationInProgress, Source: e.src.ConfigPath}); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := MarkRolledBack(statePath); found || err != nil {
+	if found, err := MarkRolledBack(statePath, false); found || err != nil {
 		t.Fatalf("in-progress state must not be marked: %v %v", found, err)
 	}
 	if st, _ := ReadMigrationState(statePath); st.Status != MigrationInProgress {

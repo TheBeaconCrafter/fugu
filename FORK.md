@@ -157,7 +157,10 @@ add a note saying so.
   defaults in the target are replaced without a safety backup; real Fugu data
   is renamed to `<path>.replaced-<time>` instead of archived (a
   `fugu-safety-*.tar.gz` only when a rename is impossible), and the report
-  shows where it went and how to delete it (`backup/moveaside.go`).
+  shows where it went and how to delete it (`backup/moveaside.go`). The copy
+  of a failed switch-over (Fugu never served) is replaced on the next attempt
+  instead (`fugu migrate --mark-rolled-back --switch-failed`, state field
+  `switchFailed`).
   `fugu rollback` backs Fugu up only with `--backup` (`--no-backup` is still
   accepted and is now the default).
 - `fugu db upgrade` and every Fugu database connection keep SQL logging off
