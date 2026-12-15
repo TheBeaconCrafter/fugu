@@ -51,6 +51,13 @@ var AutomationsMaxConcurrentRuns = asInt("panel.automations.maxConcurrentRuns", 
 var AutomationsRunRetention = asInt("panel.automations.runRetention", 50)
 var AutomationsStatusPollSeconds = asInt("panel.automations.statusPollSeconds", 30)
 
+// Fugu: scheduled server and panel backups (docs/features/backups.md).
+// BackupSecretKey encrypts backup target secrets (e.g. WebDAV passwords) in the database; it is
+// generated on first panel start. PanelBackupsFolder is the default target of panel backups.
+var BackupSecretKey = asString("panel.backups.secretKey", "")
+var PanelBackupsFolder = asDataFolder("panel.backups.folder", "panel-backups")
+var BackupSchedulerEnabled = asBool("panel.backups.scheduler", true)
+
 var DaemonEnabled = asBool("daemon.enable", true)
 var ConsoleBuffer = asInt("daemon.console.buffer", 50)
 var ConsoleForward = asBool("daemon.console.forward", false)

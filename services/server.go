@@ -101,6 +101,16 @@ func (ss *Server) Delete(id string) error {
 		return err
 	}
 
+	// Fugu: drop the backup schedule; the job history (and archives on remote targets) is kept
+	err = ss.DB.Delete(&models.BackupPolicy{}, "scope = ? AND server_id = ?", models.BackupPolicyScopeServer, id).Error
+	if err != nil {
+		return err
+	}
+	err = ss.DB.Model(&models.BackupJob{}).Where("server_id = ?", id).Update("local_backup_id", nil).Error
+	if err != nil {
+		return err
+	}
+
 	err = ss.DB.Delete(model).Error
 	if err != nil {
 		return err

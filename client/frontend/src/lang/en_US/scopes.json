@@ -55,7 +55,11 @@
     "beaconlabs-view": "View BeaconLabs data, config and logs",
     "beaconlabs-ips-view": "View IP addresses in BeaconLabs",
     "beaconlabs-manage": "Run BeaconLabs actions and edit its config",
-    "beaconlabs-settings": "Configure the BeaconLabs integration"
+    "beaconlabs-settings": "Configure the BeaconLabs integration",
+    "server-backup-schedule": "Edit the backup schedule and retention",
+    "backups-targets-view": "View backup targets",
+    "backups-targets-edit": "Create/Edit/Delete backup targets",
+    "backups-panel": "Manage and download panel backups"
   },
   "hint": {
     "admin": "Grants all permissions",
