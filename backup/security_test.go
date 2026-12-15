@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +44,12 @@ func TestMaliciousArchivesRejectedByVerify(t *testing.T) {
 			return []Component{{Name: "..", Role: RoleGenericDir, Kind: TypeDir}}
 		}},
 		{name: "newer format", entries: nil, mutate: func(m *Manifest) { m.FormatVersion = FormatVersion + 1 }},
+		{name: "relative component source", entries: nil, comps: func(string) []Component {
+			return []Component{{Name: "path0", Role: RoleGenericDir, Kind: TypeDir, SourcePath: "../etc"}}
+		}},
+		{name: "non-canonical component source", entries: nil, comps: func(t string) []Component {
+			return []Component{{Name: "path0", Role: RoleGenericDir, Kind: TypeDir, SourcePath: t + "/../x"}}
+		}},
 		{name: "manifest path traversal", entries: []tarEntry{{Name: "path0/a", Type: tar.TypeReg, Body: "x"}}, mutate: func(m *Manifest) {
 			m.Entries[0].Path = "path0/../a"
 		}},
@@ -174,5 +181,27 @@ func TestSetuidBitsNotRestored(t *testing.T) {
 	}
 	if st.Mode()&os.ModeSticky == 0 {
 		t.Fatalf("sticky bit lost: %v", st.Mode())
+	}
+}
+
+func TestRestoreRefusesSystemFolderTargets(t *testing.T) {
+	base := t.TempDir()
+	archive := filepath.Join(base, "a.tar.gz")
+	craftArchive(t, archive, []Component{{Name: "path0", Role: RoleGenericDir, Kind: TypeDir, SourcePath: "/etc"}},
+		[]tarEntry{{Name: "path0/cron.d/evil", Type: tar.TypeReg, Body: "* * * * * root sh"}}, nil)
+	if _, err := Verify(archive); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Restore(RestoreOptions{Archive: archive, DryRun: true})
+	if err == nil || !strings.Contains(err.Error(), "system folder") {
+		t.Fatalf("expected system folder refusal, got %v", err)
+	}
+	// a data root of /var/lib is refused too
+	fi := newFakeInstall(t, filepath.Join(base, "src"))
+	full := filepath.Join(base, "full.tar.gz")
+	createBackup(t, fi, full, nil)
+	_, err = Restore(RestoreOptions{Archive: full, TargetConfig: filepath.Join(base, "c.json"), DataRoot: "/var/lib", DryRun: true})
+	if err == nil || !strings.Contains(err.Error(), "system folder") {
+		t.Fatalf("expected system folder refusal, got %v", err)
 	}
 }

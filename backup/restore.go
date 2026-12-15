@@ -250,6 +250,9 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 			t, _ := mapper.Rewrite(c.SourcePath)
 			plan.Targets = append(plan.Targets, RestoreTarget{Component: c, Target: t})
 		}
+		if err := checkTargets(plan.Targets); err != nil {
+			return nil, err
+		}
 		plan.Conflicts = findConflicts(plan.Targets)
 		return plan, nil
 	}
@@ -418,6 +421,9 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		}
 		plan.Targets = append(plan.Targets, t)
 	}
+	if err := checkTargets(plan.Targets); err != nil {
+		return nil, err
+	}
 	plan.Conflicts = findConflicts(plan.Targets)
 
 	if plan.importDB {
@@ -430,6 +436,23 @@ func BuildRestorePlan(vr *VerifyResult, opts RestoreOptions) (*RestorePlan, erro
 		}
 	}
 	return plan, nil
+}
+
+// checkTargets refuses to extract a directory component straight into a system folder
+// such as /, /etc or /var/lib (a backup's folders always live below those).
+func checkTargets(targets []RestoreTarget) error {
+	for _, t := range targets {
+		if t.Skip != "" || t.Component.Role == RoleDBJSONL {
+			continue
+		}
+		if !filepath.IsAbs(t.Target) {
+			return fmt.Errorf("restore target %q of %s is not absolute", t.Target, t.Component.Name)
+		}
+		if t.Component.Kind == TypeDir && protectedPaths[filepath.Clean(t.Target)] {
+			return fmt.Errorf("refusing to restore %s into system folder %s", t.Component.Name, t.Target)
+		}
+	}
+	return nil
 }
 
 func targetDatabaseHasData(l *Layout) (bool, error) {

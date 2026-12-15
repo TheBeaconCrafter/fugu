@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -222,6 +223,9 @@ func checkManifest(m *Manifest, seen map[string]seenEntry) error {
 		}
 		if c.Kind != TypeDir && c.Kind != TypeFile {
 			return invalid("bad component kind %q", c.Kind)
+		}
+		if c.Role == RoleGenericDir && (!filepath.IsAbs(c.SourcePath) || filepath.Clean(c.SourcePath) != c.SourcePath) {
+			return invalid("component %s has a non-absolute or non-canonical source path %q", c.Name, c.SourcePath)
 		}
 		comps[c.Name] = c
 	}
