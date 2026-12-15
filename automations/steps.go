@@ -39,6 +39,7 @@ const (
 	maxCommandLength  = 1000
 	maxMessageLength  = 500
 	maxNestingDepth   = 5
+	maxVariables      = 50
 	defaultPollPeriod = 5 * time.Second
 	minPollPeriod     = time.Second
 )
@@ -172,8 +173,8 @@ func validateText(field, value string, maxLen int, required bool) error {
 }
 
 func validateVars(field string, vars map[string]string) error {
-	if len(vars) > 50 {
-		return ErrInvalid(field, "at most 50 variables are allowed")
+	if len(vars) > maxVariables {
+		return ErrInvalid(field, fmt.Sprintf("at most %d variables are allowed", maxVariables))
 	}
 	for k, v := range vars {
 		if !variableNamePattern.MatchString(k) || reservedVariables[k] {

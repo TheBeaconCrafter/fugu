@@ -2,6 +2,7 @@ package automations
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -799,4 +800,71 @@ func TestLogsAreBounded(t *testing.T) {
 	assert.LessOrEqual(t, len(rec.Logs), maxStepLogBytes+20)
 	assert.True(t, strings.HasSuffix(rec.Logs, "[log truncated]\n"))
 	assert.NotContains(t, strings.TrimSuffix(rec.Logs, "\n"), "x\nnext")
+}
+
+func TestStartupTriggerDelay(t *testing.T) {
+	env := newTestEnv(t, func(o *Options) { o.StartupEventDelay = 15 * time.Second })
+	env.addServer("srv1", "survival", "minecraft-java", 0)
+	a := env.create(&models.Automation{
+		Name:     "startup",
+		Enabled:  true,
+		Triggers: []models.AutomationTrigger{{Type: TriggerEvent, Event: EventPanelStartup}},
+		Targets:  models.AutomationTargets{Servers: []string{"srv1"}},
+		Steps:    []models.AutomationStep{step(StepCommand, map[string]interface{}{"commands": []string{"hello"}})},
+	})
+	require.NoError(t, env.engine.Start())
+
+	var runs []*models.AutomationRun
+	require.Eventually(t, func() bool {
+		runs = nil
+		return env.db.Where("automation_id = ?", a.ID).Find(&runs).Error == nil && len(runs) == 1
+	}, 10*time.Second, 10*time.Millisecond)
+	detail := env.wait(runs[0].ID)
+	assert.Equal(t, models.AutomationStatusSucceeded, detail.Status)
+	require.NotNil(t, detail.StartedAt)
+	assert.False(t, detail.StartedAt.Before(testEpoch.Add(15*time.Second)), "startup triggers wait for the delay")
+}
+
+func TestSchemaAndRunRequestValidation(t *testing.T) {
+	s := GetSchema()
+	assert.Len(t, s.StepTypes, 8)
+	keys := map[string]bool{}
+	for _, st := range s.StepTypes {
+		keys[st.Key] = true
+		assert.Equal(t, "object", st.Schema["type"], st.Key)
+		assert.NotEmpty(t, st.Name, st.Key)
+	}
+	for _, k := range []string{StepCommand, StepBroadcast, StepWait, StepWaitUntil, StepPower, StepBackup, StepCondition, StepRunAutomation} {
+		assert.True(t, keys[k], k)
+	}
+	assert.Equal(t, maxSteps, s.Limits.MaxSteps)
+	data, err := json.Marshal(s)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"commonStepSchema"`)
+
+	for _, tc := range []struct {
+		name    string
+		servers []string
+		vars    map[string]string
+		ok      bool
+	}{
+		{"empty", nil, nil, true},
+		{"valid", []string{"abc123"}, map[string]string{"minutes": "5"}, true},
+		{"bad server id", []string{"../etc"}, nil, false},
+		{"reserved variable", nil, map[string]string{"date": "x"}, false},
+		{"dotted variable", nil, map[string]string{"server.name": "x"}, false},
+		{"line break in value", nil, map[string]string{"msg": "a\nstop"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := ValidateRunRequest(tc.servers, tc.vars)
+			if tc.ok {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+
+	assert.True(t, IsRunID("0b7c1f5e-1a2b-4c3d-8e9f-0123456789ab"))
+	assert.False(t, IsRunID("../../x"))
 }

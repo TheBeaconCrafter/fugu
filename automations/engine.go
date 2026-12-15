@@ -32,6 +32,8 @@ type Options struct {
 	RunRetention int
 	// StatusPollInterval is how often server states are polled for server events. 0 disables the poller.
 	StatusPollInterval time.Duration
+	// StartupEventDelay delays the panel.startup triggers, so local servers and nodes are reachable first.
+	StartupEventDelay time.Duration
 }
 
 // Engine schedules and executes automations.
@@ -44,6 +46,7 @@ type Engine struct {
 	clock     Clock
 	retention int
 	poll      time.Duration
+	startup   time.Duration
 
 	sem chan struct{}
 
@@ -134,6 +137,7 @@ func NewEngine(o Options) *Engine {
 		clock:        o.Clock,
 		retention:    o.RunRetention,
 		poll:         o.StatusPollInterval,
+		startup:      o.StartupEventDelay,
 		sem:          make(chan struct{}, o.MaxConcurrentRuns),
 		active:       map[string]*activeRun{},
 		byAutomation: map[uint]map[string]bool{},
@@ -192,14 +196,36 @@ func (e *Engine) Start() error {
 		go e.pollLoop()
 	}
 
+	var startup []*models.Automation
 	for _, a := range list {
 		if a.Enabled && hasEvent(a, EventPanelStartup) {
-			if _, err = e.Trigger(a, RunRequest{Trigger: "event:" + EventPanelStartup}); err != nil {
-				logging.Error.Printf("automation %d: startup trigger failed: %s", a.ID, err)
-			}
+			startup = append(startup, a)
 		}
 	}
+	if len(startup) == 0 {
+		return nil
+	}
+	if e.startup <= 0 {
+		e.fireStartup(startup)
+		return nil
+	}
+	e.wg.Add(1)
+	go func() {
+		defer e.wg.Done()
+		if e.clock.Sleep(e.rootCtx, e.startup) != nil {
+			return
+		}
+		e.fireStartup(startup)
+	}()
 	return nil
+}
+
+func (e *Engine) fireStartup(list []*models.Automation) {
+	for _, a := range list {
+		if _, err := e.Trigger(a, RunRequest{Trigger: "event:" + EventPanelStartup}); err != nil {
+			logging.Error.Printf("automation %d: startup trigger failed: %s", a.ID, err)
+		}
+	}
 }
 
 // Stop cancels every active run (they end as interrupted) and stops scheduling.

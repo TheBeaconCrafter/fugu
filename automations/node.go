@@ -33,6 +33,7 @@ func DefaultOptions(db *gorm.DB) Options {
 		MaxConcurrentRuns:  config.AutomationsMaxConcurrentRuns.Value(),
 		RunRetention:       config.AutomationsRunRetention.Value(),
 		StatusPollInterval: poll,
+		StartupEventDelay:  15 * time.Second,
 	}
 }
 
