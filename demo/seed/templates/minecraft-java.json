@@ -1,0 +1,105 @@
+{
+  "type": "minecraft-java",
+  "display": "Vanilla - Minecraft (demo copy)",
+  "data": {
+    "version": {
+      "type": "string",
+      "value": "latest",
+      "display": "Version",
+      "desc": "Minecraft version to download on install",
+      "required": true,
+      "userEdit": true
+    },
+    "memory": {
+      "type": "integer",
+      "value": "1024",
+      "display": "Memory (MB)",
+      "desc": "How much memory the JVM may use",
+      "required": true
+    },
+    "eula": {
+      "type": "boolean",
+      "value": false,
+      "display": "EULA Agreement (true/false)",
+      "desc": "Do you (or the server owner) agree to the <a href='https://aka.ms/MinecraftEULA'>Minecraft EULA?</a>",
+      "required": true,
+      "userEdit": true
+    },
+    "motd": {
+      "type": "string",
+      "value": "A Fugu demo Minecraft server",
+      "display": "MOTD",
+      "desc": "Message shown in the server list",
+      "required": true,
+      "userEdit": true
+    },
+    "ip": {
+      "type": "string",
+      "value": "0.0.0.0",
+      "display": "IP",
+      "desc": "What IP to bind the server to",
+      "required": true
+    },
+    "port": {
+      "type": "integer",
+      "value": "25565",
+      "display": "Port",
+      "desc": "What port to bind the server to",
+      "required": true
+    },
+    "javaversion": {
+      "type": "string",
+      "value": "21",
+      "display": "Java Version",
+      "desc": "Version of Java to use",
+      "required": true
+    }
+  },
+  "install": [
+    {
+      "type": "mojangdl",
+      "version": "${version}",
+      "target": "server.jar"
+    },
+    {
+      "type": "writefile",
+      "target": "server.properties",
+      "text": "server-ip=${ip}\nserver-port=${port}\nmotd=${motd}\n"
+    },
+    {
+      "type": "writefile",
+      "target": "eula.txt",
+      "text": "eula=${eula}\n"
+    }
+  ],
+  "uninstall": [],
+  "run": {
+    "command": "java -Xmx${memory}M -jar server.jar nogui",
+    "stop": "stop",
+    "pre": [
+      {
+        "type": "javadl",
+        "version": "${javaversion}"
+      }
+    ],
+    "post": [],
+    "environmentVars": {},
+    "autostart": false,
+    "autorecover": false,
+    "autorestart": false
+  },
+  "environment": {
+    "type": "standard"
+  },
+  "supportedEnvironments": [
+    {
+      "type": "standard"
+    }
+  ],
+  "requirements": {
+    "os": "linux"
+  },
+  "stats": {
+    "type": "jcmd"
+  }
+}

@@ -1,0 +1,24 @@
+# Fugu demo instance. Usage: `make demo` (or: docker compose -f demo/compose.yaml up -d --build --wait)
+name: fugu-demo
+
+services:
+  fugu:
+    build:
+      context: ..
+      dockerfile: demo/Dockerfile.demo
+    image: fugu-demo:latest
+    container_name: fugu-demo
+    ports:
+      - "${FUGU_DEMO_PORT:-8080}:8080"
+      - "${FUGU_DEMO_SFTP_PORT:-5657}:5657"
+    environment:
+      FUGU_DEMO: "1"
+      FUGU_DEMO_SEED: "${FUGU_DEMO_SEED:-1}"
+    volumes:
+      - fugu-demo-data:/var/lib/fugu
+    mem_limit: 256m
+    restart: "no"
+    stop_grace_period: 20s
+
+volumes:
+  fugu-demo-data:

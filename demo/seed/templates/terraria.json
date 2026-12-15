@@ -1,0 +1,74 @@
+{
+  "type": "terraria",
+  "display": "Terraria (demo copy)",
+  "data": {
+    "version": {
+      "type": "string",
+      "value": "1449",
+      "display": "Version",
+      "desc": "Server build number to download on install",
+      "required": true
+    },
+    "worldname": {
+      "type": "string",
+      "value": "Reef",
+      "display": "World name",
+      "desc": "Name of the world to create or load",
+      "required": true,
+      "userEdit": true
+    },
+    "maxplayers": {
+      "type": "integer",
+      "value": "8",
+      "display": "Max players",
+      "required": true,
+      "userEdit": true
+    },
+    "ip": {
+      "type": "string",
+      "value": "0.0.0.0",
+      "display": "IP",
+      "required": true
+    },
+    "port": {
+      "type": "integer",
+      "value": "7777",
+      "display": "Port",
+      "required": true
+    }
+  },
+  "install": [
+    {
+      "type": "download",
+      "files": ["https://terraria.org/api/download/pc-dedicated-server/terraria-server-${version}.zip"]
+    },
+    {
+      "type": "extract",
+      "source": "terraria-server-${version}.zip",
+      "destination": "."
+    }
+  ],
+  "uninstall": [],
+  "run": {
+    "command": "./${version}/Linux/TerrariaServer.bin.x86_64 -port ${port} -maxplayers ${maxplayers} -world worlds/${worldname}.wld -autocreate 2",
+    "stop": "exit",
+    "pre": [],
+    "post": [],
+    "environmentVars": {},
+    "autostart": false,
+    "autorecover": false,
+    "autorestart": false
+  },
+  "environment": {
+    "type": "standard"
+  },
+  "supportedEnvironments": [
+    {
+      "type": "standard"
+    }
+  ],
+  "requirements": {
+    "os": "linux",
+    "arch": "amd64"
+  }
+}

@@ -55,6 +55,7 @@ func init() {
 		dbCmd,
 		backupCmd,
 		migrateCmd,
+		demoCmd,
 	)
 }
 
