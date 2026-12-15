@@ -78,5 +78,22 @@
   "NoServersHint": "Servers you are given access to will show up here.",
   "NoServersCreateHint": "Create your first server to get started.",
   "NoMatches": "No servers match your filters",
-  "ClearFilters": "Clear filters"
+  "ClearFilters": "Clear filters",
+  "PowerControls": "Power controls",
+  "MoreActions": "More actions",
+  "OfTotal": "of {total}",
+  "ConsoleLive": "Live",
+  "ConsolePaused": "Paused",
+  "ClearConsole": "Clear console",
+  "ConsoleEmpty": "No console output yet",
+  "ScrollToBottom": "Jump to latest",
+  "NewLines": "1 new line | {n} new lines",
+  "CommandPlaceholder": "Type a command, use the arrow keys for history",
+  "Send": "Send command",
+  "SftpDescription": "Connect with any SFTP client using your account password.",
+  "UsersDescription": "People who can access this server and what they are allowed to do.",
+  "PermissionCount": "1 permission | {n} permissions",
+  "DefinitionDescription": "Edit variables, install steps, run configuration and environment of this server.",
+  "DangerZone": "Danger zone",
+  "DeleteDescription": "Deleting a server removes it and all of its files. Force delete also removes it from the panel when its node is unreachable."
 }

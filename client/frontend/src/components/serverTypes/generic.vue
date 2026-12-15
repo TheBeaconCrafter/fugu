@@ -1,9 +1,10 @@
 <script setup>
-import { ref, defineAsyncComponent, inject, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, defineAsyncComponent, inject, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import ServerHeader from '../server/Header.vue'
+import StatCards from '../server/StatCards.vue'
 
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -11,42 +12,18 @@ import Loader from '@/components/ui/Loader.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 
-const Console = defineAsyncComponent({
-  loader: () => import('../server/Console.vue'),
-  loadingComponent: Loader
-})
-const Stats = defineAsyncComponent({
-  loader: () => import('../server/Stats.vue'),
-  loadingComponent: Loader
-})
-const Files = defineAsyncComponent({
-  loader: () => import('../server/Files.vue'),
-  loadingComponent: Loader
-})
-const Settings = defineAsyncComponent({
-  loader: () => import('../server/Settings.vue'),
-  loadingComponent: Loader
-})
-const Users = defineAsyncComponent({
-  loader: () => import('../server/Users.vue'),
-  loadingComponent: Loader
-})
-const Tasks = defineAsyncComponent({
-  loader: () => import('../server/Tasks.vue'),
-  loadingComponent: Loader
-})
-const Sftp = defineAsyncComponent({
-  loader: () => import('../server/Sftp.vue'),
-  loadingComponent: Loader
-})
-const Backup = defineAsyncComponent({
-  loader: () => import('../server/Backup.vue'),
-  loadingComponent: Loader
-})
-const Admin = defineAsyncComponent({
-  loader: () => import('../server/Admin.vue'),
-  loadingComponent: Loader
-})
+// every tab is its own chunk and is only mounted once it was opened, so e.g.
+// chart.js (statistics) is not downloaded until the tab is visited
+const lazy = (loader) => defineAsyncComponent({ loader, loadingComponent: Loader, delay: 150 })
+const Console = lazy(() => import('../server/Console.vue'))
+const Stats = lazy(() => import('../server/Stats.vue'))
+const Files = lazy(() => import('../server/Files.vue'))
+const Settings = lazy(() => import('../server/Settings.vue'))
+const Users = lazy(() => import('../server/Users.vue'))
+const Tasks = lazy(() => import('../server/Tasks.vue'))
+const Sftp = lazy(() => import('../server/Sftp.vue'))
+const Backup = lazy(() => import('../server/Backup.vue'))
+const Admin = lazy(() => import('../server/Admin.vue'))
 
 const { t } = useI18n()
 const events = inject('events')
@@ -54,11 +31,19 @@ const route = useRoute()
 const router = useRouter()
 const http = ref(false)
 const httpWarnDismissed = ref(false)
+const status = ref(null)
+// tabs that were opened at least once; they stay mounted afterwards so the
+// console keeps its scrollback and the file manager its folder
+const visited = reactive(new Set())
 let httpCount = 2
 
 const props = defineProps({
   server: { type: Object, required: true }
 })
+
+function onTabChanged(key) {
+  visited.add(key)
+}
 
 let task = null
 onMounted(() => {
@@ -80,7 +65,7 @@ onMounted(() => {
         color: 'neutral'
       }
     )
-    router.push({query: {}, hash: route.hash})
+    router.push({ query: {}, hash: route.hash })
   }
 
   task = props.server.startTask(() => {
@@ -98,10 +83,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div :class="http ? 'http-fallback' : ''">
-    <server-header :key="nameUpdateHack" :server="server" />
+  <div :class="['server-page', http ? 'http-fallback' : '']">
+    <server-header :server="server" @status="status = $event" />
 
-    <tabs anchors>
+    <stat-cards v-if="server.hasScope('server.stats')" :server="server" :status="status" />
+
+    <div v-if="http && !httpWarnDismissed" class="alert info">
+      <span v-text="t('servers.SocketWarnConsole')" />
+      <btn variant="icon" :aria-label="t('common.Close')" @click="httpWarnDismissed = true"><icon name="close" /></btn>
+    </div>
+
+    <tabs anchors class="server-tabs" @tabChanged="onTabChanged">
       <tab
         v-if="server.hasScope('server.console') || server.hasScope('server.console.send')"
         id="console"
@@ -109,20 +101,7 @@ onUnmounted(() => {
         icon="console"
         hotkey="t c"
       >
-        <div v-if="http && !httpWarnDismissed" class="alert info">
-          <span v-text="t('servers.SocketWarnConsole')" />
-          <btn variant="icon" @click="httpWarnDismissed = true"><icon name="close"></icon></btn>
-        </div>
-        <Console :server="server" />
-      </tab>
-      <tab
-        v-if="server.hasScope('server.stats')"
-        id="stats"
-        :title="t('servers.Statistics')"
-        icon="stats"
-        hotkey="t i"
-      >
-        <stats :server="server" />
+        <console v-if="visited.has('console')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.files.view')"
@@ -131,7 +110,25 @@ onUnmounted(() => {
         icon="files"
         hotkey="t f"
       >
-        <files :server="server" />
+        <files v-if="visited.has('files')" :server="server" />
+      </tab>
+      <tab
+        v-if="server.hasScope('server.stats')"
+        id="stats"
+        :title="t('servers.Statistics')"
+        icon="stats"
+        hotkey="t i"
+      >
+        <stats v-if="visited.has('stats')" :server="server" />
+      </tab>
+      <tab
+        v-if="server.hasScope('server.backup.view')"
+        id="backups"
+        :title="t('backup.Backup')"
+        icon="backup"
+        hotkey="t 7"
+      >
+        <backup v-if="visited.has('backups')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view')"
@@ -140,7 +137,7 @@ onUnmounted(() => {
         icon="settings"
         hotkey="t s"
       >
-        <settings :server="server" />
+        <settings v-if="visited.has('settings')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.users.view')"
@@ -149,7 +146,7 @@ onUnmounted(() => {
         icon="users"
         hotkey="t u"
       >
-        <users :server="server" />
+        <users v-if="visited.has('users')" :server="server" />
       </tab>
       <!-- currently disabled due to tasks being broken -->
       <tab
@@ -159,7 +156,7 @@ onUnmounted(() => {
         icon="tasks"
         hotkey="t t"
       >
-        <tasks :server="server" />
+        <tasks v-if="visited.has('tasks')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.sftp')"
@@ -168,16 +165,7 @@ onUnmounted(() => {
         icon="sftp"
         hotkey="t 6"
       >
-        <sftp :server="server" />
-      </tab>
-      <tab
-        v-if="server.hasScope('server.backup.view')"
-        id="backups"
-        :title="t('backup.Backup')"
-        icon="backup"
-        hotkey="t 7"
-      >
-        <backup :server="server" />
+        <sftp v-if="visited.has('sftp')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.definition.view') || server.hasScope('server.delete')"
@@ -186,7 +174,7 @@ onUnmounted(() => {
         icon="admin"
         hotkey="t a"
       >
-        <admin :server="server" />
+        <admin v-if="visited.has('admin')" :server="server" />
       </tab>
     </tabs>
   </div>

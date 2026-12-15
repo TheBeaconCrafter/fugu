@@ -334,11 +334,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Query :server="server" />
-  <div class="chart memory">
-    <canvas ref="memoryChartEl"/>
-  </div>
-  <div class="chart cpu">
-    <canvas ref="cpuChartEl"/>
-  </div>
+  <section class="card server-stats">
+    <Query :server="server" />
+    <div class="chart memory">
+      <canvas ref="memoryChartEl" />
+    </div>
+    <div class="chart cpu">
+      <canvas ref="cpuChartEl" />
+    </div>
+  </section>
 </template>

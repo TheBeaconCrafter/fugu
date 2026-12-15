@@ -13,13 +13,10 @@ const props = defineProps({
   server: { type: Object, required: true }
 })
 
+const loaded = ref(false)
 const vars = ref({})
 const flags = ref({})
-const anyItems = computed(() => {
-  if (Object.keys(vars.value).length > 0) return true
-  if (Object.keys(flags.value).length > 0) return true
-  return false
-})
+const anyItems = computed(() => Object.keys(vars.value).length > 0 || Object.keys(flags.value).length > 0)
 
 onMounted(async () => {
   if (props.server.hasScope('server.definition.view')) {
@@ -29,11 +26,12 @@ onMounted(async () => {
   }
   if (props.server.hasScope('server.flags.view'))
     flags.value = (await props.server.getFlags()) || {}
+  loaded.value = true
 })
 
 async function save() {
   const data = {}
-  Object.keys(vars.value.data).map(name => {
+  Object.keys(vars.value.data || {}).map(name => {
     data[name] = vars.value.data[name].value
   })
   if (props.server.hasScope('server.data.edit.admin')) {
@@ -53,18 +51,28 @@ function getFlagHint(name) {
 </script>
 
 <template>
-  <div>
-    <h2 v-text="t('servers.Settings')" />
-    <variables v-model="vars" :disabled="!server.hasScope('server.data.edit')" />
-    <div class="group-header">
-      <div class="title">
-        <h3 v-text="t('servers.FlagsHeader')" />
+  <section class="card server-settings">
+    <div class="card-header">
+      <h2 class="card-title" v-text="t('servers.Settings')" />
+    </div>
+    <div v-if="!loaded" class="stack" aria-busy="true">
+      <span v-for="i in 3" :key="i" class="skeleton" style="height: 3rem" />
+    </div>
+    <template v-else>
+      <variables v-model="vars" :disabled="!server.hasScope('server.data.edit')" />
+      <template v-if="Object.keys(flags).length > 0">
+        <h3 class="section-title" v-text="t('servers.FlagsHeader')" />
+        <div v-for="(_, name) in flags" :key="name">
+          <toggle v-model="flags[name]" :disabled="!server.hasScope('server.flags.edit')" :label="t(`servers.flags.${name}`)" :hint="getFlagHint(name)" />
+        </div>
+      </template>
+      <div v-if="!anyItems" class="empty-state">
+        <icon name="settings" />
+        <p v-text="t('servers.NoSettings')" />
       </div>
-    </div>
-    <div v-for="(_, name) in flags" :key="name">
-      <toggle v-model="flags[name]" :disabled="!server.hasScope('server.flags.edit')" :label="t(`servers.flags.${name}`)" :hint="getFlagHint()" />
-    </div>
-    <span v-if="!anyItems" v-text="t('servers.NoSettings')" />
-    <btn v-else color="primary" @click="save()"><icon name="save" />{{ t('servers.SaveSettings') }}</btn>
-  </div>
+      <div v-else class="form-actions">
+        <btn color="primary" @click="save()"><icon name="save" />{{ t('servers.SaveSettings') }}</btn>
+      </div>
+    </template>
+  </section>
 </template>

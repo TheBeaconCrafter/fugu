@@ -9,7 +9,7 @@ import Toggle from '@/components/ui/Toggle.vue'
 const { t, te, locale } = useI18n()
 const toast = inject('toast')
 
-const users = ref([])
+const users = ref(null)
 const newEmail = ref('')
 
 const perms = [
@@ -63,10 +63,16 @@ const props = defineProps({
 })
 
 async function sendInvite() {
+  if (!newEmail.value) return
   const newUser = { email: newEmail.value }
   await props.server.updateUser(newUser)
+  newEmail.value = ''
   toast.success(t('users.UserInvited'))
   loadUsers()
+}
+
+function grantedCount(user) {
+  return Object.values(user.scopes).filter(Boolean).length
 }
 
 async function updatePerms(user) {
@@ -82,7 +88,7 @@ async function deleteUser(user) {
 }
 
 async function loadUsers() {
-  const u = await props.server.getUsers()
+  const u = (await props.server.getUsers()) || []
   users.value = u.map(user => {
     const scopes = {}
     perms.map(p => {
@@ -107,25 +113,53 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div>
-    <h2 v-text="t('users.Users')" />
-    <div v-for="user in users" :key="user.email" :class="['user', user.open ? 'open' : 'closed']">
-      <h3 @click="user.open = !user.open" v-text="user.username" />
-      <toggle
-        v-for="perm in perms"
-        :key="perm.name"
-        v-model="user.scopes[perm.name]"
-        :disabled="permissionDisabled(perm.name)"
-        :label="perm.label"
-        :hint="perm.hint"
-        @update:modelValue="updatePerms(user)"
-      />
-      <btn v-if="server.hasScope('server.users.delete')" color="error" @click="deleteUser(user)" v-text="t('users.Delete')" />
+  <section class="card server-users">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title" v-text="t('users.Users')" />
+        <p class="card-subtitle" v-text="t('servers.UsersDescription')" />
+      </div>
     </div>
-    <div v-if="users.length === 0" class="no-users" v-text="t('servers.NoUsers')" />
-    <div v-if="server.hasScope('server.users.create')" class="invite">
+    <form v-if="server.hasScope('server.users.create')" class="inline-form invite" @submit.prevent="sendInvite()">
       <text-field v-model="newEmail" type="email" icon="email" :label="t('users.Email')" />
-      <btn color="primary" @click="sendInvite()"><icon name="plus" />{{ t('servers.InviteUser') }}</btn>
+      <btn color="primary" :disabled="!newEmail" @click="sendInvite()"><icon name="user-add" />{{ t('servers.InviteUser') }}</btn>
+    </form>
+
+    <ul v-if="users === null" class="item-list" aria-busy="true">
+      <li v-for="i in 2" :key="i" class="item-row"><span class="skeleton" style="width: 40%" /></li>
+    </ul>
+    <div v-else-if="users.length === 0" class="empty-state no-users">
+      <icon name="users" />
+      <p v-text="t('servers.NoUsers')" />
     </div>
-  </div>
+    <ul v-else class="item-list user-list">
+      <li v-for="user in users" :key="user.email" :class="['user', user.open ? 'open' : 'closed']">
+        <button type="button" class="item-row user-toggle" :aria-expanded="!!user.open" @click="user.open = !user.open">
+          <span class="item-icon"><icon name="account" /></span>
+          <span class="item-text">
+            <span class="item-title truncate" v-text="user.username || user.email" />
+            <span class="item-sub text-subtle truncate" v-text="user.email" />
+          </span>
+          <span class="badge" v-text="t('servers.PermissionCount', { n: grantedCount(user) }, grantedCount(user))" />
+          <icon :name="user.open ? 'up' : 'down'" class="chevron" />
+        </button>
+        <div v-if="user.open" class="user-permissions">
+          <div class="permission-grid">
+            <toggle
+              v-for="perm in perms"
+              :key="perm.name"
+              v-model="user.scopes[perm.name]"
+              :disabled="permissionDisabled(perm.name)"
+              :label="perm.label"
+              :hint="perm.hint"
+              @update:modelValue="updatePerms(user)"
+            />
+          </div>
+          <div v-if="server.hasScope('server.users.delete')" class="form-actions">
+            <btn color="error" @click="deleteUser(user)"><icon name="remove" />{{ t('users.Delete') }}</btn>
+          </div>
+        </div>
+      </li>
+    </ul>
+  </section>
 </template>
