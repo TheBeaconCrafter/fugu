@@ -379,3 +379,27 @@ func TestFakeServerScript(t *testing.T) {
 		})
 	}
 }
+
+// TestFakeServerListFormat runs the script's list_players function on its own,
+// because players join at random in the real main loop.
+func TestFakeServerListFormat(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not available")
+	}
+	p := renderScript(t)
+	snippet := `eval "$(sed -n -e '/^log()/,/^}/p' -e '/^list_players()/,/^}/p' "$1")"
+MAX_PLAYERS=5
+ONLINE=()
+list_players
+ONLINE=(Takifugu)
+list_players
+ONLINE=(Takifugu Bubbles Spike)
+list_players`
+	out, err := exec.Command("bash", "-c", snippet, "bash", p).CombinedOutput()
+	require.NoError(t, err, string(out))
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	require.Len(t, lines, 3, string(out))
+	assert.True(t, strings.HasSuffix(lines[0], "There are 0 of a max of 5 players online: "), lines[0])
+	assert.True(t, strings.HasSuffix(lines[1], "There are 1 of a max of 5 players online: Takifugu"), lines[1])
+	assert.True(t, strings.HasSuffix(lines[2], "There are 3 of a max of 5 players online: Takifugu, Bubbles, Spike"), lines[2])
+}
