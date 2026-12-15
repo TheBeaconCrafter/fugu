@@ -34,7 +34,10 @@ export default {
       }
 
       // deferring emit to next tick to ensure the tab content has changed
-      nextTick(() => emit('tabChanged', key))
+      nextTick(() => {
+        emit('tabChanged', key)
+        revealActive()
+      })
     }
 
     function onResizeOrScroll() {
@@ -44,6 +47,18 @@ export default {
         const leftMax = tabButtons.value.scrollWidth - tabButtons.value.offsetWidth
         needsRightScroller.value = (leftMax - tabButtons.value.scrollLeft) > 5
       }
+    }
+
+    // keep the active tab visible when the bar scrolls sideways (phones),
+    // e.g. after the section was picked from the navigation drawer
+    function revealActive() {
+      const bar = tabButtons.value
+      if (!bar || bar.scrollWidth <= bar.clientWidth) return
+      const el = bar.querySelector('.tab-button.active')
+      if (!el) return
+      const left = el.offsetLeft - bar.offsetLeft
+      if (left < bar.scrollLeft) bar.scrollLeft = left - 16
+      else if (left + el.offsetWidth > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = left + el.offsetWidth - bar.clientWidth + 16
     }
 
     function scroll(dir) {
