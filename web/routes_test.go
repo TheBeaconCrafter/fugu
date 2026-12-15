@@ -76,6 +76,7 @@ func TestRouteTableScopes(t *testing.T) {
 		"PUT /api/servers/:serverId ",
 		"RequiresPermission(server.create)",
 		"GET /daemon/server/:serverId/console ",
+		"RequiresAnyPermission(server.identity.edit|server.name.edit)",
 	} {
 		if !strings.Contains(routes, expected) {
 			t.Errorf("route table does not contain %q", expected)
@@ -134,6 +135,8 @@ func describeHandler(t *testing.T, method, path string, h gin.HandlerFunc) strin
 	switch {
 	case strings.Contains(name, "RequiresPermission.func"):
 		return fmt.Sprintf("RequiresPermission(%s)", capturedScope(t, method, path, h))
+	case strings.Contains(name, "RequiresAnyPermission.func"):
+		return fmt.Sprintf("RequiresAnyPermission(%s)", strings.Join(capturedScopes(t, method, path, h), "|"))
 	case strings.Contains(name, "CreateOptions.func"):
 		//the closure only sets headers, run it to see which methods it advertises
 		w := httptest.NewRecorder()
@@ -161,6 +164,26 @@ func capturedScope(t *testing.T, method, path string, h gin.HandlerFunc) string 
 		t.Fatalf("%s %s: could not read the scope of a RequiresPermission handler", method, path)
 	}
 	return closure.perm.String()
+}
+
+// capturedScopes reads the scopes captured by the closure returned from middleware.RequiresAnyPermission, the same
+// way capturedScope does for RequiresPermission (the only captured variable is the "perms" slice).
+func capturedScopes(t *testing.T, method, path string, h gin.HandlerFunc) []string {
+	closure := *(**struct {
+		fn    uintptr
+		perms []*scopes.Scope
+	})(unsafe.Pointer(&h))
+	if closure == nil || len(closure.perms) == 0 {
+		return []string{"nil"}
+	}
+	res := make([]string, len(closure.perms))
+	for i, perm := range closure.perms {
+		if perm == nil || scopes.GetScope(perm.String()) != perm {
+			t.Fatalf("%s %s: could not read the scopes of a RequiresAnyPermission handler", method, path)
+		}
+		res[i] = perm.String()
+	}
+	return res
 }
 
 func readUnexported(v reflect.Value) reflect.Value {

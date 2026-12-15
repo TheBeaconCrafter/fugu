@@ -4,7 +4,31 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3"
 	"gopkg.in/go-playground/validator.v9"
 	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 )
+
+// NodeNicknameMaxLength is the maximum length of a node nickname in characters.
+const NodeNicknameMaxLength = 100
+
+// ValidateNickname checks a node nickname: at most 100 characters (after trimming surrounding whitespace),
+// printable characters only. An empty nickname is valid and means "no nickname".
+func ValidateNickname(nickname string) error {
+	nickname = strings.TrimSpace(nickname)
+	if !utf8.ValidString(nickname) {
+		return pufferpanel.ErrFieldMustBePrintable("nickname")
+	}
+	if utf8.RuneCountInString(nickname) > NodeNicknameMaxLength {
+		return pufferpanel.ErrFieldLength("nickname", 0, NodeNicknameMaxLength)
+	}
+	for _, r := range nickname {
+		if !unicode.IsPrint(r) {
+			return pufferpanel.ErrFieldMustBePrintable("nickname")
+		}
+	}
+	return nil
+}
 
 type NodeView struct {
 	Id          uint   `json:"id"`
@@ -15,11 +39,17 @@ type NodeView struct {
 	PrivatePort uint16 `json:"privatePort,omitempty"`
 	SFTPPort    uint16 `json:"sftpPort,omitempty"`
 	Local       bool   `json:"isLocal"`
+	//Nickname is an optional display name (Fugu addition). Always present in responses (empty when unset).
+	//In requests, leave it out to keep the current value and send "" to clear it.
+	Nickname *string `json:"nickname,omitempty"`
+	//DisplayName is the nickname when set, else the name, else the public host (Fugu addition, read-only)
+	DisplayName string `json:"displayName,omitempty"`
 } //@name Node
 
 type NodesView []*NodeView //@name Nodes
 
 func FromNode(n *Node) *NodeView {
+	nickname := n.Nickname
 	return &NodeView{
 		Id:          n.ID,
 		Name:        n.Name,
@@ -29,6 +59,8 @@ func FromNode(n *Node) *NodeView {
 		PrivatePort: n.PrivatePort,
 		SFTPPort:    n.SFTPPort,
 		Local:       n.IsLocal(),
+		Nickname:    &nickname,
+		DisplayName: n.DisplayName(),
 	}
 }
 
@@ -66,6 +98,10 @@ func (n *NodeView) CopyToModel(newModel *Node) {
 	if n.SFTPPort > 0 {
 		newModel.SFTPPort = n.SFTPPort
 	}
+
+	if n.Nickname != nil {
+		newModel.Nickname = strings.TrimSpace(*n.Nickname)
+	}
 }
 
 func (n *NodeView) Valid(allowEmpty bool) error {
@@ -77,6 +113,12 @@ func (n *NodeView) Valid(allowEmpty bool) error {
 
 	if validate.Var(n.Name, "omitempty,printascii") != nil {
 		return pufferpanel.ErrFieldMustBePrintable("name")
+	}
+
+	if n.Nickname != nil {
+		if err := ValidateNickname(*n.Nickname); err != nil {
+			return err
+		}
 	}
 
 	testName := url.QueryEscape(n.Name)

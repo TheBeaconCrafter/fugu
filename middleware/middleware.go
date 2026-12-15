@@ -48,7 +48,14 @@ func RequiresPermission(perm *scopes.Scope) gin.HandlerFunc {
 	}
 }
 
-func requiresPermission(c *gin.Context, perm *scopes.Scope) {
+// RequiresAnyPermission lets the request through when the user holds at least one of the scopes.
+func RequiresAnyPermission(perms ...*scopes.Scope) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		requiresPermission(c, perms...)
+	}
+}
+
+func requiresPermission(c *gin.Context, required ...*scopes.Scope) {
 	//fail-safe in the event something pukes, we don't end up accidentally giving rights to something they should not
 	actuallyFinished := false
 	defer func() {
@@ -56,6 +63,11 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 			c.AbortWithStatus(http.StatusInternalServerError)
 		}
 	}()
+
+	if len(required) == 0 {
+		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
 
 	NeedsDatabase(c)
 	if c.IsAborted() {
@@ -74,9 +86,11 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 
 	//we now have a user and they are allowed to access something, let's confirm they have server access
 	serverId := c.Param("serverId")
-	if perm.ForServer && serverId == "" {
-		c.AbortWithStatus(http.StatusNotFound)
-		return
+	for _, perm := range required {
+		if perm.ForServer && serverId == "" {
+			c.AbortWithStatus(http.StatusNotFound)
+			return
+		}
 	}
 
 	db := GetDatabase(c)
@@ -102,8 +116,10 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 	allowed := false
 	allScopes := make([]*scopes.Scope, 0)
 	for _, p := range perms {
-		if scopes.ContainsScope(p.Scopes, perm) {
-			allowed = true
+		for _, perm := range required {
+			if scopes.ContainsScope(p.Scopes, perm) {
+				allowed = true
+			}
 		}
 	}
 

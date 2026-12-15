@@ -273,6 +273,76 @@ export class ServerApi {
     await this._api.delete(`/api/servers/${id}${skipNode ? '?skipNode' : ''}`)
     return true
   }
+
+  // Fugu identity: slugs, banners and icons (see docs/features/identity.md)
+
+  // Gets a server by its slug. Resolves to the same shape as get(); rejects
+  // with status 404 when the slug is unknown or the server is not visible.
+  async getBySlug(slug, withSocket = true) {
+    const res = await this._api.get(`/api/servers/by-slug/${encodeURIComponent(slug)}?perms`)
+    if (withSocket) {
+      return new Server(this._api, res.data)
+    } else {
+      return res.data
+    }
+  }
+
+  // Sets the slug (an empty string removes it). Resolves to the identity
+  // { slug?, bannerUrl?, iconUrl?, defaultBannerUrl? }.
+  async setSlug(id, slug) {
+    const res = await this._api.put(`/api/servers/${id}/slug`, { slug: slug || '' })
+    return res.data
+  }
+
+  async removeSlug(id) {
+    const res = await this._api.delete(`/api/servers/${id}/slug`)
+    return res.data
+  }
+
+  // Uploads a custom image. kind is 'banner' or 'icon', file a File or Blob
+  // (png, jpeg, webp or gif). Resolves to the identity.
+  async uploadImage(id, kind, file, onUploadProgress) {
+    if (kind !== 'banner' && kind !== 'icon') throw new Error('kind must be banner or icon')
+    const data = new FormData()
+    data.append('file', file)
+    const res = await this._api.post(
+      `/api/servers/${id}/${kind}`,
+      data,
+      undefined,
+      undefined,
+      { onUploadProgress }
+    )
+    return res.data
+  }
+
+  // Removes a custom image so the default is used again. Resolves to the identity.
+  async resetImage(id, kind) {
+    if (kind !== 'banner' && kind !== 'icon') throw new Error('kind must be banner or icon')
+    const res = await this._api.delete(`/api/servers/${id}/${kind}`)
+    return res.data
+  }
+
+  async uploadBanner(id, file, onUploadProgress) {
+    return await this.uploadImage(id, 'banner', file, onUploadProgress)
+  }
+
+  async resetBanner(id) {
+    return await this.resetImage(id, 'banner')
+  }
+
+  async uploadIcon(id, file, onUploadProgress) {
+    return await this.uploadImage(id, 'icon', file, onUploadProgress)
+  }
+
+  async resetIcon(id) {
+    return await this.resetImage(id, 'icon')
+  }
+
+  // The picture to show as a server's banner: the custom one, else the
+  // bundled hero of its template icon, else undefined. Takes a server view.
+  getBannerUrl(server) {
+    return (server || {}).bannerUrl || (server || {}).defaultBannerUrl
+  }
 }
 
 class Server {
@@ -311,6 +381,10 @@ class Server {
     this.port = serverData.server.port
     this.type = serverData.server.type
     this.icon = serverData.server.icon
+    this.slug = serverData.server.slug
+    this.bannerUrl = serverData.server.bannerUrl
+    this.iconUrl = serverData.server.iconUrl
+    this.defaultBannerUrl = serverData.server.defaultBannerUrl
     this._scopes = serverData.permissions.scopes
     this._api = api
     this._openSocket()
@@ -573,6 +647,34 @@ class Server {
 
   async deleteOAuthClient(clientId) {
     return await this._api.server.deleteOAuthClient(this.id, clientId)
+  }
+
+  _applyIdentity(identity) {
+    this.slug = identity.slug
+    this.bannerUrl = identity.bannerUrl
+    this.iconUrl = identity.iconUrl
+    this.defaultBannerUrl = identity.defaultBannerUrl
+    return identity
+  }
+
+  async setSlug(slug) {
+    return this._applyIdentity(await this._api.server.setSlug(this.id, slug))
+  }
+
+  async removeSlug() {
+    return this._applyIdentity(await this._api.server.removeSlug(this.id))
+  }
+
+  async uploadImage(kind, file, onUploadProgress) {
+    return this._applyIdentity(await this._api.server.uploadImage(this.id, kind, file, onUploadProgress))
+  }
+
+  async resetImage(kind) {
+    return this._applyIdentity(await this._api.server.resetImage(this.id, kind))
+  }
+
+  getBannerUrl() {
+    return this.bannerUrl || this.defaultBannerUrl
   }
 
   closeSocket() {

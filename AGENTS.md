@@ -213,6 +213,7 @@ path, config keys, `PUFFER_*` env vars, `/etc/pufferpanel` and
 - `README.md`: what Fugu is, quick start.
 - `docs/migration.md`: moving from PufferPanel to Fugu, backups.
 - `docs/demo.md`: local demo instance and `make demo*` targets.
+- `docs/features/`: API notes per Fugu feature, for UI work (e.g. `identity.md`).
 - `scripts/README.md`: backup archive format and the Debian migration scripts.
 - `Makefile`: developer shortcuts (`make help`).
 - `FORK.md`: modification log versus upstream.

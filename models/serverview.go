@@ -3,6 +3,9 @@ package models
 import (
 	"github.com/pufferpanel/pufferpanel/v3"
 	"gopkg.in/go-playground/validator.v9"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
 type ServerView struct {
@@ -17,6 +20,16 @@ type ServerView struct {
 	Type         string           `json:"type"`
 	Icon         string           `json:"icon,omitempty"`
 	CanGetStatus bool             `json:"canGetStatus,omitempty"`
+
+	//Fugu identity additions, all read-only here and absent when unset.
+	//Slug is the server's optional unique, URL-safe secondary identifier.
+	Slug string `json:"slug,omitempty"`
+	//BannerUrl and IconUrl point at the custom images, with a content hash as cache buster.
+	BannerUrl string `json:"bannerUrl,omitempty"`
+	IconUrl   string `json:"iconUrl,omitempty"`
+	//DefaultBannerUrl is the bundled hero picture for the server's template icon, used when there is no custom
+	//banner. Not every icon has a bundled picture, so a UI should handle it failing to load.
+	DefaultBannerUrl string `json:"defaultBannerUrl,omitempty"`
 } //@name ServerInfo
 
 type ServerUserView struct {
@@ -36,7 +49,34 @@ func FromServer(server *Server) *ServerView {
 		Node:       FromNode(&server.Node),
 	}
 
+	if server.Slug != nil {
+		model.Slug = *server.Slug
+	}
+	model.BannerUrl = ServerImageUrl(server.Identifier, "banner", server.BannerImage)
+	model.IconUrl = ServerImageUrl(server.Identifier, "icon", server.IconImage)
+	if heroNamePattern.MatchString(server.Icon) {
+		model.DefaultBannerUrl = "/img/heros/" + server.Icon + ".jpg"
+	}
+
 	return model
+}
+
+var heroNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// ServerImageUrl is the API path a custom server image is served from, with the content hash of the stored file
+// (the part of the file name between the first "-" and the extension) as cache buster. Empty when there is no image.
+func ServerImageUrl(serverId, kind, storedName string) string {
+	if storedName == "" {
+		return ""
+	}
+	version := storedName
+	if dash := strings.IndexByte(version, '-'); dash >= 0 {
+		version = version[dash+1:]
+	}
+	if dot := strings.LastIndexByte(version, '.'); dot >= 0 {
+		version = version[:dot]
+	}
+	return "/api/servers/" + url.PathEscape(serverId) + "/" + kind + "?v=" + url.QueryEscape(version)
 }
 
 func FromServers(servers []*Server) []*ServerView {

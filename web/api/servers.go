@@ -129,6 +129,8 @@ func registerServers(g *gin.RouterGroup) {
 	g.GET("/:serverId/backup/download/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, downloadBackup)
 	g.OPTIONS("/:serverId/backup/download/:backupId", response.CreateOptions("GET"))
 
+	registerServerIdentity(g)
+
 	p := g.Group("/:serverId/socket")
 	{
 		p.GET("", middleware.RequiresPermission(scopes.ScopeServerView), cors.New(cors.Config{
@@ -399,6 +401,7 @@ func createServer(c *gin.Context) {
 			scopes.ScopeServerEditData,
 			scopes.ScopeServerEditFlags,
 			scopes.ScopeServerEditName,
+			scopes.ScopeServerEditIdentity,
 			scopes.ScopeServerViewData,
 			scopes.ScopeServerClientView,
 			scopes.ScopeServerClientEdit,
@@ -617,6 +620,8 @@ func deleteServer(c *gin.Context) {
 	if response.HandleError(c, db.Commit().Error, http.StatusInternalServerError) {
 		return
 	}
+
+	removeServerImages(server.Identifier)
 
 	es := services.GetEmailService()
 	for _, u := range users {

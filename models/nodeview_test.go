@@ -22,6 +22,7 @@ func TestFromNodes(t *testing.T) {
 		Secret:      "somesecret",
 	}
 
+	emptyNickname := ""
 	desired := make(NodesView, 1)
 	desired[0] = &NodeView{
 		Id:          sourceNode[0].ID,
@@ -31,6 +32,8 @@ func TestFromNodes(t *testing.T) {
 		PublicPort:  sourceNode[0].PublicPort,
 		PrivatePort: sourceNode[0].PrivatePort,
 		SFTPPort:    sourceNode[0].SFTPPort,
+		Nickname:    &emptyNickname,
+		DisplayName: sourceNode[0].Name,
 	}
 
 	tests := []struct {

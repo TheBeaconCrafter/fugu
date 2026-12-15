@@ -31,6 +31,7 @@ var (
 	ScopeServerViewDefinition = registerServerScope("server.definition.view")
 	ScopeServerViewData       = registerServerScope("server.data.view")
 	ScopeServerViewFlags      = registerServerScope("server.flags.view")
+	ScopeServerEditIdentity   = registerServerScope("server.identity.edit") //Fugu: slug, banner and icon
 
 	ScopeServerClientView    = registerServerScope("server.clients.view")
 	ScopeServerClientEdit    = registerServerScope("server.clients.edit")

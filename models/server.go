@@ -21,6 +21,12 @@ type Server struct {
 	Type string `gorm:"NOT NULL;default='generic'" json:"-" validate:"required,printascii"`
 	Icon string `gorm:"" json:"-"`
 
+	//Fugu identity additions (see database migration fugu-identity-*). Slug is unique when set; the image
+	//columns hold the stored file names of custom images, empty when the default is used.
+	Slug        *string `gorm:"column:slug;size:48" json:"-" validate:"-"`
+	BannerImage string  `gorm:"column:banner_image;not null;size:64;default:''" json:"-" validate:"-"`
+	IconImage   string  `gorm:"column:icon_image;not null;size:64;default:''" json:"-" validate:"-"`
+
 	CreatedAt time.Time `json:"-"`
 	UpdatedAt time.Time `json:"-"`
 }

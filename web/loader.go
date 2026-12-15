@@ -58,6 +58,7 @@ var clientFiles fs.ReadFileFS
 // @scope.server.data.edit Allows editing the values of variables
 // @scope.server.flags.edit Allows changing flags on the server
 // @scope.server.name.edit Allows editing of a server name
+// @scope.server.identity.edit Allows editing of a server slug, banner and icon
 // @scope.server.definition.view Allows viewing a server's definition
 // @scope.server.data.view Allows viewing a server's variables
 // @scope.server.flags.view Allows viewing a server's flags
