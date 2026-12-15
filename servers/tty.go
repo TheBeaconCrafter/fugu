@@ -443,38 +443,7 @@ func (t *tty) createCmd(rootDir, workDir string) (pr *exec.Cmd, err error) {
 	if err != nil {
 		return
 	}
-	t.tmpDirFD, err = unix.Openat2(0, pr.Dir, &unix.OpenHow{
-		Flags: unix.O_DIRECTORY | unix.O_RDONLY,
-		Mode:  0,
-	})
-	if err != nil {
-		return
-	}
-	pr.SysProcAttr = &syscall.SysProcAttr{
-		Setctty: true,
-		Setsid:  true,
-		Unshareflags: syscall.CLONE_NEWUSER |
-			syscall.CLONE_NEWNS |
-			syscall.CLONE_FILES |
-			syscall.CLONE_NEWCGROUP |
-			syscall.CLONE_NEWIPC |
-			syscall.CLONE_NEWUTS,
-		Credential: &syscall.Credential{Uid: 0, Gid: 0, NoSetGroups: true},
-		UidMappings: []syscall.SysProcIDMap{
-			{
-				ContainerID: 0,
-				HostID:      os.Getuid(),
-				Size:        1,
-			},
-		},
-		GidMappings: []syscall.SysProcIDMap{
-			{
-				ContainerID: 0,
-				HostID:      os.Getgid(),
-				Size:        1,
-			},
-		},
-	}
+	t.tmpDirFD, pr.SysProcAttr, err = unshareProcAttr(pr.Dir)
 	return
 }
 

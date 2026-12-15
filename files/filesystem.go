@@ -142,11 +142,7 @@ func (sfp *fileServer) OpenFile(path string, flags int, mode os.FileMode) (*os.F
 	var err error
 	if utils.UseOpenat2() {
 		//at this point, we are going to work on openat2
-		fd, err = unix.Openat2(getFd(sfp.root), path, &unix.OpenHow{
-			Flags:   uint64(flags),
-			Mode:    uint64(sys.SyscallMode(mode)),
-			Resolve: unix.RESOLVE_BENEATH,
-		})
+		fd, err = openat2Beneath(getFd(sfp.root), path, flags, sys.SyscallMode(mode))
 		if err != nil {
 			return nil, err
 		}
@@ -158,7 +154,7 @@ func (sfp *fileServer) OpenFile(path string, flags int, mode os.FileMode) (*os.F
 		var rootFd = getFd(sfp.root)
 		var previousFd = rootFd
 		for _, v := range parts[:len(parts)-1] {
-			fd, err = unix.Openat(previousFd, v, unix.O_NOFOLLOW|unix.O_PATH|unix.O_DIRECTORY, sys.SyscallMode(0))
+			fd, err = unix.Openat(previousFd, v, unix.O_NOFOLLOW|oPath|unix.O_DIRECTORY, sys.SyscallMode(0))
 			if previousFd != rootFd {
 				_ = unix.Close(previousFd)
 			}
@@ -229,7 +225,7 @@ func (sfp *fileServer) Rename(source, target string) error {
 	}
 	defer utils.Close(targetFolder)
 
-	err = unix.Renameat2(getFd(sourceFolder), sourceName, getFd(targetFolder), targetName, 0)
+	err = renameat(getFd(sourceFolder), sourceName, getFd(targetFolder), targetName)
 	return err
 }
 
@@ -342,7 +338,7 @@ func (sfp *fileServer) Lstat(path string) (fs.FileInfo, error) {
 	}
 
 	stat := &unix.Stat_t{}
-	err = unix.Fstatat(getFd(f), "", stat, unix.AT_SYMLINK_NOFOLLOW|unix.AT_EMPTY_PATH)
+	err = fstatFd(getFd(f), stat)
 	if err != nil {
 		return nil, err
 	}
