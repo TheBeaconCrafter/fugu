@@ -1,124 +1,351 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+// Panel settings, as tabs driven by the settings schema (GET /api/settings,
+// docs/features/profile-settings.md). Every form of the page reports its
+// unsaved changes to one registry, so a single bar saves or discards them.
+import { ref, reactive, computed, inject, provide, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import Btn from '@/components/ui/Btn.vue'
 import Dropdown from '@/components/ui/Dropdown.vue'
 import Icon from '@/components/ui/Icon.vue'
-import TextField from '@/components/ui/TextField.vue'
+import Loader from '@/components/ui/Loader.vue'
+import Tab from '@/components/ui/Tab.vue'
+import Tabs from '@/components/ui/Tabs.vue'
 import ThemeSetting from '@/components/ui/ThemeSetting.vue'
-import Toggle from '@/components/ui/Toggle.vue'
+import SettingField from '@/components/settings/SettingField.vue'
+import SettingsSection from '@/components/settings/SettingsSection.vue'
+import UnsavedBar from '@/components/settings/UnsavedBar.vue'
+import AuditLog from './settings/AuditLog.vue'
+import { locales } from '@/plugins/i18n.js'
+import { createDirtyRegistry } from '@/utils/dirtyRegistry.js'
+import {
+  TABS,
+  FALLBACK_SETTINGS,
+  EMAIL_PROVIDER_KEY,
+  EMAIL_PROVIDERS,
+  buildPayload,
+  changedKeys,
+  countChanges,
+  errorFromResponse,
+  fallbackSchema,
+  initialValues,
+  isSettingVisible,
+  layoutTab,
+  normalizeSchema,
+  validateAll
+} from '@/utils/settingsForm.js'
 
-const emailProviderConfigs = {
-  none: [],
-  smtp: [
-    { key: 'from', type: 'text' },
-    { key: 'host', type: 'text' },
-    { key: 'username', type: 'text' },
-    { key: 'password', type: 'password' }
-  ],
-  mailgun: [
-    { key: 'domain', type: 'text' },
-    { key: 'from', type: 'text' },
-    { key: 'key', type: 'password' }
-  ],
-  mailjet: [
-    { key: 'domain', type: 'text' },
-    { key: 'from', type: 'text' },
-    { key: 'key', type: 'password' }
-  ]
-}
+const THEME_KEY = 'panel.settings.defaultTheme'
+const THEME_SETTINGS_KEY = 'panel.settings.themeSettings'
+const MASTER_URL_KEY = 'panel.settings.masterUrl'
+const LOCALE_KEY = 'panel.settings.defaultLocale'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = inject('api')
 const toast = inject('toast')
+const events = inject('events')
 const themeApi = inject('theme')
+const router = useRouter()
 
-const masterUrl = ref('')
-const panelTitle = ref('')
-const registrationEnabled = ref(true)
-const theme = ref('PufferPanel')
-const themeSettings = ref([])
+const loading = ref(true)
+const schema = ref(null)
+const initial = ref({})
+const draft = reactive({})
+const secretEdits = reactive({})
+const serverErrors = ref({})
+const showAllErrors = ref(false)
+const saving = ref(false)
+const themeSettings = ref({})
+const serverTypes = ref([])
 
-const emailProviders = []
-Object.keys(emailProviderConfigs).map(provider => {
-  emailProviders.push({
-    label: t('settings.emailProviders.' + provider),
-    value: provider
-  })
+const registryStore = reactive(new Map())
+const registry = createDirtyRegistry(registryStore)
+provide('settingsRegistry', registry)
+
+const errors = computed(() => ({ ...validateAll(schema.value, draft), ...serverErrors.value }))
+const changed = computed(() => new Set(changedKeys(initial.value, draft)))
+const changeCount = computed(() => {
+  // touch the reactive map so the bar follows registrations
+  void registryStore.size
+  return registry.count()
 })
-if (import.meta.env.DEV) {
-  emailProviderConfigs.debug = []
-  emailProviders.push({ label: 'Debug', value: 'debug' })
+const invalid = computed(() => showAllErrors.value && Object.keys(errors.value).length > 0)
+
+function fieldError(key) {
+  if (serverErrors.value[key]) return serverErrors.value[key]
+  if (!showAllErrors.value && !changed.value.has(key)) return undefined
+  return errors.value[key]
 }
-const emailProvider = ref('none')
-const emailFields = ref([])
-const email = ref({
-  from: '',
-  domain: '',
-  key: '',
-  host: '',
-  username: '',
-  password: ''
+
+const sectionsByTab = computed(() => {
+  const res = {}
+  for (const tab of TABS) res[tab] = layoutTab(schema.value, tab)
+  return res
 })
+
+const hasAuditView = api.auth.hasScope('audit.view')
+
+const visibleTabs = computed(() => TABS.filter(tab => {
+  if (tab === 'general') return true
+  if (tab === 'audit') return sectionsByTab.value.audit.length > 0 || hasAuditView
+  if (tab === 'integrations') return sectionsByTab.value.integrations.length > 0
+  return sectionsByTab.value[tab].length > 0
+}))
+
+const tabIcons = {
+  general: 'settings',
+  security: 'settings-security',
+  email: 'settings-email',
+  servers: 'server',
+  backups: 'backup',
+  integrations: 'settings-integrations',
+  appearance: 'settings-appearance',
+  audit: 'settings-audit'
+}
+
+function tabTitle(tab) {
+  return t('settings.tabs.' + tab)
+}
+
+function sectionTitle(tab, id) {
+  const k = `settings.sections.${tab}.${id}.Title`
+  return te(k) ? t(k) : t('settings.sections.Other')
+}
+
+function sectionDescription(tab, id) {
+  const k = `settings.sections.${tab}.${id}.Description`
+  if (te(k)) return t(k)
+  const g = schema.value && schema.value.groups.find(e => e.key === tab)
+  return g ? g.description : ''
+}
+
+// fields rendered by the generic SettingField (theme has its own controls)
+function genericSettings(section) {
+  return section.settings.filter(s => s.key !== THEME_KEY && s.key !== THEME_SETTINGS_KEY && isSettingVisible(s, draft))
+}
+
+const emailProviderChoices = computed(() => {
+  const list = EMAIL_PROVIDERS.map(value => ({ value, label: t('settings.emailProviders.' + value) }))
+  if (import.meta.env.DEV) list.push({ value: 'debug', label: 'Debug' })
+  return list
+})
+
+const localeChoices = computed(() => [{ value: '', label: t('settings.BrowserLanguage') }, ...locales])
+
+function choicesFor(setting) {
+  if (setting.key === EMAIL_PROVIDER_KEY) return emailProviderChoices.value
+  if (setting.key === LOCALE_KEY) return localeChoices.value
+  return undefined
+}
+
+async function loadSchema() {
+  const res = await api.get('/api/settings', {}, {}, { unhandledErrors: [404, 405] })
+  const normalized = res ? normalizeSchema(res.data) : null
+  if (normalized) return normalized
+  // older backend: read the upstream keys one by one
+  const values = {}
+  await Promise.all(FALLBACK_SETTINGS.map(async s => {
+    values[s.key] = await api.settings.get(s.key)
+  }))
+  return fallbackSchema(values)
+}
+
+async function loadThemeSettings(themeName, stored) {
+  try {
+    const defs = await themeApi.getThemeSettings(themeName)
+    themeSettings.value = stored === undefined ? defs : themeApi.deserializeThemeSettings(defs, stored)
+  } catch (e) {
+    console.warn('could not load theme settings', e)
+    themeSettings.value = {}
+  }
+}
+
+async function load() {
+  loading.value = true
+  const s = await loadSchema()
+  const values = initialValues(s)
+  if (values[THEME_KEY] !== undefined) {
+    await loadThemeSettings(values[THEME_KEY], values[THEME_SETTINGS_KEY])
+    // compare against the normalized form so loading alone is not a change
+    values[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+  }
+  schema.value = s
+  initial.value = { ...values }
+  for (const k of Object.keys(draft)) delete draft[k]
+  Object.assign(draft, copyValues(values))
+  for (const k of Object.keys(secretEdits)) delete secretEdits[k]
+  loading.value = false
+}
+
+function copyValues(values) {
+  const res = {}
+  for (const [k, v] of Object.entries(values)) res[k] = Array.isArray(v) ? [...v] : v
+  return res
+}
+
+async function themeChanged(name) {
+  draft[THEME_KEY] = name
+  await loadThemeSettings(name)
+  draft[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+}
+
+function updateThemeSetting(name, value) {
+  themeSettings.value = { ...themeSettings.value, [name]: value }
+  draft[THEME_SETTINGS_KEY] = themeApi.serializeThemeSettings(themeSettings.value)
+}
+
+function setValue(key, value) {
+  draft[key] = value
+  if (serverErrors.value[key]) {
+    const next = { ...serverErrors.value }
+    delete next[key]
+    serverErrors.value = next
+  }
+}
+
+function setSecret(key, edit) {
+  if (edit) secretEdits[key] = edit
+  else delete secretEdits[key]
+}
 
 function autofillMasterUrl() {
-  masterUrl.value = window.location.origin
+  setValue(MASTER_URL_KEY, window.location.origin)
 }
 
-async function themeChanged() {
-  themeSettings.value = await themeApi.getThemeSettings(theme.value)
-}
-
-function emailProviderChanged(provider) {
-  emailFields.value = emailProviderConfigs[provider]
-}
+// --- panel settings as one registry entry ---------------------------------
 
 async function savePanelSettings() {
-  await api.settings.set({
-    'panel.settings.masterUrl': masterUrl.value,
-    'panel.settings.companyName': panelTitle.value,
-    'panel.settings.defaultTheme': theme.value,
-    'panel.settings.themeSettings': themeApi.serializeThemeSettings(themeSettings.value),
-    'panel.registrationEnabled': registrationEnabled.value
-  })
-  toast.success(t('settings.Saved'))
+  const payload = buildPayload(schema.value, initial.value, draft, secretEdits)
+  if (Object.keys(payload).length === 0) return
+  try {
+    await api.settings.set(payload)
+  } catch (e) {
+    serverErrors.value = errorFromResponse(e)
+    throw e
+  }
+  initial.value = copyValues(draft)
+  for (const s of schema.value.settings) {
+    if (s.secret && payload[s.key] !== undefined) s.hasValue = payload[s.key] !== ''
+  }
+  for (const k of Object.keys(secretEdits)) delete secretEdits[k]
 }
 
-async function saveEmailSettings() {
-  const data = { 'panel.email.provider': emailProvider.value }
-  emailFields.value.map(elem => {
-    data['panel.email.' + elem.key] = email.value[elem.key]
-  })
-  await api.settings.set(data)
-  toast.success(t('settings.Saved'))
+function discardPanelSettings() {
+  const values = copyValues(initial.value)
+  for (const k of Object.keys(draft)) delete draft[k]
+  Object.assign(draft, values)
+  for (const k of Object.keys(secretEdits)) delete secretEdits[k]
+  serverErrors.value = {}
+  if (values[THEME_KEY] !== undefined) loadThemeSettings(values[THEME_KEY], values[THEME_SETTINGS_KEY])
 }
 
-async function testEmailSettings() {
-  await api.settings.sendTestEmail()
-  toast.success(t('settings.TestEmailSent'))
-}
-
-onMounted(async () => {
-  masterUrl.value = await api.settings.get('panel.settings.masterUrl')
-  panelTitle.value = await api.settings.get('panel.settings.companyName')
-  const regEnabled = await api.settings.get('panel.registrationEnabled')
-  registrationEnabled.value = (regEnabled === "true" || regEnabled === true)
-  theme.value = await api.settings.get('panel.settings.defaultTheme')
-  emailProvider.value = await api.settings.get('panel.email.provider')
-  emailProviderChanged(emailProvider.value)
-  Object.keys(email.value).map(async key => {
-    email.value[key] = await api.settings.get('panel.email.' + key)
-  })
-  await themeChanged()
-  themeSettings.value = themeApi.deserializeThemeSettings(
-    themeSettings.value,
-    await api.settings.get('panel.settings.themeSettings')
-  )
+registry.register('panel', {
+  isDirty: () => countChanges(initial.value, draft, secretEdits) > 0,
+  count: () => countChanges(initial.value, draft, secretEdits),
+  validate: () => Object.keys(validateAll(schema.value, draft)).length === 0,
+  save: savePanelSettings,
+  discard: discardPanelSettings
 })
 
-function updateThemeSetting(name, newSetting) {
-  themeSettings.value[name] = newSetting
+async function saveAll() {
+  saving.value = true
+  try {
+    const res = await registry.saveAll()
+    if (res.invalid.length > 0) {
+      showAllErrors.value = true
+      return
+    }
+    if (res.ok) {
+      showAllErrors.value = false
+      toast.success(t('settings.Saved'))
+    }
+  } finally {
+    saving.value = false
+  }
 }
+
+function discardAll() {
+  registry.discardAll()
+  showAllErrors.value = false
+}
+
+// --- email test -------------------------------------------------------------
+
+const emailDirty = computed(() => {
+  for (const k of changed.value) if (k.startsWith('panel.email.')) return true
+  return Object.keys(secretEdits).some(k => k.startsWith('panel.email.'))
+})
+const testingEmail = ref(false)
+
+async function testEmail() {
+  testingEmail.value = true
+  try {
+    await api.settings.sendTestEmail()
+    toast.success(t('settings.TestEmailSent'))
+  } finally {
+    testingEmail.value = false
+  }
+}
+
+// --- server types for the allow list -----------------------------------------
+
+async function loadServerTypes() {
+  if (serverTypes.value.length > 0 || !api.auth.hasScope('templates.view')) return
+  try {
+    const repos = await api.template.listAllTemplates()
+    const types = new Set()
+    repos.forEach(r => (r.templates || []).forEach(tpl => { if (tpl.type) types.add(tpl.type) }))
+    serverTypes.value = [...types].sort()
+  } catch (e) {
+    console.warn('could not list server types', e)
+  }
+}
+
+function onTabChanged(tab) {
+  if (tab === 'servers') loadServerTypes()
+}
+
+// --- leaving with unsaved changes ---------------------------------------------
+
+let leaveConfirmed = false
+onBeforeRouteLeave(to => {
+  if (leaveConfirmed || !registry.isDirty()) return true
+  events.emit(
+    'confirm',
+    { title: t('settings.unsaved.LeaveTitle'), body: t('settings.unsaved.LeaveBody') },
+    {
+      text: t('settings.unsaved.Leave'),
+      icon: 'close',
+      color: 'error',
+      action: () => {
+        leaveConfirmed = true
+        router.push(to.fullPath)
+      }
+    },
+    { text: t('settings.unsaved.Stay'), icon: 'chevron-left', color: 'neutral' }
+  )
+  return false
+})
+
+function onBeforeUnload(e) {
+  if (!registry.isDirty()) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+watch(() => draft[EMAIL_PROVIDER_KEY], () => {
+  // switching providers should not leave errors of hidden fields around
+  serverErrors.value = {}
+})
+
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  load()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
 </script>
 
 <template>
@@ -130,45 +357,57 @@ function updateThemeSetting(name, newSetting) {
       </div>
     </div>
 
-    <section class="card settings-section panel">
-      <div class="settings-section-intro">
-        <h2 class="settings-section-title" v-text="t('settings.PanelSettings')" />
-        <p class="settings-section-description" v-text="t('settings.PanelDescription')" />
-      </div>
-      <div class="settings-section-body">
-        <div class="master-url field-with-action">
-          <text-field v-model="masterUrl" :label="t('settings.MasterUrl')" :hint="t('settings.MasterUrlHint')" />
-          <btn variant="icon" :tooltip="t('settings.AutofillMasterUrl')" :aria-label="t('settings.AutofillMasterUrl')" @click="autofillMasterUrl()"><icon name="auto-fix" /></btn>
-        </div>
-        <text-field v-model="panelTitle" :label="t('settings.CompanyName')" />
-        <toggle v-model="registrationEnabled" :label="t('settings.RegistrationEnabled')" :hint="t('settings.RegistrationEnabledHint')" />
-        <div class="settings-subsection">
-          <h3 class="settings-subsection-title" v-text="t('common.theme.Theme')" />
-          <p class="settings-subsection-description" v-text="t('settings.ThemeDescription')" />
-          <div class="settings-theme-grid">
-            <dropdown v-model="theme" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @change="themeChanged()" />
-            <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
-          </div>
-        </div>
-        <div class="settings-actions">
-          <btn color="primary" @click="savePanelSettings()"><icon name="save" />{{ t('settings.SavePanelSettings') }}</btn>
-        </div>
-      </div>
-    </section>
+    <loader v-if="loading" />
+    <tabs v-else anchors class="settings-tabs" @tab-changed="onTabChanged">
+      <tab v-for="tab in visibleTabs" :id="tab" :key="tab" :title="tabTitle(tab)" :icon="tabIcons[tab]">
+        <div class="settings-stack">
+          <p v-if="schema.fallback && tab === 'general'" class="settings-note">
+            <icon name="settings-info" />
+            <span v-text="t('settings.FallbackNote')" />
+          </p>
 
-    <section class="card settings-section email">
-      <div class="settings-section-intro">
-        <h2 class="settings-section-title" v-text="t('settings.EmailSettings')" />
-        <p class="settings-section-description" v-text="t('settings.EmailDescription')" />
-      </div>
-      <div class="settings-section-body">
-        <dropdown v-model="emailProvider" :options="emailProviders" :label="t('settings.EmailProvider')" @change="emailProviderChanged" />
-        <text-field v-for="elem in emailFields" :key="elem.key" v-model="email[elem.key]" :type="elem.type" :label="t('settings.email.' + elem.key)" />
-        <div class="settings-actions">
-          <btn color="primary" @click="saveEmailSettings()"><icon name="save" />{{ t('settings.SaveEmailSettings') }}</btn>
-          <btn @click="testEmailSettings()"><icon name="test" />{{ t('settings.TestEmail' )}}</btn>
+          <settings-section
+            v-for="section in sectionsByTab[tab]"
+            :key="section.id"
+            :title="sectionTitle(tab, section.id)"
+            :description="sectionDescription(tab, section.id)"
+          >
+            <template v-if="section.id === 'theme'">
+              <div class="settings-theme-grid">
+                <dropdown :model-value="draft[THEME_KEY]" :options="$theme.getThemeOptions()" :label="t('settings.DefaultTheme')" @update:model-value="themeChanged" />
+                <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:model-value="updateThemeSetting(name, $event)" />
+              </div>
+            </template>
+
+            <template v-for="setting in genericSettings(section)" :key="setting.key">
+              <div v-if="setting.key === MASTER_URL_KEY" class="field-with-action master-url">
+                <setting-field :setting="setting" :model-value="draft[setting.key]" :error="fieldError(setting.key)" @update:model-value="setValue(setting.key, $event)" />
+                <btn variant="icon" :tooltip="t('settings.AutofillMasterUrl')" :aria-label="t('settings.AutofillMasterUrl')" @click="autofillMasterUrl()"><icon name="auto-fix" /></btn>
+              </div>
+              <setting-field
+                v-else
+                :setting="setting"
+                :model-value="draft[setting.key]"
+                :error="fieldError(setting.key)"
+                :secret-edit="secretEdits[setting.key] || null"
+                :choices="choicesFor(setting)"
+                :suggestions="setting.key === 'panel.servers.allowedTypes' ? serverTypes : []"
+                @update:model-value="setValue(setting.key, $event)"
+                @update:secret-edit="setSecret(setting.key, $event)"
+              />
+            </template>
+
+            <template v-if="tab === 'email' && section.id === 'provider' && draft[EMAIL_PROVIDER_KEY] && draft[EMAIL_PROVIDER_KEY] !== 'none'" #actions>
+              <btn :disabled="emailDirty || testingEmail" @click="testEmail()"><icon name="settings-test-email" />{{ t('settings.TestEmail') }}</btn>
+              <span class="settings-actions-note" v-text="emailDirty ? t('settings.TestEmailSaveFirst') : t('settings.TestEmailHint')" />
+            </template>
+          </settings-section>
+
+          <audit-log v-if="tab === 'audit' && hasAuditView" />
         </div>
-      </div>
-    </section>
+      </tab>
+    </tabs>
+
+    <unsaved-bar :count="changeCount" :saving="saving" :invalid="invalid" @save="saveAll()" @discard="discardAll()" />
   </div>
 </template>

@@ -12,6 +12,9 @@ import {
   isEmailish,
   isHttpUrl,
   isSettingVisible,
+  joinSentences,
+  layoutTab,
+  rangeText,
   normalizeSchema,
   secretPayload,
   settingId,
@@ -228,4 +231,47 @@ describe('errorFromResponse', () => {
       .toEqual({ 'panel.x': 'too long' })
     expect(errorFromResponse({})).toEqual({})
   })
+})
+
+describe('layoutTab', () => {
+  const schema = normalizeSchema({
+    settings: [
+      { key: 'panel.security.passwordComplexity', group: 'security', type: 'string' },
+      { key: 'panel.security.passwordMinLength', group: 'security', type: 'int' },
+      { key: 'panel.security.lockoutMinutes', type: 'int' },
+      { key: 'panel.security.brandNew', group: 'security', type: 'bool' }
+    ]
+  })
+
+  it('orders settings by section and keeps unknown ones in "other"', () => {
+    const sections = layoutTab(schema, 'security')
+    expect(sections.map(s => s.id)).toEqual(['passwords', 'logins', 'other'])
+    expect(sections[0].settings.map(s => s.key)).toEqual(['panel.security.passwordMinLength', 'panel.security.passwordComplexity'])
+    expect(sections[2].settings.map(s => s.key)).toEqual(['panel.security.brandNew'])
+  })
+
+  it('returns nothing for an empty tab', () => {
+    expect(layoutTab(schema, 'integrations')).toEqual([])
+    expect(layoutTab(null, 'general')).toEqual([])
+  })
+})
+
+describe('rangeText', () => {
+  const t = (k, p) => `${k}:${Object.values(p).join('-')}`
+  it.each([
+    [{ min: 8, max: 72 }, 'settings.range.Between:8-72'],
+    [{ min: 0 }, 'settings.range.AtLeast:0'],
+    [{ max: 5 }, 'settings.range.AtMost:5'],
+    [{}, '']
+  ])('%o', (s, want) => expect(rangeText(s, t)).toBe(want))
+})
+
+describe('joinSentences', () => {
+  it.each([
+    [['0 turns it off', 'Between 0 and 10.'], '0 turns it off. Between 0 and 10.'],
+    [['Done.', 'Next.'], 'Done. Next.'],
+    [['', 'Only.'], 'Only.'],
+    [['Only', ''], 'Only'],
+    [[undefined], '']
+  ])('%o', (parts, want) => expect(joinSentences(...parts)).toBe(want))
 })

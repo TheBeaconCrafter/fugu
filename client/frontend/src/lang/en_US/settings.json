@@ -33,5 +33,200 @@
   "AutofillMasterUrl": "Use the current address",
   "PanelDescription": "Where the panel is reached, the name it shows and who may sign up.",
   "ThemeDescription": "What users see until they choose their own theme in their account.",
-  "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email."
+  "EmailDescription": "How the panel sends invitations and other mail. Save before sending a test email.",
+  "Retry": "Retry",
+  "BrowserLanguage": "Browser language",
+  "FallbackNote": "This panel does not describe its settings yet, so only the settings every panel has are shown.",
+  "TestEmailHint": "Sends a message to your own address.",
+  "TestEmailSaveFirst": "Save your changes to send a test email.",
+  "RemoveEntry": "Remove {name}",
+  "tabs": {
+    "general": "General",
+    "security": "Security",
+    "email": "Email",
+    "servers": "Servers",
+    "backups": "Backups",
+    "integrations": "Integrations",
+    "appearance": "Appearance",
+    "audit": "Audit"
+  },
+  "sections": {
+    "Other": "More settings",
+    "general": {
+      "panel": {
+        "Title": "Panel",
+        "Description": "The name the panel shows, the address it is reached at and its default language."
+      },
+      "registration": {
+        "Title": "Registration",
+        "Description": "Whether visitors can create their own account."
+      },
+      "other": {
+        "Title": "More settings"
+      }
+    },
+    "security": {
+      "passwords": {
+        "Title": "Passwords",
+        "Description": "Rules for new passwords. Existing passwords keep working."
+      },
+      "sessions": {
+        "Title": "Sessions",
+        "Description": "How long a login lasts and what admins need to sign in."
+      },
+      "logins": {
+        "Title": "Login protection",
+        "Description": "Slow down password guessing from one address or against one account."
+      }
+    },
+    "email": {
+      "provider": {
+        "Title": "Outgoing email",
+        "Description": "How the panel sends invitations, password resets and notifications."
+      }
+    },
+    "servers": {
+      "creation": {
+        "Title": "Server creation",
+        "Description": "Which server types can be created from templates."
+      }
+    },
+    "backups": {
+      "limits": {
+        "Title": "Limits",
+        "Description": "Caps that apply to every server's manual backups."
+      }
+    },
+    "appearance": {
+      "theme": {
+        "Title": "Default theme",
+        "Description": "What users see until they choose their own theme in their account."
+      },
+      "profiles": {
+        "Title": "Profiles",
+        "Description": "What users can change about their own profile."
+      }
+    },
+    "audit": {
+      "retention": {
+        "Title": "Retention",
+        "Description": "How long audit entries are kept before they are pruned."
+      }
+    }
+  },
+  "fields": {
+    "settings_companyName": "Panel name",
+    "settings_masterUrl": "Panel URL",
+    "settings_defaultLocale": "Default language",
+    "registrationEnabled": "Allow users to register themselves",
+    "security_passwordMinLength": "Minimum length",
+    "security_passwordComplexity": "Required characters",
+    "security_sessionLifetime": "Session length (minutes)",
+    "security_enforceAdminTwoFactor": "Require two-factor sign-in for admins",
+    "security_loginRateLimit": "Login attempts per minute and address",
+    "security_lockoutAttempts": "Failed logins before lockout",
+    "security_lockoutMinutes": "Lockout length (minutes)",
+    "email_provider": "Provider",
+    "email_from": "Sender address",
+    "email_domain": "Domain",
+    "email_host": "SMTP host",
+    "email_username": "Username",
+    "email_password": "Password",
+    "email_key": "API key",
+    "servers_allowedTypes": "Allowed server types",
+    "backups_maxPerServer": "Backups per server",
+    "appearance_allowUserAvatars": "Allow profile pictures",
+    "audit_retentionDays": "Keep entries for (days)"
+  },
+  "hints": {
+    "settings_masterUrl": "Used in links in emails and by nodes.",
+    "settings_defaultLocale": "Used when a user has not picked a language.",
+    "registrationEnabled": "Self registered users can't do anything until given permissions. Invitations and the Users page still work when this is off.",
+    "security_loginRateLimit": "0 turns the limit off.",
+    "security_lockoutAttempts": "0 turns automatic lockouts off.",
+    "email_from": "The name and address mail is sent from.",
+    "email_host": "Host and port, like smtp.example.com:587",
+    "servers_allowedTypes": "Leave empty to allow every type. Press Enter after each type.",
+    "backups_maxPerServer": "0 means unlimited.",
+    "appearance_allowUserAvatars": "When off, everyone gets their Gravatar.",
+    "audit_retentionDays": "0 keeps entries forever.",
+    "email_provider": "",
+    "email_username": "Leave empty when the server needs no login.",
+    "email_password": "",
+    "email_key": "",
+    "email_domain": "The sending domain set up with the provider."
+  },
+  "options": {
+    "security_passwordComplexity": {
+      "none": "Any characters",
+      "mixed": "Upper and lower case and a digit",
+      "strong": "Mixed case, a digit and a symbol"
+    }
+  },
+  "range": {
+    "Between": "Between {min} and {max}.",
+    "AtLeast": "At least {min}.",
+    "AtMost": "At most {max}."
+  },
+  "errors": {
+    "Required": "Required",
+    "WholeNumber": "Enter a whole number",
+    "Min": "Must be at least {min}",
+    "Max": "Must be at most {max}",
+    "Option": "Pick one of the options",
+    "Url": "Enter a full address starting with http:// or https://",
+    "Email": "Enter an email address",
+    "Json": "Not valid JSON",
+    "List": "Not a list",
+    "EmptyEntry": "Remove the empty entry",
+    "Invalid": "Invalid value"
+  },
+  "secret": {
+    "Set": "Set",
+    "NotSet": "Not set",
+    "Change": "Change",
+    "SetValue": "Set",
+    "Remove": "Remove",
+    "Undo": "Undo",
+    "WillBeRemoved": "Will be removed when you save",
+    "ChangeLabel": "Change {name}",
+    "RemoveLabel": "Remove {name}"
+  },
+  "unsaved": {
+    "Region": "Unsaved changes",
+    "Title": "{n} unsaved change | {n} unsaved changes",
+    "FixErrors": "Fix the highlighted fields first.",
+    "Discard": "Discard",
+    "Save": "Save changes",
+    "Saving": "Saving…",
+    "LeaveTitle": "Leave without saving?",
+    "LeaveBody": "Your changes to the settings will be lost.",
+    "Leave": "Leave",
+    "Stay": "Stay"
+  },
+  "audit": {
+    "Title": "Audit log",
+    "Description": "Logins, account changes and admin actions, newest first.",
+    "Unavailable": "This panel does not record an audit log yet.",
+    "LoadFailed": "The audit log could not be loaded.",
+    "Empty": "No entries match these filters.",
+    "Action": "Action",
+    "AllActions": "All actions",
+    "Actor": "By",
+    "Target": "Target",
+    "Ip": "Address",
+    "When": "When",
+    "Result": "Result",
+    "IpFilter": "Filter by IP address",
+    "System": "System",
+    "Anonymous": "Anonymous",
+    "results": {
+      "all": "All",
+      "success": "Success",
+      "failed": "Failed"
+    },
+    "PageOf": "Page {page} of {pages} · {total} entries",
+    "Newer": "Newer",
+    "Older": "Older"
+  }
 }

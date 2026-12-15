@@ -315,3 +315,68 @@ export function errorFromResponse(err) {
   if (meta && typeof meta.setting === 'string') return { [meta.setting]: meta.reason || 'Invalid' }
   return {}
 }
+
+// Sections of each tab, in order. Settings of a tab that no section names
+// (keys added by newer backends) are collected in a trailing "other"
+// section, so nothing the backend offers is hidden.
+export const TAB_SECTIONS = {
+  general: [
+    { id: 'panel', keys: ['panel.settings.companyName', 'panel.settings.masterUrl', 'panel.settings.defaultLocale'] },
+    { id: 'registration', keys: ['panel.registrationEnabled'] }
+  ],
+  security: [
+    { id: 'passwords', keys: ['panel.security.passwordMinLength', 'panel.security.passwordComplexity'] },
+    { id: 'sessions', keys: ['panel.security.sessionLifetime', 'panel.security.enforceAdminTwoFactor'] },
+    { id: 'logins', keys: ['panel.security.loginRateLimit', 'panel.security.lockoutAttempts', 'panel.security.lockoutMinutes'] }
+  ],
+  email: [
+    { id: 'provider', keys: ['panel.email.provider', 'panel.email.from', 'panel.email.domain', 'panel.email.host', 'panel.email.username', 'panel.email.password', 'panel.email.key'] }
+  ],
+  servers: [
+    { id: 'creation', keys: ['panel.servers.allowedTypes'] }
+  ],
+  backups: [
+    { id: 'limits', keys: ['panel.backups.maxPerServer'] }
+  ],
+  integrations: [],
+  appearance: [
+    { id: 'theme', keys: ['panel.settings.defaultTheme', 'panel.settings.themeSettings'] },
+    { id: 'profiles', keys: ['panel.appearance.allowUserAvatars'] }
+  ],
+  audit: [
+    { id: 'retention', keys: ['panel.audit.retentionDays'] }
+  ]
+}
+
+// [{ id, settings: [...] }] for one tab; sections without any setting the
+// backend knows are left out.
+export function layoutTab(schema, tab) {
+  const settings = settingsForTab(schema, tab)
+  const byKey = new Map(settings.map(s => [s.key, s]))
+  const used = new Set()
+  const sections = []
+  for (const section of TAB_SECTIONS[tab] || []) {
+    const list = section.keys.filter(k => byKey.has(k)).map(k => byKey.get(k))
+    list.forEach(s => used.add(s.key))
+    if (list.length > 0) sections.push({ id: section.id, settings: list })
+  }
+  const rest = settings.filter(s => !used.has(s.key))
+  if (rest.length > 0) sections.push({ id: 'other', settings: rest })
+  return sections
+}
+
+// "8 to 72", "at least 0", "at most 10" or '' for the hint of an int field.
+export function rangeText(setting, t = (k, p) => `${k} ${JSON.stringify(p || {})}`) {
+  const hasMin = typeof setting.min === 'number'
+  const hasMax = typeof setting.max === 'number'
+  if (hasMin && hasMax) return t('settings.range.Between', { min: setting.min, max: setting.max })
+  if (hasMin) return t('settings.range.AtLeast', { min: setting.min })
+  if (hasMax) return t('settings.range.AtMost', { max: setting.max })
+  return ''
+}
+
+// "0 turns it off" + "Between 0 and 10." -> "0 turns it off. Between 0 and 10."
+export function joinSentences(...parts) {
+  const list = parts.map(p => String(p || '').trim()).filter(Boolean)
+  return list.map((p, i) => (i < list.length - 1 && !/[.!?:]$/.test(p) ? p + '.' : p)).join(' ')
+}
