@@ -3,7 +3,7 @@ import {
   apiError, cleanParams, countTargets, defaultParams, elapsed, fieldVisible, findStepType, formatDuration,
   groupStepTypes, isDuration, isRunActive, isTargetEmpty, moveItem, newStep, parseDuration, parseErrorField,
   prettyGoDuration, resolveTargets, serverTypes, statusIcon, statusTone, stepFields, stepSummary,
-  targetSummary, toEditorState, toInput
+  targetSummary, toEditorState, toInput, triggerParts, eventKey
 } from './automations'
 
 const DUR = { type: 'string', format: 'duration', pattern: '^...$' }
@@ -269,5 +269,23 @@ describe('stepSummary', () => {
     [{ type: 'unknown' }, '']
   ])('%j', (step, out) => {
     expect(stepSummary(step, [{ id: 4, name: 'Other' }])).toBe(out)
+  })
+})
+
+describe('triggers', () => {
+  it.each([
+    ['manual', { key: 'manual' }],
+    ['cron', { key: 'cron' }],
+    ['automation', { key: 'automation' }],
+    ['event:server.started', { key: 'event', event: 'server.started' }],
+    ['weird', { key: 'other', value: 'weird' }],
+    [undefined, { key: 'other', value: '' }]
+  ])('%s', (trigger, out) => {
+    expect(triggerParts(trigger)).toEqual(out)
+  })
+
+  it('event keys', () => {
+    expect(eventKey('server.started')).toBe('server_started')
+    expect(eventKey(undefined)).toBe('')
   })
 })

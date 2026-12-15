@@ -8,7 +8,8 @@
     "g s": "Go to Servers",
     "g t": "Go to Templates",
     "g u": "Go to Users",
-    "/": "Global Search"
+    "/": "Global Search",
+    "g w": "Go to Automations"
   },
   "Self": {
     "Title": "Account",
@@ -75,5 +76,9 @@
     "t j": "Go to JSON tab",
     "t r": "Go to Run Configuration tab",
     "t v": "Go to Variables tab"
+  },
+  "AutomationList": {
+    "Title": "Automations",
+    "c": "Create a new automation"
   }
 }

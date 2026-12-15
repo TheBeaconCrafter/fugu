@@ -399,3 +399,16 @@ export function stepSummary(step, automations = []) {
 export function serverTypes(servers) {
   return [...new Set((servers || []).map(s => s.type).filter(Boolean))].sort()
 }
+
+// Run trigger ("manual", "cron", "event:server.started", "automation") -> { key, event? }
+export function triggerParts(trigger) {
+  const t = trigger || ''
+  if (t.startsWith('event:')) return { key: 'event', event: t.slice(6) }
+  if (['manual', 'cron', 'automation'].indexOf(t) !== -1) return { key: t }
+  return { key: 'other', value: t }
+}
+
+// i18n-safe key for an event name: "server.started" -> "server_started"
+export function eventKey(name) {
+  return (name || '').replace(/[^A-Za-z0-9]/g, '_')
+}

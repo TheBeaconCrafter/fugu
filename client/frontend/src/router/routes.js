@@ -114,6 +114,37 @@ export default (api) => [
     name: 'TemplateView'
   },
   {
+    path: '/automations',
+    component: () => import('@/views/AutomationList.vue'),
+    name: 'AutomationList',
+    meta: {
+      tkey: 'automations.Automations',
+      permission: 'automations.view',
+      icon: 'automation',
+      hotkey: 'g w'
+    }
+  },
+  {
+    path: '/automations/new',
+    component: () => import('@/views/AutomationEdit.vue'),
+    name: 'AutomationCreate'
+  },
+  {
+    path: '/automations/view/:id',
+    component: () => import('@/views/AutomationView.vue'),
+    name: 'AutomationView'
+  },
+  {
+    path: '/automations/edit/:id',
+    component: () => import('@/views/AutomationEdit.vue'),
+    name: 'AutomationEdit'
+  },
+  {
+    path: '/automations/runs/:runId',
+    component: () => import('@/views/AutomationRun.vue'),
+    name: 'AutomationRun'
+  },
+  {
     path: '/settings',
     component: () => import('@/views/Settings.vue'),
     name: 'Settings',

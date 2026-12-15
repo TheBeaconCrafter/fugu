@@ -1,0 +1,279 @@
+{
+  "Automations": "Automations",
+  "Automation": "Automation",
+  "ListDescription": "Multi-step workflows that run on a schedule, on events or by hand",
+  "New": "New automation",
+  "Blank": "Blank automation",
+  "BlankDescription": "Start with no steps and build it yourself",
+  "Search": "Search automations",
+  "Status": "Status",
+  "Trigger": "Trigger",
+  "Triggers": "Triggers",
+  "Targets": "Targets",
+  "Actions": "Actions",
+  "Steps": "Steps",
+  "StepCount": "1 step | {n} steps",
+  "StepLimit": "{n} of {max}",
+  "On": "On",
+  "Off": "Off",
+  "Enable": "Turn on",
+  "Disable": "Turn off",
+  "Enabled": "Automation turned on",
+  "Disabled": "Automation turned off",
+  "EnabledLabel": "{name} is on",
+  "NextRun": "Next {when}",
+  "NextRunLabel": "Next run",
+  "RunNow": "Run now",
+  "Edit": "Edit",
+  "Overview": "Overview",
+  "Updated": "Last saved",
+  "TargetMode": "Servers run",
+  "MaxParallelShort": "up to {n} at once",
+  "NoAutomations": "No automations yet",
+  "NoAutomationsHint": "Restart servers with a warning, back them up at night or react when one stops.",
+  "LoadFailed": "Could not load automations.",
+  "Retry": "Retry",
+
+  "RunHistory": "Run history",
+  "AllStatuses": "All statuses",
+  "FilterStatus": "Filter by status",
+  "Started": "Started",
+  "Duration": "Duration",
+  "OpenRun": "Open run",
+  "NoRuns": "No runs yet",
+  "NoRunsFiltered": "No runs with this status",
+  "RunsLoadFailed": "Could not load runs.",
+  "PageRange": "{from}–{to} of {total}",
+
+  "RunNowTitle": "Run {name}",
+  "RunNowLead": "Runs the steps on the automation's targets now, even if it is turned off.",
+  "RunSubset": "Only some of the servers",
+  "NoMatchingServers": "None of your servers match the targets.",
+
+  "RunOf": "Run of {name}",
+  "ParentRun": "Started by another run",
+  "CancelRun": "Cancel run",
+  "CancelRunTitle": "Cancel this run?",
+  "CancelRunBody": "Steps that are running stop now and the remaining steps are skipped. Servers stay in whatever state they are in.",
+  "KeepRunning": "Keep running",
+  "RunCancelled": "Run cancelled",
+  "RunNotFound": "This run does not exist or was deleted.",
+  "RunQueued": "Waiting for a free slot. Steps appear here when the run starts.",
+  "RunNoTargets": "This run had no servers to work on.",
+  "StepsDone": "{done} of {total} steps",
+
+  "EditTitle": "Edit automation",
+  "EditDescription": "Steps run top to bottom on every target server",
+  "NamePlaceholder": "Nightly restart",
+  "DescriptionPlaceholder": "Optional",
+  "EnabledToggle": "Turned on",
+  "EnabledHint": "Schedules and events only fire while it is on. Run now always works.",
+  "Created": "Automation created",
+  "Saved": "Automation saved",
+  "Delete": "Delete automation",
+  "DeleteHint": "Also cancels active runs and deletes the run history.",
+  "DeleteTitle": "Delete {name}?",
+  "DeleteBody": "Active runs are cancelled and the run history is deleted. This cannot be undone.",
+  "Deleted": "Automation deleted",
+
+  "AddStep": "Add step",
+  "NoStepsYet": "Click a step below or drag it here",
+  "DragStep": "Move {name}",
+  "DragHint": "Drag to reorder, or focus and use the arrow keys",
+  "MoveUp": "Move up",
+  "MoveDown": "Move down",
+  "Duplicate": "Duplicate",
+  "RemoveStep": "Remove step",
+  "UnknownStepType": "Unknown step type {type}",
+  "StepSettings": "Name, timeout and errors",
+  "StepName": "Display name",
+  "Timeout": "Timeout",
+  "NoTimeout": "None",
+  "OnError": "When it fails",
+  "NeedsScopes": "Needs",
+  "InvalidDuration": "Use a duration like 30s, 5m or 1h30m",
+  "DurationPlaceholder": "30s",
+  "AddLine": "Add command",
+  "RemoveLine": "Remove",
+  "AddVariable": "Add variable",
+  "VariableName": "Name",
+  "VariableValue": "Value",
+  "PickAutomation": "Pick an automation",
+  "InsertVariable": "Insert variable",
+  "YourVariables": "This automation",
+  "BuiltInVariables": "Built in",
+
+  "RunOptions": "Run options",
+  "MaxParallel": "At most at once",
+  "MaxParallelHint": "0 runs all servers at the same time",
+  "AllowOverlap": "Allow overlapping runs",
+  "AllowOverlapHint": "Start a new run while the previous one is still going",
+  "Variables": "Variables",
+  "VariablesHint": "Use them in steps as {'{{'}name{'}}'}",
+
+  "TriggerType": "Trigger type",
+  "AddSchedule": "Add schedule",
+  "AddEvent": "Add event",
+  "RemoveTrigger": "Remove trigger",
+
+  "category": {
+    "power": "Power",
+    "console": "Console",
+    "flow": "Flow",
+    "data": "Data",
+    "other": "Other"
+  },
+
+  "status": {
+    "queued": "Queued",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "cancelled": "Cancelled",
+    "interrupted": "Interrupted",
+    "pending": "Pending",
+    "skipped": "Skipped"
+  },
+
+  "targetCount": {
+    "queued": "{n} queued",
+    "running": "{n} running",
+    "pending": "{n} waiting",
+    "succeeded": "{n} succeeded",
+    "failed": "{n} failed",
+    "skipped": "{n} skipped",
+    "cancelled": "{n} cancelled",
+    "interrupted": "{n} interrupted"
+  },
+
+  "trigger": {
+    "manual": "Manual",
+    "cron": "Schedule",
+    "event": "Event",
+    "automation": "Another automation",
+    "eventNamed": "Event: {event}",
+    "manualOnly": "Manual only",
+    "noneHint": "No triggers: it only runs when you start it.",
+    "Event": "Event"
+  },
+
+  "events": {
+    "panel_startup": "Panel started",
+    "server_started": "Server started",
+    "server_stopped": "Server stopped or crashed"
+  },
+
+  "mode": {
+    "sequential": "One after another",
+    "parallel": "In parallel",
+    "sequentialHint": "The next server starts when the previous one is done",
+    "parallelHint": "Servers run at the same time"
+  },
+
+  "onError": {
+    "abort": "Stop this server",
+    "continue": "Continue",
+    "abortRun": "Stop the run",
+    "abortHint": "Skip this server's remaining steps. Other servers go on.",
+    "continueHint": "Go on with the next step. The step is marked with a warning.",
+    "abortRunHint": "Cancel every server of the run.",
+    "continueShort": "Continues on error",
+    "abortRunShort": "Stops run on error"
+  },
+
+  "targets": {
+    "all": "All servers I can access",
+    "allHint": "Includes servers created later",
+    "servers": "Servers",
+    "nodes": "Nodes",
+    "types": "Types",
+    "search": "Search servers",
+    "noServers": "You have no servers.",
+    "noNodes": "No nodes to pick from.",
+    "noTypes": "No server types yet.",
+    "serverCount": "no servers | 1 server | {n} servers",
+    "unionHint": "A server is a target if it matches any of your picks.",
+    "matches": "Matches no servers | Matches 1 server | Matches {n} servers",
+    "emptyWarning": "No targets picked, so runs will do nothing."
+  },
+
+  "targetSummary": {
+    "all": "All servers",
+    "none": "No targets",
+    "servers": "1 server | {n} servers",
+    "nodes": "1 node | {n} nodes",
+    "type": "{value}",
+    "types": "1 type | {n} types"
+  },
+
+  "param": {
+    "command": { "commands": "Commands", "interval": "Pause between commands" },
+    "broadcast": { "message": "Message", "format": "Command format" },
+    "wait": { "duration": "Duration" },
+    "waitUntil": { "state": "Wait until", "timeout": "Give up after", "pollInterval": "Check every" },
+    "power": { "action": "Action" },
+    "backup": { "name": "Backup name" },
+    "condition": { "check": "Check", "operator": "Players", "value": "Count", "onFalse": "When false", "skipCount": "Steps to skip", "whenUnknown": "If the count is unknown" },
+    "runAutomation": { "automationId": "Automation", "target": "Run on" }
+  },
+
+  "enum": {
+    "action": { "start": "Start", "stop": "Stop", "restart": "Restart", "kill": "Kill" },
+    "state": { "online": "Online", "offline": "Offline" },
+    "check": { "online": "Online", "offline": "Offline", "players": "Players" },
+    "operator": { "eq": "=", "ne": "≠", "lt": "<", "lte": "≤", "gt": ">", "gte": "≥" },
+    "onFalse": { "skipRemaining": "Skip the rest", "skipNext": "Skip next steps", "fail": "Fail" },
+    "whenUnknown": { "true": "Treat as true", "false": "Treat as false" },
+    "target": { "current": "This server", "own": "Its own targets" }
+  },
+
+  "cron": {
+    "Preset": "Repeat",
+    "Expression": "Cron expression",
+    "Timezone": "Time zone",
+    "TimezonePlaceholder": "Panel time zone",
+    "Next": "Next:",
+    "presets": {
+      "custom": "Custom",
+      "every15": "Every 15 minutes",
+      "hourly": "Every hour",
+      "every6h": "Every 6 hours",
+      "daily4": "Every day at 04:00",
+      "midnight": "Every day at midnight",
+      "weekly": "Every Monday at 04:00",
+      "monthly": "On the 1st of every month"
+    },
+    "describe": {
+      "everyMinute": "Every minute",
+      "everyNMinutes": "Every {n} minutes",
+      "hourlyAt": "Every hour at minute {minute}",
+      "everyNHours": "Every {n} hours at minute {minute}",
+      "dailyAt": "Every day at {time}",
+      "weekdaysAt": "Weekdays at {time}",
+      "weekendsAt": "Weekends at {time}",
+      "weeklyAt": "{days} at {time}",
+      "monthlyAt": "Day {day} of every month at {time}",
+      "custom": "Cron {expr}",
+      "invalid": "Invalid schedule"
+    },
+    "days": { "sun": "Sun", "mon": "Mon", "tue": "Tue", "wed": "Wed", "thu": "Thu", "fri": "Fri", "sat": "Sat" },
+    "error": {
+      "empty": "Enter a cron expression",
+      "fields": "Use 5 fields: minute hour day month weekday",
+      "tz": "Pick the time zone below instead of a TZ= prefix",
+      "minute": "The minute must be 0-59",
+      "hour": "The hour must be 0-23",
+      "dayOfMonth": "The day must be 1-31",
+      "month": "The month must be 1-12 or jan-dec",
+      "dayOfWeek": "The weekday must be 0-7 or sun-sat"
+    }
+  },
+
+  "errors": {
+    "nameRequired": "Give the automation a name",
+    "noSteps": "Add at least one step",
+    "badCron": "This schedule is not valid",
+    "required": "Required",
+    "fixFirst": "Fix the marked fields first"
+  }
+}

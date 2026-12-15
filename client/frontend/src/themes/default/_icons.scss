@@ -6861,3 +6861,36 @@ $fugu-page-icons: (
     @include icon-name($icon);
   }
 }
+
+// automations (views/Automation*.vue, utils/automations.js statusIcon)
+$fugu-automation-icons: (
+  "automation": timeline-clock-outline,
+  "drag": drag-vertical,
+  "history": history,
+  "trigger-cron": calendar-clock,
+  "trigger-event": lightning-bolt-outline,
+  "duplicate": content-copy,
+  "expand": chevron-down,
+  "collapse": chevron-up,
+  "check-circle-outline": check-circle-outline,
+  "close-circle-outline": close-circle-outline,
+  "debug-step-over": debug-step-over,
+  "cancel": cancel,
+  "alert-outline": alert-outline,
+  "circle-outline": circle-outline,
+  "step-command": console-line,
+  "step-broadcast": bullhorn-outline,
+  "step-wait": timer-sand,
+  "step-waitUntil": clock-outline,
+  "step-power": power,
+  "step-backup": backup-restore,
+  "step-condition": arrow-decision-outline,
+  "step-runAutomation": play-box-multiple-outline,
+  "step-unknown": cog-outline
+);
+
+@each $name, $icon in $fugu-automation-icons {
+  .icon-#{$name} {
+    @include icon-name($icon);
+  }
+}
