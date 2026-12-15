@@ -239,6 +239,26 @@ export class ServerApi {
     return true
   }
 
+  // Fugu: moves or renames a file or folder (both paths relative to the
+  // server root). Expected failures are thrown as { status, code, msg }
+  // without the global error handler: 400 invalid target, 404 missing
+  // source, 409 target exists, 501 the node runs an upstream daemon.
+  async moveFile(id, from, to, overwrite = false) {
+    if (to.startsWith('/')) to = to.substring(1)
+    const body = { action: 'move', to }
+    if (overwrite) body.overwrite = true
+    await this._api.post(this.getFileUrl(id, from), body, undefined, undefined, {
+      onError: (e) => {
+        const status = e && e.response ? e.response.status : undefined
+        if ([400, 404, 409, 501].indexOf(status) !== -1) {
+          const error = (e.response.data || {}).error || {}
+          throw { status, code: error.code, msg: error.msg }
+        }
+      }
+    })
+    return true
+  }
+
   async getBackups(id) {
     const res = await this._api.get(`/api/servers/${id}/backup`)
     return res.data
@@ -674,6 +694,10 @@ class Server {
 
   async extractFile(path, destination) {
     return await this._api.server.extractFile(this.id, path, destination)
+  }
+
+  async moveFile(from, to, overwrite = false) {
+    return await this._api.server.moveFile(this.id, from, to, overwrite)
   }
 
   async getBackups(){
