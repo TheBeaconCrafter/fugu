@@ -390,6 +390,7 @@ OUT_FILE=$(mktemp "${TMPDIR:-/tmp}/fugu-migrate.XXXXXXXXXX") || fail "could not 
 "$FUGU_BIN" migrate "${migrate_args[@]}" 2>&1 | tee "$OUT_FILE"
 status=${PIPESTATUS[0]}
 backup_file=$(sed -n 's/^Full backup of the PufferPanel installation: //p' "$OUT_FILE" | tail -n 1)
+moved_aside=$(sed -n 's/^  rm -rf -- //p' "$OUT_FILE" | tail -n 1)
 rm -f -- "$OUT_FILE"
 OUT_FILE=
 [ "$status" -eq 0 ] || fail "fugu migrate failed"
@@ -434,6 +435,10 @@ if [ -n "$backup_file" ]; then
 	echo "    pre-migration backup: $backup_file"
 else
 	echo "    no backup was taken (not needed to go back: PufferPanel's files were only read)"
+fi
+if [ -n "$moved_aside" ]; then
+	echo "    the replaced Fugu data was moved aside, delete it when you no longer need it:"
+	echo "      rm -rf -- $moved_aside"
 fi
 echo "    PufferPanel is stopped and disabled but untouched in $(dirname -- "$FROM_CONFIG") and $src_root"
 echo "    to go back to PufferPanel: fugu rollback"

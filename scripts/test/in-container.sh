@@ -246,6 +246,7 @@ check "old Fugu data moved aside" contains "$moved/servers/abc12345/fugu-only.tx
 check "old Fugu config moved aside" test -n "$(ls /etc/fugu/config.json.replaced-* 2>/dev/null)"
 check "where it went is reported" contains /tmp/again-backup.out "moved aside"
 check "how to delete it is reported" contains /tmp/again-backup.out "rm -rf -- "
+check "the final summary repeats it" contains /tmp/again-backup.out "the replaced Fugu data was moved aside, delete it"
 check "new copy does not hold the old data" test ! -e /var/lib/fugu/servers/abc12345/fugu-only.txt
 check "fugu running" active fugu
 check "fugu answers" wait_http
