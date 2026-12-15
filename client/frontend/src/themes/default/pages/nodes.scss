@@ -1,0 +1,185 @@
+@use '../mixins' as *;
+
+// Nodes (views/NodeList.vue, NodeView.vue, NodeCreate.vue)
+//
+// The list is a table: one row per machine, the whole row opens it. Long
+// values (names, system line, hosts) truncate on one line; chips never
+// shrink.
+
+.node-table {
+  table-layout: auto;
+
+  .node-row {
+    position: relative;
+    cursor: pointer;
+  }
+
+  .node-name-cell {
+    width: 45%;
+    max-width: 0; // lets the cell truncate instead of growing the table
+  }
+
+  .node-name-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .node-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-weight: var(--weight-medium);
+    color: var(--fg);
+    &:focus-visible {
+      outline: none;
+      &::after {
+        @include focus-ring(true);
+      }
+    }
+  }
+
+  .node-system {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--text-xs);
+    color: var(--fg-subtle);
+  }
+
+  .status-cell {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .address {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  .num {
+    width: 1%;
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  .chevron-col {
+    width: 1%;
+    padding-left: 0;
+    text-align: end;
+    .icon::before {
+      color: var(--fg-subtle);
+    }
+  }
+
+  .node-row:hover .chevron-col .icon::before {
+    color: var(--fg);
+  }
+}
+
+// --- node page -------------------------------------------------------------
+
+.node-page {
+  .page-title {
+    overflow-wrap: anywhere;
+  }
+}
+
+.node-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  .address {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-muted);
+  }
+}
+
+// two columns: facts (narrow) and the edit form (wide)
+.node-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  @include breakpoint(md) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+  > .card {
+    margin: 0;
+  }
+}
+
+// key / value rows: label left in grey, value right in ink
+.node-facts {
+  margin: 0;
+  .kv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 2.5rem;
+    border-top: 1px solid var(--border);
+    &:first-child {
+      border-top: 0;
+    }
+  }
+  dt {
+    flex: none;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+    text-align: end;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+// unreachable node inside the facts card: one line, not a hero
+.node-unreachable {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  .icon::before {
+    color: var(--error);
+  }
+  p {
+    flex: 1;
+    margin: 0;
+  }
+  .button {
+    width: auto;
+    height: var(--control-height-sm);
+    margin: 0;
+    padding: 0 var(--space-2);
+  }
+}
+
+.node-form {
+  .form-actions {
+    margin-top: var(--space-2);
+  }
+}
+
+.node-create {
+  .form-card {
+    max-width: 36rem;
+  }
+}

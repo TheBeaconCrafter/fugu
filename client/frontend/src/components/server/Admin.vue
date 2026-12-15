@@ -81,11 +81,28 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="admin">
-    <h2 v-text="t('servers.Admin')" />
-    <btn v-if="server.hasScope('server.definition.view')" v-hotkey="'a e'" variant="text" @click="editDefinition()"><icon name="edit" />{{ t('servers.EditDefinition') }}</btn>
-    <btn v-if="server.hasScope('server.delete')" color="error" @click="deleteServer()"><icon name="remove" />{{ t('servers.Delete') }}</btn>
-    <btn v-if="server.hasScope('server.delete')" color="error" variant="text" @click="deleteServer(true)"><icon name="remove" />{{ t('servers.ForceDelete') }}</btn>
+  <div class="admin stack">
+    <section v-if="server.hasScope('server.definition.view')" class="card admin-row">
+      <div class="card-header">
+        <div class="card-heading">
+          <h2 class="card-title" v-text="t('servers.EditDefinition')" />
+          <p class="card-subtitle" v-text="t('servers.DefinitionDescription')" />
+        </div>
+        <btn v-hotkey="'a e'" class="header-action" @click="editDefinition()"><icon name="edit" />{{ t('servers.EditDefinition') }}</btn>
+      </div>
+    </section>
+    <section v-if="server.hasScope('server.delete')" class="card admin-row danger-zone">
+      <div class="card-header">
+        <div class="card-heading">
+          <h2 class="card-title" v-text="t('servers.DangerZone')" />
+          <p class="card-subtitle" v-text="t('servers.DeleteDescription')" />
+        </div>
+        <div class="header-actions">
+          <btn color="error" variant="text" @click="deleteServer(true)">{{ t('servers.ForceDelete') }}</btn>
+          <btn color="error" @click="deleteServer()"><icon name="remove" />{{ t('servers.Delete') }}</btn>
+        </div>
+      </div>
+    </section>
 
     <overlay v-model="editorOpen" class="server-definition">
       <tabs @tabChanged="definitionTabChanged">
@@ -108,8 +125,8 @@ onMounted(async () => {
           <ace id="server-json" ref="serverJson" v-model="edit" class="server-json-editor" mode="json" />
         </tab>
       </tabs>
-      <div class="actions">
-        <btn v-hotkey="'Escape'" color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+      <div class="actions form-actions">
+        <btn v-hotkey="'Escape'" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn :disabled="!server.hasScope('server.definition.edit')" color="primary" @click="saveDefinition()"><icon name="save" />{{ t('common.Save') }}</btn>
       </div>
     </overlay>

@@ -191,7 +191,8 @@ function link(index, to) {
 
 <template>
   <span class="global-search">
-    <text-field v-model="query" v-hotkey="'/'" icon="search" @change="input()" @blur="cancel()" @keyup.up="up()" @keyup.down="down()" @keyup.enter="go()" @keyup.esc="close()" />
+    <text-field v-model="query" v-hotkey="'/'" icon="search" :label="t('common.shell.Search')" @change="input()" @blur="cancel()" @keyup.up="up()" @keyup.down="down()" @keyup.enter="go()" @keyup.esc="close()" />
+    <span v-if="!query" class="kbd search-shortcut" aria-hidden="true">/</span>
     <div v-if="active && loading" class="results">
       <loader />
     </div>

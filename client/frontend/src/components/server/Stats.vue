@@ -173,6 +173,8 @@ const chartOptions = (mode) => {
         ticks: {
           min: 12,
           source: 'data',
+          maxTicksLimit: 6,
+          maxRotation: 0,
           color: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-axis-font-color') || fromCss(ctx.chart.canvas, '--chartjs-color') || fromCss(ctx.chart.canvas, 'color'),
           font: {
             family: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-axis-font-family') || fromCss(ctx.chart.canvas, '--chartjs-font-family') || defaultFamily,
@@ -205,6 +207,7 @@ const chartOptions = (mode) => {
         color: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-grid-color')
       },
       ticks: {
+        maxTicksLimit: 6,
         callback: formatMemory,
         color: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-axis-font-color') || fromCss(ctx.chart.canvas, '--chartjs-color') || fromCss(ctx.chart.canvas, 'color'),
         font: {
@@ -227,6 +230,7 @@ const chartOptions = (mode) => {
         color: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-grid-color')
       },
       ticks: {
+        maxTicksLimit: 6,
         callback: formatCpu,
         color: (ctx) => fromCss(ctx.chart.canvas, '--chartjs-axis-font-color') || fromCss(ctx.chart.canvas, '--chartjs-color') || fromCss(ctx.chart.canvas, 'color'),
         font: {
@@ -334,11 +338,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Query :server="server" />
-  <div class="chart memory">
-    <canvas ref="memoryChartEl"/>
-  </div>
-  <div class="chart cpu">
-    <canvas ref="cpuChartEl"/>
+  <div class="server-stats">
+    <Query :server="server" />
+    <section class="card stats-chart">
+      <h2 class="card-title" v-text="t('servers.Memory')" />
+      <div class="chart memory">
+        <canvas ref="memoryChartEl" />
+      </div>
+    </section>
+    <section class="card stats-chart">
+      <h2 class="card-title" v-text="t('servers.CPU')" />
+      <div class="chart cpu">
+        <canvas ref="cpuChartEl" />
+      </div>
+    </section>
   </div>
 </template>

@@ -1,57 +1,55 @@
 @use '../mixins' as *;
 
+// Dropdown: same geometry as the text field, a static label above a 36px box.
+.dropdown-wrapper {
+  --field-label-space: 1.375rem;
+  display: flow-root;
+  margin: 0 0 var(--space-4);
+}
+
 .dropdown {
   position: relative;
-  display: inline-block;
+  display: block;
   width: 100%;
-  margin: 12px 0;
+  margin: 0;
   left: 0;
+  &:has(> label) {
+    margin-top: var(--field-label-space);
+  }
 }
 
 .dropdown label {
   position: absolute;
-  left: 0.75rem;
-  top: -0.625rem;
-  background-color: var(--background);
-  color: var(--text);
-  padding: 0 .25rem;
-  transform-origin: top left;
-  transform: scale(.9);
-  transition: all 0.1s ease-in-out;
-}
-
-.dropdown label.dropdown-open {
-  color: var(--primary);
-}
-
-.dropdown label.dropdown-placeholder {
-  top: 1.05rem;
-  transform: scale(1);
-  color: var(--text-disabled);
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 0.375rem);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1rem;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
 }
 
 .dropdown-wrapper {
-  .hint {
+  .hint, span.error {
     display: block;
-    margin-top: -6px;
-    margin-left: 1em;
-    margin-bottom: 12px;
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+  }
+  .hint {
+    color: var(--fg-muted);
     p {
       margin: 0;
-      color: var(--text-disabled);
+      color: inherit;
     }
   }
 
-  .error {
-    color: var(--error);
-    border-color: var(--error);
-  }
-
   span.error {
-    display: block;
-    margin-top: -6px;
-    margin-left: 1em;
-    margin-bottom: 12px;
+    color: var(--error);
   }
 }
 
@@ -59,24 +57,6 @@ html[dir="rtl"] {
   .dropdown {
     right: 0;
     left: unset;
-  }
-
-  .dropdown label {
-    right: 0.75rem;
-    left: unset;
-    transform-origin: top right;
-  }
-
-  .dropdown-wrapper {
-    .hint {
-      margin-right: 1em;
-      margin-left: unset;
-    }
-
-    span.error {
-      margin-right: 1em;
-      margin-left: unset;
-    }
   }
 
   .multiselect-multiple-label,
@@ -107,7 +87,7 @@ html[dir="rtl"] {
   }
 
   .multiselect.is-active {
-    border-color: var(--primary);
+    border-color: var(--accent);
 
     .multiselect-multiple-label,
     .multiselect-single-label {
@@ -117,10 +97,6 @@ html[dir="rtl"] {
 
   label.dropdown-closed {
     color: var(--error);
-  }
-
-  label.dropdown-open {
-    color: var(--primary);
   }
 }
 

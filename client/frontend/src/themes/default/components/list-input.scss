@@ -1,31 +1,42 @@
+// ListInput.vue: label + hint, then one row per entry (field + icon buttons)
 .list-input {
-  .label {
-    font-size: 2em;
+  margin-bottom: var(--space-4);
+
+  > .label {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--fg);
   }
 
-  .hint {
-    color: var(--text-disabled);
+  > .hint, > .error {
+    margin-top: 2px;
+    font-size: var(--text-xs);
   }
-
-  .error {
+  > .hint {
+    color: var(--fg-muted);
+  }
+  > .error {
     color: var(--error);
   }
 
   .entry {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
     .input-field-wrapper {
-      display: inline-block;
-      width: calc(100% - 4em);
-      max-width: unset;
-      margin-left: unset;
-      margin-right: 1em;
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0;
     }
+    .button.icon {
+      flex: none;
+      margin: 0;
+    }
+  }
 
-    &.swap .input-field-wrapper {
-      width: calc(100% - 10em);
-    }
-
-    .button {
-      display: inline-block;
-    }
+  > .button.text {
+    width: auto;
+    margin: var(--space-2) 0 0;
   }
 }

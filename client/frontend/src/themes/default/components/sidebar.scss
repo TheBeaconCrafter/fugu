@@ -1,124 +1,277 @@
 @use '../mixins' as *;
 
+// App shell: left navigation sidebar, mobile drawer and main content area.
+// Layout state lives on #root (set by App.vue):
+//   .shell-has-sidebar / .shell-no-sidebar
+//   .shell-sidebar-mini   collapsed to icons (desktop only)
+//   .shell-sidebar-open   drawer is open (only matters below lg)
+// The sidebar itself keeps the upstream classes .left/.right/.mini/.open/.closed.
+
+// --- brand -----------------------------------------------------------------
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--fg);
+  // the global `* { color: var(--text) }` rule would win over currentColor
+  svg * {
+    color: inherit;
+  }
+  .brand-mark {
+    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    color: var(--accent);
+  }
+  .brand-wordmark {
+    height: 1.35rem;
+    width: auto;
+    color: var(--fg);
+    // optical alignment with the mark
+    margin-top: 0.15rem;
+  }
+  .brand-name {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-tight);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@include high-contrast-mode {
+  .brand .brand-mark {
+    color: var(--fg);
+  }
+}
+
+// --- sidebar ---------------------------------------------------------------
+
 .sidebar {
-  font-size: 20px;
-  font-weight: bold;
+  position: fixed;
+  top: 0;
+  z-index: var(--z-sidebar);
+  width: var(--sidebar-width);
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--surface);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  transition: width var(--duration-normal) var(--ease-standard), transform var(--duration-slow) var(--ease-out), visibility var(--duration-slow);
+  overflow: hidden;
 
   a {
-    color: var(--text);
+    color: var(--fg-muted);
+  }
+
+  .sidebar-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    height: var(--topbar-height);
+    padding: 0 var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-brand {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-radius: var(--radius-md);
+    &:focus-visible {
+      @include focus-ring;
+    }
   }
 
   .sidebar-content-top {
     overflow-x: hidden;
     overflow-y: auto;
     margin-bottom: auto;
+    padding: var(--space-3);
+    scrollbar-width: thin;
   }
 
   .sidebar-content-bottom {
+    flex-shrink: 0;
     overflow-x: hidden;
     overflow-y: auto;
+    padding: var(--space-2) var(--space-3);
+    border-top: 1px solid var(--border);
+  }
+
+  .sidebar-group + .sidebar-group {
+    margin-top: var(--space-4);
+  }
+
+  // sentence case, quiet; never tracked uppercase
+  .sidebar-group-title {
+    padding: var(--space-2) var(--space-2) var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--fg-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity var(--duration-normal) var(--ease-standard);
   }
 
   .list {
     @include baselist($absolute: true);
+    & {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      margin: 0;
+      padding: 0;
+    }
+
+    > a {
+      display: block;
+      border-radius: var(--radius-md);
+      &:focus-visible {
+        @include focus-ring(true);
+      }
+    }
+
+    .list-item {
+      position: relative;
+      height: 2rem;
+      padding: 0 var(--space-2);
+      gap: 0.625rem;
+      color: var(--fg-muted);
+      white-space: nowrap;
+      @include interactive-transition(background-color, color);
+      &:focus-visible {
+        @include focus-ring(true);
+      }
+    }
+
+    .list-item-icon {
+      margin: 0;
+      display: flex;
+      .icon {
+        font-size: 1.125rem;
+        line-height: 1;
+        &::before {
+          color: var(--fg-subtle);
+          @include interactive-transition(color);
+        }
+      }
+    }
+
+    .list-item-content {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: opacity var(--duration-normal) var(--ease-standard);
+    }
+
+    a .list-item:hover, .list-item.clickable:hover {
+      background-color: var(--surface-hover);
+      color: var(--fg);
+      .icon::before {
+        color: var(--fg);
+      }
+    }
+
+    // active: a neutral pill and full ink. No accent fill, no edge bar.
+    .active .list-item, .nav-active .list-item {
+      background-color: var(--nav-active);
+      color: var(--fg);
+      .icon::before {
+        color: var(--fg);
+      }
+    }
   }
 
-  @include raised;
-  position: fixed;
-  top: 64px;
-  width: 256px;
-  transition: width 0.1s ease-in-out;
-  height: calc(var(--inner-height) - env(safe-area-inset-bottom) - 64px);
-  display: flex;
-  flex-direction: column;
-  background-color: var(--background);
-  z-index: 5;
+  .sidebar-logout:hover {
+    .icon::before {
+      color: var(--error) !important;
+    }
+  }
 }
 
 .sidebar.left {
   left: 0;
+  border-right: 1px solid var(--border);
 }
 
 .sidebar.right {
   right: 0;
+  border-left: 1px solid var(--border);
 }
 
+// collapsed to icons (desktop)
 @include breakpoint(lg) {
   .sidebar.mini {
-    width: 52px;
+    width: var(--sidebar-width-mini);
+    .sidebar-header {
+      justify-content: center;
+      padding: 0;
+    }
+    .sidebar-group-title {
+      height: 1px;
+      padding: 0;
+      margin: var(--space-3) var(--space-2);
+      background-color: var(--border);
+      color: transparent;
+    }
+    .sidebar-group:first-child .sidebar-group-title {
+      display: none;
+    }
+    .list .list-item {
+      justify-content: center;
+      padding: 0;
+      gap: 0;
+    }
     .list-item-content {
-      transition: opacity 0.1s ease-in-out;
       opacity: 0;
+      width: 0;
+      flex: 0 0 0;
     }
   }
 
   .mini-sidebar-hover-on {
     .sidebar.mini:hover {
-      width: 256px;
+      width: var(--sidebar-width);
+      box-shadow: var(--shadow-lg);
+      .list .list-item {
+        justify-content: flex-start;
+        padding: 0 var(--space-3);
+        gap: var(--space-3);
+      }
       .list-item-content {
         opacity: 1;
+        width: auto;
+        flex: 1 1 auto;
       }
     }
   }
 }
 
-.sidebar.closed {
-  width: 0;
-}
-
-
-// Main content area
-.main {
-  @include row;
-  & {
-    transition: padding 0.1s ease-in-out;
-    padding-top: 64px;
-    padding-bottom: 1em;
-  }
-}
-
-.sidebar ~ .main {
-  box-sizing: content-box;
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-@include breakpoint(lg) {
-  .sidebar.open.left ~ .main {
-    padding-left: calc(256px + 1rem);
-  }
-
-  .sidebar.open.right ~ .main {
-    padding-right: calc(256px + 1rem);
-  }
-
-  .sidebar.open.left.mini ~ .main {
-    padding-left: calc(46px + 1rem);
-  }
-
-  .sidebar.open.right.mini ~ .main {
-    padding-right: calc(46px + 1rem);
-  }
-}
-
+// mobile / tablet drawer
 @include breakpoint-down(md) {
-  .main::before {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    right: 0;
-    z-index: 4;
-    pointer-events: none;
-    background-color: var(--text-disabled);
-    content: '';
-    opacity: 0;
-    transition: opacity 0.2s ease-in-out;
+  .sidebar {
+    width: min(var(--sidebar-width), 85vw);
+    box-shadow: var(--shadow-lg);
+    font-size: var(--text-base);
   }
 
-  .sidebar.open ~ .main::before {
-    opacity: 1;
-    pointer-events: auto;
+  .sidebar.closed {
+    visibility: hidden;
+    box-shadow: none;
+  }
+
+  .sidebar.left.closed {
+    transform: translateX(-100%);
+  }
+
+  .sidebar.right.closed {
+    transform: translateX(100%);
   }
 
   .collapse-toggle {
@@ -126,45 +279,91 @@
   }
 }
 
+.sidebar-scrim {
+  display: none;
+}
+
+@include breakpoint-down(md) {
+  .shell-has-sidebar .sidebar-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-scrim);
+    background-color: var(--scrim);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--duration-slow) var(--ease-standard);
+  }
+
+  .shell-sidebar-open .sidebar-scrim {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+// --- main content area -----------------------------------------------------
+
+.main {
+  @include row;
+  & {
+    // the max-width comes from the row mixin (72rem, 96rem on large unscaled
+    // screens), padding is added outside of it
+    box-sizing: content-box;
+    max-width: var(--content-max-width);
+    padding-top: calc(var(--topbar-height) + var(--space-5));
+    padding-bottom: var(--space-8);
+    padding-left: var(--content-padding);
+    padding-right: var(--content-padding);
+    transition: padding var(--duration-normal) var(--ease-standard);
+  }
+}
+
+@include breakpoint(lg) {
+  .shell-has-sidebar {
+    .sidebar.left ~ .main {
+      padding-left: calc(var(--sidebar-width) + var(--content-padding));
+    }
+    .sidebar.right ~ .main {
+      padding-right: calc(var(--sidebar-width) + var(--content-padding));
+    }
+    .sidebar.left.mini ~ .main {
+      padding-left: calc(var(--sidebar-width-mini) + var(--content-padding));
+    }
+    .sidebar.right.mini ~ .main {
+      padding-right: calc(var(--sidebar-width-mini) + var(--content-padding));
+    }
+  }
+}
+
+// --- high contrast ---------------------------------------------------------
+
 @include high-contrast-mode {
-  .sidebar .list .list-item:hover {
+  .sidebar .list a .list-item:hover, .sidebar .list .list-item.clickable:hover {
     background-color: var(--background);
     text-decoration: underline dashed;
   }
 
-  .sidebar .list .active .list-item {
+  .sidebar .list .active .list-item, .sidebar .list .nav-active .list-item {
     background-color: var(--background);
     text-decoration: underline;
   }
 
-  @include breakpoint-down(md) {
-    .main::before {
-      background-color: #000e;
-    }
+  .sidebar.left {
+    border-right: 3px solid var(--text);
   }
-}
 
-html[dir="ltr"] {
-  @include high-contrast-mode {
-    .sidebar {
-      border-right: 3px solid var(--text);
-      box-shadow: none;
-      &.closed {
-        transform: translateX(-3px);
-      }
-    }
+  .sidebar.right {
+    border-left: 3px solid var(--text);
   }
-}
 
-html[dir="rtl"] {
-  @include high-contrast-mode {
-    .sidebar {
-      border-left: 3px solid var(--text);
-      box-shadow: none;
-      &.closed {
-        transform: translateX(3px);
-      }
-    }
+  .sidebar {
+    box-shadow: none;
+  }
+
+  .sidebar-scrim {
+    background-color: #000e;
   }
 }
 

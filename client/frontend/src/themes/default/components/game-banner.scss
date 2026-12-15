@@ -1,0 +1,139 @@
+@use '../mixins' as *;
+
+// Game banner (components/server/GameBanner.vue)
+//
+// The banner is the one place where a picture carries meaning on a working
+// screen: which game a server runs. Image cropped to fill, a neutral scrim
+// from the bottom so white text stays legible on any artwork, square-ish
+// corners inherited from the card. Sizes:
+//   card   - top of a server card, var(--banner-height) tall
+//   header - top of the server page, a little taller
+//   thumb  - 3:2 thumbnail in table rows, image only
+//
+// "Server Type Display" theme setting (classes on #root):
+//   server-type-icon                 image (default)
+//   server-type-icon + nobackground  flat banner with the small game icon
+//   server-type-none                 flat banner, no art at all
+
+.game-banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  background-color: var(--banner-fallback);
+  background-image: var(--banner-image, none);
+  background-size: cover;
+  background-position: center 40%;
+  background-repeat: no-repeat;
+  color: var(--banner-fg);
+
+  // scrim under the text
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--banner-scrim);
+    pointer-events: none;
+  }
+
+  // no artwork: tinted field, the Fugu mark cropped at the trailing edge
+  &.no-art {
+    --banner-fg: var(--banner-fallback-fg);
+    --banner-fg-muted: var(--banner-fallback-fg-muted);
+    &::before {
+      inset: auto -1.25rem -1.75rem auto;
+      width: 6rem;
+      height: 6rem;
+      background: var(--banner-mark);
+      -webkit-mask: url('/img/brand/fugu-mark-mono.svg') no-repeat center / contain;
+      mask: url('/img/brand/fugu-mark-mono.svg') no-repeat center / contain;
+    }
+  }
+
+  // the global `* { color: var(--text) }` rule would win over inheritance
+  * {
+    color: var(--banner-fg);
+  }
+}
+
+.game-banner-icon {
+  display: none;
+}
+
+.game-banner-card {
+  height: var(--banner-height);
+  padding: var(--space-3);
+}
+
+.game-banner-header {
+  min-height: 7.5rem;
+  padding: var(--space-4);
+}
+
+.game-banner-thumb {
+  flex: none;
+  width: 3rem;
+  height: 2rem;
+  border-radius: var(--radius-xs);
+  &::before {
+    display: none;
+  }
+  &.no-art::before {
+    display: block;
+    inset: 15%;
+    width: auto;
+    height: auto;
+  }
+}
+
+// icon only: flat banner, the game's icon at the leading edge
+// without artwork every banner takes the fallback field and its text colours
+.server-type-nobackground .game-banner, .server-type-none .game-banner {
+  --banner-fg: var(--banner-fallback-fg);
+  --banner-fg-muted: var(--banner-fallback-fg-muted);
+  background-image: none;
+  &.has-art::before {
+    display: none;
+  }
+}
+
+.server-type-nobackground .game-banner {
+  .game-banner-icon {
+    display: block;
+    position: absolute;
+    top: var(--space-3);
+    right: var(--space-3);
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+    border-radius: var(--radius-xs);
+  }
+  &.game-banner-thumb .game-banner-icon {
+    position: static;
+    margin: auto;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+
+html[dir="rtl"] {
+  .server-type-nobackground .game-banner .game-banner-icon {
+    right: auto;
+    left: var(--space-3);
+  }
+  .game-banner.no-art::before {
+    inset: auto auto -1.75rem -1.25rem;
+    transform: scaleX(-1);
+  }
+}
+
+@include high-contrast-mode {
+  .game-banner::before {
+    background: rgba(0, 0, 0, 0.82);
+  }
+}

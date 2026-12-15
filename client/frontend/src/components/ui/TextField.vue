@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import Icon from './Icon.vue'
-import markdown from '@/utils/markdown.js'
+import markdown from '@/utils/markdownLazy.js'
 
 const props = defineProps({
   // default to random id as labels need target ids to exist exactly once

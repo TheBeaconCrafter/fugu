@@ -1,13 +1,13 @@
 <script setup>
-import {ref, inject, onMounted, computed} from 'vue'
+import { ref, inject, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-const events = inject('events')
-import Loader from '@/components/ui/Loader.vue'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
+import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const { t, locale } = useI18n()
+const events = inject('events')
 const toast = inject('toast')
 
 const props = defineProps({
@@ -15,174 +15,106 @@ const props = defineProps({
 })
 
 const backups = ref(null)
-const backupName = ref("")
+const backupName = ref('')
 const backupRunning = ref(false)
 const loading = ref(false)
-const sortedBackups = computed(() => backups.value.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+const sortedBackups = computed(() => (backups.value || []).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+const isLoading = computed(() => !Array.isArray(backups.value) || loading.value)
 
-onMounted(async () => {
-  await loadBackups()
-})
+onMounted(loadBackups)
 
 async function loadBackups() {
-  backups.value = await props.server.getBackups()
-}
-
-function isBackingUp() {
-  return backupRunning.value
-}
-
-function isLoading() {
-  return !Array.isArray(backups.value) || loading.value
+  backups.value = (await props.server.getBackups()) || []
 }
 
 async function save() {
   try {
     backupRunning.value = true
     await props.server.createBackup(backupName.value)
+    backupName.value = ''
     toast.success(t('backup.BackupStarted'))
     await loadBackups()
-  }
-  finally {
+  } finally {
     backupRunning.value = false
   }
 }
 
-/*
-const numFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
-function formatFileSize(size) {
-  if (!size) return '0 B'
-  if (size < Math.pow(2, 10)) return numFormat.format(size) + ' B'
-  if (size < Math.pow(2, 20)) return numFormat.format(size / Math.pow(2, 10)) + ' KiB'
-  if (size < Math.pow(2, 30)) return numFormat.format(size / Math.pow(2, 20)) + ' MiB'
-  if (size < Math.pow(2, 40)) return numFormat.format(size / Math.pow(2, 30)) + ' GiB'
-  return numFormat.format(size / Math.pow(2, 40)) + ' TiB'
-}
-*/
-
-function promptRestore(file){
+function promptRestore(backup) {
   events.emit(
-      'confirm',
-      {
-        title: t('backup.RestorePrompt'),
-        body: t('backup.RestorePromptBody'),
-      },
-      {
-        text: t('backup.Restore'),
-        icon: 'remove',
-        action: () => {
-          restore(file)
-        }
-      },
-      {
-        color: 'neutral'
-      }
-    )
+    'confirm',
+    { title: t('backup.RestorePrompt'), body: t('backup.RestorePromptBody') },
+    { text: t('backup.Restore'), icon: 'restore', action: () => restore(backup) },
+    { color: 'neutral' }
+  )
 }
 
-async function restore(file) {
+async function restore(backup) {
   try {
     loading.value = true
-    await props.server.restoreBackup(file.id);
+    await props.server.restoreBackup(backup.id)
     toast.success(t('backup.RestoreStarted'))
     await loadBackups()
-  }
-  finally {
+  } finally {
     loading.value = false
   }
 }
 
-function promptDelete(file){
+function promptDelete(backup) {
   events.emit(
-      'confirm',
-      {
-        title: t('backup.DeletePrompt'),
-        body: t('backup.DeletePromptBody'),
-      },
-      {
-        text: t('backup.Delete'),
-        icon: 'restore',
-        color: 'error',
-        action: () => {
-          deleteBackup(file)
-        }
-      },
-      {
-        color: 'primary'
-      }
-    )
+    'confirm',
+    { title: t('backup.DeletePrompt'), body: t('backup.DeletePromptBody') },
+    { text: t('backup.Delete'), icon: 'remove', color: 'error', action: () => deleteBackup(backup) },
+    { color: 'primary' }
+  )
 }
 
-async function deleteBackup(file) {
+async function deleteBackup(backup) {
   try {
     loading.value = true
-    await props.server.deleteBackup(file.id);
+    await props.server.deleteBackup(backup.id)
     toast.success(t('backup.Deleted'))
     await loadBackups()
-  }
-  finally {
+  } finally {
     loading.value = false
   }
 }
-
-const intl = new Intl.DateTimeFormat(
-  [locale.value.replace('_', '-'), 'en'],
-  { day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }
-)
-
 </script>
 
 <template>
-  <div class="backup-manager">
-    <h2 v-text="t('backup.Backup')" />
-    <div v-if="server.hasScope('server.backup.create')">
+  <section class="card backup-manager">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title" v-text="t('backup.Backup')" />
+        <p class="card-subtitle" v-text="t('backup.Description')" />
+      </div>
+    </div>
+    <form v-if="server.hasScope('server.backup.create')" class="inline-form" @submit.prevent="save()">
       <text-field v-model="backupName" :label="t('backup.Name')" />
-      <btn color="primary" :disabled="isBackingUp() || isLoading()" @click="save()">
-        <icon v-if="!isBackingUp()" name="plus" />
-        <icon v-else name="loading" spin /> {{ t('backup.Create') }}
+      <btn color="primary" :disabled="backupRunning || isLoading" @click="save()">
+        <icon :name="backupRunning ? 'loading' : 'plus'" :spin="backupRunning" />{{ t('backup.Create') }}
       </btn>
-    </div>
+    </form>
 
-    <div class="group-header">
-      <div class="title">
-        <h3 v-text="t('backup.BackupsHeader')" />
-      </div>
+    <h3 class="section-title" v-text="t('backup.BackupsHeader')" />
+    <ul v-if="backups === null" class="item-list" aria-busy="true">
+      <li v-for="i in 3" :key="i" class="item-row"><span class="skeleton" style="width: 50%" /></li>
+    </ul>
+    <div v-else-if="sortedBackups.length === 0" class="empty-state">
+      <icon name="backup" />
+      <p v-text="t('backup.NoBackups')" />
     </div>
-    <div class="backup-list">
-      <loader v-if="isLoading()" />
-      <!-- eslint-disable-next-line vue/no-template-shadow -->
-      <div v-for="backup in sortedBackups" v-else :key="backup.id" tabindex="0" class="backup">
-        <icon class="file-icon" name="file" />
-        <div class="details">
-          <div class="name">{{ backup.name }} ({{ intl.format(new Date(backup.createdAt)) }})</div>
-          <!--<div class="size">{{ formatFileSize(backup.fileSize) }}</div> -->
+    <ul v-else :class="['item-list', 'backup-list', loading ? 'is-busy' : '']">
+      <li v-for="backup in sortedBackups" :key="backup.id" class="item-row backup">
+        <div class="item-text">
+          <span class="item-title truncate" v-text="backup.name" />
+          <span class="item-sub text-subtle" :title="formatDateTime(backup.createdAt, locale)" v-text="formatRelativeTime(backup.createdAt, locale)" />
         </div>
-        <btn
-          v-if="server.hasScope('server.backup.restore')"
-          tabindex="-1"
-          variant="icon"
-          :tooltip="t('backup.Restore')"
-          :disabled="isBackingUp()"
-          @click.stop="promptRestore(backup)"
-        >
-          <icon name="restore" />
-        </btn>
-        <a tabindex="-1" class="dl-link" :href="props.server.getBackupUrl(backup.id)" target="_blank" rel="noopener">
-          <btn tabindex="-1" variant="icon" :tooltip="t('backup.Download')">
-            <icon name="download" />
-          </btn>
-        </a>
-        <btn
-          v-if="server.hasScope('server.backup.delete')"
-          tabindex="-1"
-          variant="icon"
-          :tooltip="t('backup.Delete')"
-          :disabled="isBackingUp()"
-          @click.stop="promptDelete(backup)"
-        >
-          <icon name="remove" />
-        </btn>
-      </div>
-    </div>
-  </div>
+        <div class="item-actions">
+          <btn v-if="server.hasScope('server.backup.restore')" variant="icon" :tooltip="t('backup.Restore')" :aria-label="t('backup.Restore')" :disabled="backupRunning || loading" @click="promptRestore(backup)"><icon name="restore" /></btn>
+          <a class="button icon dl-link" :href="server.getBackupUrl(backup.id)" target="_blank" rel="noopener" :data-tooltip="t('backup.Download')" :aria-label="t('backup.Download')"><icon name="download" /></a>
+          <btn v-if="server.hasScope('server.backup.delete')" variant="icon" class="danger" :tooltip="t('backup.Delete')" :aria-label="t('backup.Delete')" :disabled="backupRunning || loading" @click="promptDelete(backup)"><icon name="remove" /></btn>
+        </div>
+      </li>
+    </ul>
+  </section>
 </template>

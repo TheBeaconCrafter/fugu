@@ -122,8 +122,17 @@ function canSave() {
 </script>
 
 <template>
-  <div class="templatecreate">
-    <div>
+  <div class="page template-page">
+    <router-link class="page-back" :to="{ name: 'TemplateList' }"><icon name="back" />{{ t('templates.Templates') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title" v-text="t('templates.New')" />
+      </div>
+      <div class="page-actions">
+        <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('common.Save') }}</btn>
+      </div>
+    </div>
+    <div class="templatecreate template-editor">
       <tabs anchors>
         <tab id="general" :title="t('templates.General')" icon="general" hotkey="t g">
           <general v-model="template" id-editable @valid="valid.general = $event" />
@@ -147,7 +156,6 @@ function canSave() {
           <ace id="template-json" v-model="template" class="template-json-editor" mode="json" />
         </tab>
       </tabs>
-      <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('common.Save') }}</btn>
     </div>
   </div>
 </template>

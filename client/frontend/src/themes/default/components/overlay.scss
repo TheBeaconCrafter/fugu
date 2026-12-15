@@ -7,23 +7,45 @@
   right: 0;
   bottom: 0;
   width: 100%;
-  background-color: #4448;
-  z-index: 10;
+  background-color: var(--scrim, #4448);
+  z-index: var(--z-overlay, 50);
   display: flex;
   justify-content: center;
+  animation: overlay-fade-in var(--duration-normal) var(--ease-standard);
   .overlay {
     @include card;
     position: absolute;
     top: 10vh;
     margin-top: 0;
     max-height: 80vh;
-    max-width: 72em;
+    max-width: min(72em, calc(100vw - 2rem));
     overflow-y: auto;
+    padding: var(--space-5);
+    border-radius: var(--radius-xl);
+    background-color: var(--surface-raised);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lg);
+    animation: overlay-pop-in var(--duration-slow) var(--ease-out);
     .overlay-header {
       display: flex;
       flex-direction: row;
+      align-items: flex-start;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
       .title {
         flex-grow: 1;
+        min-width: 0;
+        margin: 0;
+        font-size: var(--text-md);
+        font-weight: var(--weight-semibold);
+        line-height: 1.5rem;
+      }
+      .button.icon {
+        flex: none;
+        margin: -0.25rem -0.5rem 0 0;
+        width: var(--control-height-sm);
+        min-width: var(--control-height-sm);
+        height: var(--control-height-sm);
       }
       .button.text {
         width: unset;
@@ -32,6 +54,19 @@
         font-weight: normal;
       }
     }
+  }
+}
+
+@keyframes overlay-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes overlay-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
   }
 }
 

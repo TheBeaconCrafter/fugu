@@ -1,8 +1,8 @@
 <script setup>
-import { ref, onMounted, inject } from 'vue'
+import { ref, computed, onMounted, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
+import CopyButton from './CopyButton.vue'
 
 const { t } = useI18n()
 const api = inject('api')
@@ -11,64 +11,43 @@ const props = defineProps({
   server: { type: Object, required: true }
 })
 
-const host = ref('')
+const publicHost = props.server.node.publicHost
+const host = ((publicHost !== '127.0.0.1' && publicHost !== 'localhost') ? publicHost : window.location.hostname) + ':' + props.server.node.sftpPort
 const user = ref('')
-const hostField = ref(null)
-const userField = ref(null)
-const hostCopied = ref(false)
-const userCopied = ref(false)
-const userEncoded = ref('')
+const connectUrl = computed(() => user.value ? `sftp://${encodeURIComponent(user.value)}@${host}` : '')
 
 onMounted(async () => {
-  host.value = (props.server.node.publicHost !== '127.0.0.1' && props.server.node.publicHost !== 'localhost') ? props.server.node.publicHost : window.location.hostname
-  host.value = host.value + ':' + props.server.node.sftpPort
   const u = await api.self.get()
   user.value = `${u.email}#${props.server.id}`
-  userEncoded.value = encodeURIComponent(user.value);
 })
-
-function copyHost() {
-  hostField.value.select()
-  document.execCommand('copy')
-  userCopied.value = false
-  hostCopied.value = true
-  setTimeout(() => {
-    hostCopied.value = false
-  }, 6000)
-}
-
-function copyUser() {
-  userField.value.select()
-  document.execCommand('copy')
-  hostCopied.value = false
-  userCopied.value = true
-  setTimeout(() => {
-    userCopied.value = false
-  }, 6000)
-}
 </script>
 
 <template>
-  <div>
-    <h2 v-text="t('servers.SFTPInfo')" />
-    <div>
-      <b>{{t('common.Host')}}/{{t('common.Port')}}: </b>
-      <span>{{host}}</span>
-      <btn variant="icon" :tooltip="t('common.Copy')" @click="copyHost()"><icon name="copy" /></btn>
-      <span v-if="hostCopied" class="copied" v-text="t('common.Copied')" />
+  <section class="card sftp-info">
+    <div class="card-header">
+      <div class="card-heading">
+        <h2 class="card-title" v-text="t('servers.SFTPInfo')" />
+        <p class="card-subtitle" v-text="t('servers.SftpDescription')" />
+      </div>
+      <a v-if="connectUrl" class="button raised neutral header-action" :href="connectUrl"><icon name="sftp" />{{ t('servers.SftpConnection') }}</a>
     </div>
-    <input ref="hostField" :value="host" style="width:1px;height:1px;position:fixed;left:-100vw;" />
-    <div>
-      <b>{{t('users.Username')}}: </b>
-      <span>{{user}}</span>
-      <btn variant="icon" :tooltip="t('common.Copy')" @click="copyUser()"><icon name="copy" /></btn>
-      <span v-if="userCopied" class="copied" v-text="t('common.Copied')" />
-    </div>
-    <input ref="userField" :value="user" style="width:1px;height:1px;position:fixed;left:-100vw;" />
-    <div>
-      <b>{{t('users.Password')}}: </b>
-      <span>{{t('users.AccountPassword')}}</span>
-    </div>
-    <a :href="`sftp://${userEncoded}@${host}`"><btn color="primary" v-text="t('servers.SftpConnection')" /></a>
-  </div>
+    <dl class="key-values">
+      <div class="kv">
+        <dt>{{ t('common.Host') }}/{{ t('common.Port') }}</dt>
+        <dd><span class="kv-value truncate">{{ host }}</span><copy-button :text="host" /></dd>
+      </div>
+      <div class="kv">
+        <dt v-text="t('users.Username')" />
+        <dd>
+          <span v-if="user" class="kv-value truncate">{{ user }}</span>
+          <span v-else class="skeleton" style="width: 12rem" />
+          <copy-button v-if="user" :text="user" />
+        </dd>
+      </div>
+      <div class="kv">
+        <dt v-text="t('users.Password')" />
+        <dd class="text-muted" v-text="t('users.AccountPassword')" />
+      </div>
+    </dl>
+  </section>
 </template>

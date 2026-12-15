@@ -14,13 +14,14 @@ function registerHotkey (el, keys, vnode) {
 }
 
 // looking at vue internals isn't great, but i've not found a better way to do this yet
-function getGroup(i, route) {
+// Walks the internal component instances. binding.instance can be the closed
+// public proxy of a <script setup> component, which hides `_` but exposes `$`.
+function getGroup(inst, route) {
   let r = route
-  if (!r) r = i.$route
-  const rootId = i._.root.uid
-  if (i._.uid === rootId) return 'root'
-  if ((i._.type || {}).name === 'RouterView') return r.name
-  return getGroup(i._.parent.ctx, r)
+  if (!r) r = inst.proxy && inst.proxy.$route
+  if (!inst.parent || inst === inst.root) return 'root'
+  if ((inst.type || {}).name === 'RouterView') return r.name
+  return getGroup(inst.parent, r)
 }
 
 export default {
@@ -39,7 +40,7 @@ export default {
     app.directive('hotkey', {
       beforeMount(el, binding, vnode) {
         if (!binding.value) return
-        const group = getGroup(binding.instance)
+        const group = getGroup(binding.instance.$ || binding.instance._)
         if (!currentHotkeys[group]) currentHotkeys[group] = []
         currentHotkeys[group].push({ el, keys: binding.value })
         if (typeof binding.value === 'string') {

@@ -2,35 +2,65 @@
 
 #toasts {
   position: fixed;
-  top: 64px;
+  top: calc(var(--topbar-height, 64px) + var(--space-2, 0.5rem));
   right: 1em;
-  z-index: 10;
+  z-index: var(--z-toast, 10);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: min(28rem, calc(100vw - 2em));
 
-  .toast {
+  .toast:not(.button) {
     @include card;
-    margin-top: 1em;
-    transition: all 0.1s ease-in-out;
+    display: flex;
+    align-items: center;
+    margin-top: 0.75em;
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-lg);
+    background-color: var(--surface-raised);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
+    gap: var(--space-2);
+    font-weight: var(--weight-medium);
+    overflow: hidden;
+    transition: all var(--duration-normal) var(--ease-standard);
+    // status is a dot and a word, never a coloured edge
+    &::before {
+      content: '';
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      background-color: var(--toast-color, var(--accent));
+    }
   }
 
-  .toast.in, .toast.out {
+  .toast.in:not(.button), .toast.out:not(.button) {
     height: 0;
     padding: 0;
     margin: 0;
     opacity: 0;
+    transform: translateX(1rem);
   }
 
   .error {
-    background-color: var(--error);
+    --toast-color: var(--error);
     color: var(--text);
   }
 
   .success {
-    background-color: var(--success);
+    --toast-color: var(--success);
     color: var(--text);
+  }
+
+  .button.toast {
+    height: 2rem;
+    flex-shrink: 0;
   }
 }
 
 html[dir="rtl"] #toasts {
   right: unset;
   left: 1em;
+  align-items: flex-start;
 }

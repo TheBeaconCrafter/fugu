@@ -11,16 +11,16 @@
     @include raised;
     @include clickable;
     & {
-      background-color: var(--background);
+      background-color: var(--surface-raised);
       width: 1.125em;
       height: 1.125em;
       border-radius: 50%;
       position: absolute;
       left: -0.325em;
-      top: 0.625em;
+      top: 0.4rem;
       z-index: 2;
       text-align: center;
-      font-size: 1.8em;
+      font-size: 1.25rem;
     }
     &:hover::after {
       content: '';
@@ -45,16 +45,16 @@
     @include raised;
     @include clickable;
     & {
-      background-color: var(--background);
+      background-color: var(--surface-raised);
       width: 1.125em;
       height: 1.125em;
       border-radius: 50%;
       position: absolute;
       right: -0.325em;
-      top: 0.625em;
+      top: 0.4rem;
       z-index: 1;
       text-align: center;
-      font-size: 1.8em;
+      font-size: 1.25rem;
     }
     &:hover::after {
       content: '';
@@ -102,9 +102,13 @@
   }
 }
 
+// a row of content-width tabs over one rule: icon and title on one line,
+// the active tab in full ink with a 2px underline (no accent, see DESIGN.md)
 .tab-buttons {
   display: flex;
-  margin-bottom: 1em;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border);
   overflow-x: auto;
 
   -ms-overflow-style: none;  /* hide scrollbar on IE and Edge */
@@ -115,29 +119,39 @@
 
   .tab-button {
     @include clickable;
-    flex-basis: 0;
-    flex-grow: 1;
-    color: var(--text);
-    text-align: center;
-    padding: 0.5em;
-    font-size: 1.25em;
-    border-bottom: 3px solid var(--primary-hover);
+    @include interactive-transition(background-color, border-color, color);
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 2.25rem;
+    margin-bottom: -1px;
+    padding: 0 var(--space-3);
+    color: var(--fg-muted);
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    border-bottom: 2px solid transparent;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
     white-space: nowrap;
-    &.active {
-      border-bottom: 3px solid var(--primary);
+    .icon {
+      font-size: 1rem;
+      &::before {
+        color: var(--fg-subtle);
+      }
+    }
+    .title {
+      color: inherit;
+      font-size: inherit;
     }
     &:hover {
-      background-color: var(--primary-hover);
+      color: var(--fg);
+      background-color: var(--surface-hover);
     }
-
-    &.has-icon {
-      display: flex;
-      flex-direction: column;
-      .icon {
-        font-size: 1.5em;
-      }
-      .title {
-        font-size: 0.8em;
+    &.active {
+      color: var(--fg);
+      border-bottom-color: var(--fg);
+      .icon::before {
+        color: var(--fg);
       }
     }
   }

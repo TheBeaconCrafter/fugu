@@ -1,65 +1,45 @@
+@use '../tokens' as *;
+
+// Legacy variable names (--backdrop, --background, --text, ...) are mapped onto
+// the Fugu tokens so existing component css and third party themes keep
+// working. New code should use the tokens directly (see themes/README.md).
+@mixin legacy-aliases {
+  --backdrop: var(--bg);
+  --background: var(--surface);
+  --code-background: var(--surface-inset);
+  --text: var(--fg);
+  --text-disabled: var(--fg-subtle);
+}
+
 @mixin dark {
-  --success-bg: #4caf5040;
-  --success: #4caf50;
-  --info-bg: #3b8db840;
-  --info: #3b8db8;
-  --warning-bg: #fbac0040;
-  --warning: #fbac00;
-  --error-bg: #fe424240;
-  --error: #fe4242;
-  --backdrop: #292929;
-  --background: #333;
-  --code-background: #1d1d1d;
-  --text: rgba(240, 240, 240, 0.87);
-  --text-disabled: rgba(240, 240, 240, 0.5);
-  --servertype-icon-filter: brightness(0.625);
-  --ace-theme: monokai;
-  --chartjs-tooltip-background-color: rgba(30, 30, 30, 0.7);
-  --chartjs-grid-color: rgba(0, 0, 0, 0.3);
-  --scrollshadow-color: #1d1d1d;
+  @include tokens-dark;
+  @include legacy-aliases;
+  --servertype-icon-filter: brightness(0.7);
+  --ace-theme: tomorrow_night;
+  --chartjs-tooltip-background-color: rgba(24, 24, 28, 0.92);
+  --chartjs-grid-color: rgba(255, 255, 255, 0.06);
+  --scrollshadow-color: #000;
 }
 
 @mixin dark-highcontrast {
-  --success-bg: #4caf5040;
-  --success: #4caf50;
-  --info-bg: #3b8db840;
-  --info: #3b8db8;
-  --warning-bg: #fbac0040;
-  --warning: #fbac00;
-  --error-bg: #fe424240;
-  --error: #fe4242;
-  --backdrop: #000;
-  --background: #000;
-  --code-background: #1d1d1d;
-  --text: rgba(240, 240, 240, 1);
-  --text-disabled: rgba(240, 240, 240, 0.66);
+  @include tokens-dark-highcontrast;
+  @include legacy-aliases;
   --servertype-icon-filter: none;
   --ace-theme: vibrant_ink;
-  --chartjs-tooltip-background-color: rgba(30, 30, 30, 0.7);
-  --chartjs-grid-color: rgba(0, 0, 0, 0.3);
+  --chartjs-tooltip-background-color: rgba(0, 0, 0, 0.92);
+  --chartjs-grid-color: rgba(255, 255, 255, 0.3);
   // indicating scroll with a shadows seems like a bad idea for high contrast
   --scrollshadow-color: #0000;
 }
 
 @mixin light {
-  --success-bg: #4caf5040;
-  --success: #4caf50;
-  --info-bg: #21a1de40;
-  --info: #21a1de;
-  --warning-bg: #fb8c0040;
-  --warning: #fb8c00;
-  --error-bg: #dc313140;
-  --error: #dc3131;
-  --backdrop: #eee;
-  --background: #fff;
-  --code-background: #d9d9d9;
-  --text: rgba(16, 16, 16, 0.75);
-  --text-disabled: rgba(16, 16, 16, 0.5);
-  --servertype-icon-filter: saturate(0.85);
+  @include tokens-light;
+  @include legacy-aliases;
+  --servertype-icon-filter: saturate(0.9);
   --ace-theme: github;
-  --chartjs-tooltip-background-color: rgba(220, 220, 220, 0.7);
-  --chartjs-grid-color: rgba(220, 220, 220, 0.7);
-  --scrollshadow-color: #d9d9d9;
+  --chartjs-tooltip-background-color: rgba(255, 255, 255, 0.95);
+  --chartjs-grid-color: rgba(9, 9, 11, 0.06);
+  --scrollshadow-color: #d4d4d8;
 }
 
 .mode-dark {
@@ -82,4 +62,17 @@
   @media (prefers-contrast: more) {
     @include dark-highcontrast;
   }
+}
+
+// keep the document canvas (overscroll, scrollbar gutter) in sync with the mode
+html:has(#root.mode-light) {
+  background: #f6f7f8;
+}
+
+html:has(#root.mode-dark) {
+  background: #0c0c0f;
+}
+
+html:has(#root.mode-dark-highcontrast) {
+  background: #000;
 }

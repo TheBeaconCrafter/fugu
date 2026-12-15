@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { deriveColor } from '@/utils/theme'
 import { extract } from '@/utils/tar'
+import { themeOptions } from '@/utils/branding'
 
 import defaultStyles from '@/themes/default/theme.scss?inline'
 import defaultManifest from '@/themes/default/manifest.json'
@@ -78,6 +79,9 @@ let blobs = []
 
 const themeApi = {
   getThemes: () => availableThemes,
+  // [{ value: id, label: displayName }] for theme pickers, the built-in
+  // theme keeps its 'PufferPanel' id but is labelled 'Fugu'
+  getThemeOptions: () => themeOptions(availableThemes),
   getActiveTheme: () => activeTheme.value,
   setTheme: async (newTheme, settings = {}, save = true) => {
     blobs.map(b => URL.revokeObjectURL(b))
@@ -197,10 +201,12 @@ function initTheme() {
   } catch (e) {
     console.error('Default settings could not be applied', e)
     try {
+      // the offline fallback config (no /api/config) carries no settings:
+      // still load the theme, otherwise the app renders without any css
       themeApi.setTheme(
         config.themes.active,
         JSON.parse(
-          config.themes.settings
+          config.themes.settings || '{}'
         ),
         false
       )

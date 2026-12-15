@@ -8,33 +8,42 @@
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: var(--space-3);
+  color: var(--fg-muted);
   .text {
-    font-size: 2.5rem;
+    font-size: var(--text-lg);
+    font-weight: var(--weight-medium);
+    color: var(--fg-muted);
   }
   .icon {
-    margin-right: 1rem;
-    font-size: 3.5rem;
+    font-size: 2rem;
+    &::before {
+      color: var(--accent-text);
+    }
   }
   &.small {
     margin-top: 0.5rem;
     .text {
-      font-size: 1.5rem;
+      font-size: var(--text-base);
     }
     .icon {
-      font-size: 2.5rem;
+      font-size: 1.5rem;
     }
   }
 }
 .button .loader {
   margin-top: 0.5rem;
   margin-bottom: 0.5rem;
+  gap: var(--space-1);
   color: inherit;
   .text {
-    font-size: 1.25rem;
+    font-size: var(--text-base);
     color: inherit;
   }
   .icon {
-    margin-right: .25rem;
-    font-size: 1.5rem;
+    font-size: 1.35rem;
+    &::before {
+      color: inherit;
+    }
   }
 }

@@ -1,0 +1,692 @@
+@use "./mixins" as *;
+@use "./icons" as *;
+@use "./pages/server-list";
+@use "./pages/nodes";
+@use "./pages/account";
+@use "./pages/users";
+@use "./pages/templates";
+@use "./pages/settings";
+@use "./pages/server-create";
+@use "./pages/server";
+
+// Styles of the redesigned pages (src/views, src/components/server). All
+// colours, radii and spacing come from the tokens in _tokens.scss.
+
+// --- page scaffold ---------------------------------------------------------
+
+.page {
+  @include cols(12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+
+  > .page-header {
+    margin: 0;
+  }
+
+  > .card {
+    margin: 0;
+  }
+}
+
+// two column layout for settings style pages: stacks below md
+.page-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  @include breakpoint(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  > .card {
+    margin: 0;
+  }
+}
+
+.form-card {
+  max-width: 40rem;
+  width: 100%;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  .button {
+    width: auto;
+    margin: 0;
+  }
+  .spacer {
+    flex: 1;
+  }
+}
+
+.page-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  &:hover {
+    color: var(--fg);
+  }
+}
+
+.empty-state {
+  .empty-title {
+    margin: 0;
+    font-size: var(--text-lg);
+    color: var(--fg);
+  }
+  p {
+    margin: 0;
+    max-width: 32rem;
+  }
+  .button {
+    width: auto;
+    margin-top: var(--space-2);
+  }
+}
+
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// a link covering its whole card (".stretched-link"), with interactive
+// children lifted above it (".above-link")
+.stretched-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+}
+
+.above-link {
+  position: relative;
+  z-index: 1;
+}
+
+// --- toolbar: search, segmented filter, select, view toggle ----------------
+
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.search-input, .select-input {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  @include interactive-transition(border-color, box-shadow);
+  .icon::before {
+    color: var(--fg-subtle);
+  }
+  input, select {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-size: var(--text-sm);
+    color: var(--fg);
+  }
+  select {
+    cursor: pointer;
+    padding-right: var(--space-1);
+  }
+  option {
+    background-color: var(--surface-raised);
+    color: var(--fg);
+  }
+  &:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+}
+
+.search-input {
+  flex: 1 1 16rem;
+  input::placeholder {
+    color: var(--fg-subtle);
+  }
+}
+
+.segmented {
+  display: inline-flex;
+  height: var(--control-height);
+  box-sizing: border-box;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-inset);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  max-width: 100%;
+  .segment {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: 100%;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--fg-muted);
+    cursor: pointer;
+    white-space: nowrap;
+    @include interactive-transition(background-color, color, box-shadow);
+    &:hover {
+      color: var(--fg);
+    }
+    &.active {
+      background-color: var(--surface-raised);
+      color: var(--fg);
+      box-shadow: var(--shadow-xs);
+    }
+    &:focus-visible {
+      @include focus-ring(true);
+    }
+  }
+  .segment-count {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-subtle);
+  }
+}
+
+.view-toggle {
+  display: inline-flex;
+  height: var(--control-height);
+  box-sizing: border-box;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--surface-inset);
+  @include breakpoint-only(xs) {
+    display: none;
+  }
+}
+
+.icon-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 100%;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+  font-size: 1rem;
+  .icon::before {
+    color: var(--fg-subtle);
+  }
+  &.active {
+    background-color: var(--surface-raised);
+    box-shadow: var(--shadow-xs);
+    .icon::before {
+      color: var(--fg);
+    }
+  }
+  &:focus-visible {
+    @include focus-ring(true);
+  }
+}
+
+// --- copy button -----------------------------------------------------------
+
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  .icon::before {
+    font-size: 1rem;
+    color: var(--fg-subtle);
+  }
+  &:hover {
+    background-color: var(--surface-hover);
+    .icon::before {
+      color: var(--fg);
+    }
+  }
+  &.is-copied .icon::before {
+    color: var(--success);
+  }
+  &:focus-visible {
+    @include focus-ring(true);
+  }
+}
+
+// --- status pill -----------------------------------------------------------
+
+.status-pill {
+  &.badge-unknown {
+    --badge-color: var(--fg-subtle);
+  }
+  &.is-loading::before {
+    animation: status-pill-blink 1s var(--ease-standard) infinite alternate;
+  }
+}
+
+@keyframes status-pill-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+
+// --- server list -----------------------------------------------------------
+
+.server-collection {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
+
+.address {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--text-sm);
+}
+
+.list-sentinel {
+  padding: var(--space-2) 0;
+  .skeleton {
+    height: 0.5rem;
+    width: 30%;
+    margin: 0 auto;
+  }
+}
+
+// --- data tables -----------------------------------------------------------
+
+.table-card {
+  padding: 0;
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  // header: 12px grey sentence case, no band
+  th {
+    text-align: start;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--fg-subtle);
+    height: 2.25rem;
+    padding: 0 var(--space-4);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    height: 3.25rem;
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    color: var(--fg-muted);
+  }
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr {
+    @include interactive-transition(background-color);
+    &:hover {
+      background-color: var(--surface-hover);
+    }
+  }
+  // stays a table cell: a flex td drops out of the row and its rule
+  // no longer lines up with the rest of the row
+  .name-cell {
+    min-width: 10rem;
+    a {
+      font-weight: var(--weight-semibold);
+      color: var(--fg);
+    }
+    .text-subtle {
+      font-size: var(--text-xs);
+    }
+  }
+  .usage-cell {
+    min-width: 8rem;
+    .meter {
+      margin-bottom: var(--space-1);
+    }
+  }
+  .value {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+  .actions-col {
+    width: 1%;
+    white-space: nowrap;
+    text-align: end;
+    .server-row-actions {
+      justify-content: flex-end;
+    }
+  }
+  @include breakpoint-down(md) {
+    .hide-md {
+      display: none;
+    }
+  }
+  @include breakpoint-only(xs) {
+    .hide-sm {
+      display: none;
+    }
+  }
+}
+
+@include high-contrast-mode {
+  .segmented .segment.active, .icon-toggle.active {
+    outline: 2px solid var(--fg);
+  }
+}
+
+// --- auth pages (login, register, invite) ----------------------------------
+
+.auth-page {
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--inner-height, 100vh) - var(--topbar-height) - var(--space-6) - var(--space-8));
+  padding: var(--space-6) 0;
+}
+
+.auth-card {
+  width: min(100%, 24rem);
+  padding: var(--space-8) var(--space-6) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  box-shadow: none;
+  @include breakpoint-only(xs) {
+    padding: var(--space-6) var(--space-4) var(--space-4);
+  }
+  .auth-brand {
+    display: flex;
+    justify-content: center;
+    color: var(--fg);
+    margin-bottom: calc(var(--space-2) * -1);
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .brand-mark {
+      width: 2.5rem;
+      height: 2.5rem;
+      color: var(--accent);
+    }
+    .brand-wordmark {
+      height: 2.25rem;
+      width: auto;
+    }
+    .brand-name {
+      font-family: var(--headline-font);
+      font-weight: var(--weight-semibold);
+      font-size: var(--text-xl);
+    }
+  }
+  .auth-heading {
+    text-align: center;
+  }
+  .auth-title {
+    margin: 0;
+    font-size: var(--text-xl);
+  }
+  .auth-subtitle {
+    margin: var(--space-1) 0 0;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    .input-field-wrapper {
+      margin-top: 0;
+    }
+    .button.text {
+      margin: 0;
+    }
+  }
+  .auth-submit {
+    margin: var(--space-2) 0 0;
+    .loader {
+      margin: 0;
+    }
+  }
+  .auth-form {
+    position: relative;
+  }
+  // sits on the email label row instead of taking a row of its own
+  .change-email {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-size: var(--text-sm);
+    line-height: 1rem;
+  }
+  .second-factor {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .auth-footer {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+    a {
+      font-weight: var(--weight-semibold);
+    }
+  }
+}
+
+// --- template tiles ---------------------------------------------------------
+
+.entity-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-soft);
+  font-size: 1.25rem;
+  .icon::before {
+    color: var(--accent-text);
+  }
+}
+
+.template-repo {
+  .card-header {
+    margin-bottom: var(--space-3);
+  }
+  .card-title {
+    flex: 1;
+  }
+}
+
+.template-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  .template {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    @include interactive-transition(border-color, background-color);
+    &:hover {
+      border-color: var(--border-strong);
+      background-color: var(--surface-hover);
+    }
+    &:focus-visible {
+      @include focus-ring;
+    }
+    .title {
+      font-weight: var(--weight-medium);
+      color: var(--fg);
+    }
+    .subline {
+      font-size: var(--text-xs);
+    }
+  }
+}
+
+// --- users -----------------------------------------------------------------
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  .avatar {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    background-color: var(--surface-inset);
+  }
+  .title {
+    font-weight: var(--weight-semibold);
+    color: var(--fg);
+  }
+}
+
+.user-cell-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  .show-sm {
+    font-size: var(--text-xs);
+    @include breakpoint(md) {
+      display: none;
+    }
+  }
+}
+
+.user-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  .avatar-lg {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background-color: var(--surface-inset);
+  }
+}
+
+.permission-group + .permission-group .section-title {
+  margin-top: var(--space-5);
+}
+
+// --- forms -----------------------------------------------------------------
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0 var(--space-3);
+  @include breakpoint-only(xs) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field-with-action {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  .input-field-wrapper {
+    flex: 1;
+    min-width: 0;
+  }
+  // line up with the box of a labelled field (label space, see text-field.scss)
+  > .button.icon {
+    margin: 1.375rem 0 0;
+  }
+}
+
+.markdown {
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  pre {
+    max-height: 50vh;
+  }
+}
+
+.deploy-overlay .overlay {
+  width: min(52rem, 94vw);
+}
+
+.steps {
+  display: flex;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  .step-dot {
+    flex: 1;
+    height: 0.25rem;
+    border-radius: var(--radius-full);
+    background-color: var(--surface-inset);
+    &.done, &.active {
+      background-color: var(--accent);
+    }
+    &.active {
+      opacity: 0.6;
+    }
+  }
+}
+
+// legacy page roots now live inside .page next to a page header
+.page > .servercreate, .page > .templateview, .page > .templatecreate, .page > .self {
+  margin-top: 0;
+}
+
+.sparkline-empty {
+  border-bottom: 1px dashed var(--border-strong);
+  height: 2.5rem;
+}

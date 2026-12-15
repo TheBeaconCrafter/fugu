@@ -1,16 +1,13 @@
 @use "sass:list";
 @use "@csstools/normalize.css";
 @use "./fonts";
+@use "./tokens";
 @use "./mixins" as *;
 @use "./icons" as *;
 @use "./settings";
 @use "./components";
-
-
-// Global defaults
-#app {
-  --border-radius: 16px;
-}
+@use "./utilities";
+@use "./pages";
 
 #root {
   --chartjs-font-family: var(--standard-font);
@@ -27,10 +24,10 @@
   --chartjs-title-position: left;
   --chartjs-axis-y-position: right;
 
-  --chartjs-series-line-cpu: #07a7e3;
-  --chartjs-series-fill-cpu: #07a7e320;
-  --chartjs-series-line-memory: #07a7e3;
-  --chartjs-series-fill-memory: #07a7e320;
+  --chartjs-series-line-cpu: var(--accent, #0f9a8e);
+  --chartjs-series-fill-cpu: color-mix(in srgb, var(--accent, #0f9a8e) 14%, transparent);
+  --chartjs-series-line-memory: var(--info, #60a5fa);
+  --chartjs-series-fill-memory: color-mix(in srgb, var(--info, #60a5fa) 14%, transparent);
   --chartjs-series-line-jvm-metaspace-allocated: #9f5cb0;
   --chartjs-series-fill-jvm-metaspace-allocated: #9f5cb020;
   --chartjs-series-line-jvm-metaspace-used: #b982c7;
@@ -62,8 +59,31 @@
   box-sizing: border-box;
 }
 
+#root {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "cv11", "ss01";
+}
+
 h1, h2, h3, h4, h5, h6, .server-header .name {
   font-family: var(--headline-font);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+h1 {
+  font-size: var(--text-2xl);
+}
+
+h2 {
+  font-size: var(--text-xl);
+}
+
+h3 {
+  font-size: var(--text-lg);
 }
 
 .ace {
@@ -82,7 +102,7 @@ body {
 
 #root {
   min-height: 100vh;
-  background: var(--backdrop);
+  background: var(--bg);
 }
 
 ul, ol {
@@ -94,7 +114,7 @@ ul, ol {
 a {
   @include clickable;
   text-decoration: none;
-  color: var(--primary);
+  color: var(--accent-text);
 }
 
 a[target="_blank"]:not(.dl-link)::after {
@@ -107,14 +127,15 @@ a[target="_blank"]:not(.dl-link)::after {
 
 code {
   font-family: var(--monospace-font);
+  font-size: 0.9em;
   background-color: var(--code-background);
-  padding: 0.25em;
-  border-radius: 8px;
+  padding: 0.15em 0.35em;
+  border-radius: var(--radius-sm);
 }
 
 pre {
   font-family: var(--monospace-font);
-  border: 1px solid var(--text-disabled);
+  border: 1px solid var(--border);
   padding: 0.5em;
   border-radius: var(--border-radius);
   overflow: auto;
@@ -127,24 +148,38 @@ pre {
 
 b {
   font-family: var(--standard-font);
-  font-weight: 900;
+  font-weight: var(--weight-bold);
 }
 
 hr {
   border: 0;
   height: 0;
-  border-top: 1px solid var(--text-disabled);
-  opacity: 0.3;
+  border-top: 1px solid var(--border);
 }
 
 ::selection {
-  background-color: var(--primary);
-  color: var(--text-primary);
+  background-color: var(--accent-soft-strong);
+  color: var(--fg);
 }
 
 :focus-visible {
-  outline: 3px solid var(--primary);
-  outline-offset: -3px;
+  @include focus-ring(true);
+}
+
+// honour the OS level "reduce motion" preference; loading spinners keep
+// spinning because they convey state
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .icon-spin::before, .status.unknown::before {
+    animation-duration: 2s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 
@@ -289,8 +324,11 @@ hr {
   margin-top: .5em;
   display: flex;
   .key {
-    border: 1px solid var(--text-disabled);
-    border-radius: 4px;
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    font-size: var(--text-sm);
+    font-family: var(--monospace-font);
+    border-radius: var(--radius-sm);
     margin-right: 0.5em;
     display: inline-flex;
     padding: 0 0.25em;
@@ -313,25 +351,30 @@ hr {
 }
 
 [data-tooltip] {
+  // hidden tooltips are display: none so they never widen the page
+  // (an absolutely positioned box still counts as scrollable overflow)
   &::after {
     transition: .1s all;
     visibility: hidden;
-    display: block;
+    display: none;
     opacity: 0;
     position: absolute;
     content: attr(data-tooltip);
-    font-size: 1rem;
-    background-color: var(--code-background);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    color: var(--fg-on-inverse);
+    background-color: var(--fg);
+    box-shadow: var(--shadow-md);
     transform: translateY(-2.5rem);
-    padding: .25rem .75rem;
-    border-radius: var(--border-radius);
+    padding: .25rem .625rem;
+    border-radius: var(--radius-md);
     z-index: 50;
     white-space: nowrap;
   }
   &::before {
     transition: .1s all;
     visibility: hidden;
-    display: block;
+    display: none;
     opacity: 0;
     position: absolute;
     content: '';
@@ -339,14 +382,19 @@ hr {
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
-    border-top: 5px solid var(--code-background);
+    border-top: 5px solid var(--fg);
     transform: translateY(-1.45rem);
   }
-  &:hover, &:focus {
+  &:hover, &:focus-visible {
     &::after, &::before {
+      display: block;
       visibility: visible;
       opacity: 1;
     }
+  }
+  // the menu it labels is open: the tooltip would sit on top of it
+  &[aria-expanded="true"]::after, &[aria-expanded="true"]::before {
+    display: none;
   }
 }
 
@@ -485,194 +533,6 @@ hr {
   width: 85vw;
 }
 
-// Server Components
-.status {
-  @include icon;
-  position: relative;
-
-  .tooltip {
-    position: absolute;
-    left: 0;
-    width: 1em;
-    height: 1em;
-    &::after {
-      transform: translate(-50%, -2rem);
-      left: 50%;
-      white-space: nowrap;
-    }
-    &::before {
-      transform: translate(-50%, -0.35rem);
-      left: 50%;
-    }
-  }
-
-  &.unknown {
-    @include icon-name(loading);
-    @include icon-spin;
-    &::before {
-      color: var(--text-disabled);
-    }
-  }
-
-  &.installing {
-    @include icon-name(package-down);
-    &::before {
-      color: var(--primary);
-    }
-  }
-
-  &.online {
-    @include icon-name(play-circle);
-    &::before {
-      color: var(--primary);
-    }
-  }
-
-  &.offline {
-    @include icon-name(stop-circle);
-    &::before {
-      color: var(--text-disabled);
-    }
-  }
-}
-
-@include high-contrast-mode {
-  .status.offline::before, .status.unknown::before {
-    color: var(--text);
-  }
-}
-
-.status.online ~ .server-controls .start {
-  display: none;
-}
-
-.status.offline ~ .server-controls .restart, .status.offline ~ .server-controls .stop {
-  display: none;
-}
-
-.server-controls {
-  position: relative;
-  white-space: nowrap;
-  margin-top: -.1em;
-  margin-left: auto;
-  .button {
-    box-shadow: none;
-    display: inline-block;
-    background-color: transparent;
-    border-radius: 50%;
-    width: 2em;
-    height: 2em;
-    margin: unset;
-    padding: unset;
-
-    .text {
-      display: none;
-    }
-
-    &:hover {
-      background-color: var(--primary-hover);
-    }
-  }
-
-  .kill, .install, .menu.closed {
-    display: none;
-  }
-
-  .menu.open {
-    @include card;
-    opacity: 1;
-    z-index: 2;
-    padding: 0.25em;
-    position: absolute;
-    top: -0.75em;
-    right: 0;
-    .button {
-      padding-right: 1em;
-      display: block;
-      width: 100%;
-      text-align: left;
-      border-radius: var(--border-radius);
-      .icon::before {
-        margin-top: 2px;
-      }
-      .text {
-        display: inline-block;
-        padding-left: 0.5em;
-        padding-right: 0.5em;
-        line-height: 2em;
-        vertical-align: top;
-      }
-    }
-  }
-
-  .start .icon::before {
-    color: var(--success);
-  }
-
-  .restart .icon::before {
-    color: var(--warning);
-  }
-
-  .stop .icon::before, .kill .icon::before {
-    color: var(--error);
-  }
-
-  .icon-menu {
-    @include icon-name(dots-vertical)
-  }
-}
-
-@include high-contrast-mode {
-  .menu.open {
-    border: 3px solid var(--text);
-    .button:hover {
-      background-color: unset;
-      .text {
-        text-decoration: underline dashed;
-      }
-    }
-  }
-}
-
-html[dir="rtl"] .server-controls {
-  margin-left: unset;
-  margin-right: auto;
-}
-
-html[dir="rtl"] .menu.open {
-  left: 0;
-  right: unset;
-  .button {
-    text-align: right;
-    padding-left: 1em;
-    padding-right: 0.5em;
-  }
-}
-
-.server-header {
-  display: flex;
-  margin-bottom: 0.25em;
-  .name {
-    display: flex;
-    padding-left: 0.25em;
-    padding-right: 0.25em;
-    overflow-x: scroll;
-    overflow-y: hidden;
-    white-space: nowrap;
-    scrollbar-width: none;
-    .button {
-      margin: -4px 0.5rem 0;
-      font-size: 2rem;
-    }
-  }
-  .rename {
-    font-size: .9em;
-    width: 2rem;
-    min-width: 2rem;
-    height: 2rem;
-  }
-}
-
 .serverview .server-name .overlay {
   min-width: 25vw;
 }
@@ -774,55 +634,6 @@ html[dir="rtl"] .menu.open {
 
 
 
-.color-input {
-  position: relative;
-  margin: 12px 0;
-  display: inline-flex;
-  flex-direction: row;
-  border: 1px solid;
-  border-radius: var(--border-radius);
-  width: 100%;
-  transition: all 0.1s ease-in-out;
-  cursor: pointer;
-  .label {
-    position: absolute;
-    top: -1.6rem;
-    left: 0.75rem;
-    font-size: 0.85em;
-    margin: 1rem 0;
-    pointer-events: none;
-    transition: all 0.1s ease-in-out;
-    span {
-      position: relative;
-      padding: 0 .35em;
-    }
-    &::before {
-      background-color: var(--background);
-      content: '';
-      position: absolute;
-      height: 65%;
-      width: 100%;
-    }
-  }
-  input {
-    width: 100%;
-    padding: 0;
-    appearance: none;
-    border: none;
-    cursor: pointer;
-    margin: 0.5em;
-    height: 3rem;
-    background: none;
-    &::-moz-color-swatch {
-      border: none;
-      border-radius: 10px;
-    }
-    &::-webkit-color-swatch {
-      border: none;
-      border-radius: 10px;
-    }
-  }
-}
 
 
 
@@ -832,7 +643,7 @@ html[dir="rtl"] .menu.open {
   @include cols(12);
   margin-bottom: 1em;
   padding: 0.75em;
-  border-radius: var(--border-radius);
+  border-radius: var(--radius-lg);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -922,314 +733,6 @@ html[dir="rtl"] .menu.open {
   margin-bottom: 1em;
 }
 
-
-.recovery-codes .overlay {
-  max-width: 32rem;
-}
-
-.recovery-codes .codes {
-  @include row;
-  & {
-    margin-top: 3rem;
-    margin-bottom: 3rem;
-  }
-  .code {
-    @include cols(6);
-    & {
-      text-align: center;
-    }
-    code {
-      background-color: var(--backdrop);
-      font-weight: bold;
-    }
-  }
-}
-
-
-
-
-
-
-// Pages
-.login, .register {
-  @include card;
-  @include cols(12);
-  @include cols(6, md, 3);
-  @include breakpoint-only(xs) {
-    margin-left: 1em;
-    margin-right: 1em;
-  }
-}
-
-.login .change-email {
-  display: block;
-  text-align: end;
-  padding-left: 1rem;
-  padding-right: 1rem;
-  margin-top: -8px;
-  margin-bottom: 8px;
-}
-
-.self.loading {
-  @include cols(12);
-  @include row;
-  .loader {
-    @include cols(12);
-  }
-}
-
-.self:not(.loading) {
-  @include cols(12);
-  @include card;
-
-  h1 {
-    display: none;
-  }
-
-  .overlay h1 {
-    display: unset;
-  }
-
-  .mfa {
-    @include row;
-    .otp {
-      @include cols(12);
-      position: relative;
-      
-      .overlay h1 {
-        display: inline-block;
-      }
-
-      .description {
-        display: block;
-      }
-
-      .otp-deactivation .overlay {
-        width: calc(3.5em * 8);
-      }
-
-      .otp-enroll-content, .otp-enroll-actions, .recovery-code-regeneration-actions, .otp-deactivation-actions {
-        @include row;
-        & {
-          max-width: unset;
-        }
-      }
-
-      .otp-enroll-qr {
-        @include cols(12);
-        @include cols(6, md);
-        @include cols(4, lg);
-        & {
-          display: flex;
-          justify-content: center;
-        }
-      }
-
-      .otp-enroll-info {
-        @include cols(12);
-        @include cols(6, md);
-        @include cols(8, lg);
-      }
-
-      .otp-enroll-actions .button, .recovery-code-regeneration-actions .button, .otp-deactivation-actions .button {
-        @include cols(12);
-        @include cols(6, md);
-      }
-    }
-    .passkeys {
-      .passkey {
-        display: flex;
-        flex-direction: row;
-        margin: 0;
-        padding: 0;
-        width: 100%;
-        .name {
-          flex-grow: 1;
-          align-content: center;
-        }
-      }
-      @include breakpoint(md) {
-        .passkey {
-          @include card;
-          padding: .2rem .2rem .2rem 1rem;
-          margin-top: 0;
-        }
-      }
-      @include breakpoint-only(xs) {
-        .list-item {
-          padding: .25rem;
-        }
-      }
-    }
-    .otp:not(:last-child), .passkeys {
-      @include card;
-      @include cols(12);
-      @include cols(6, md);
-      & {
-        height: fit-content;
-      }
-      &, h2:first-child {
-        margin-top: 0;
-      }
-    }
-  }
-}
-
-html[dir="rtl"] {
-  .self .mfa .otp-toggle {
-    left: 1em;
-    right: unset;
-  }
-}
-
-.userview {
-  @include cols(12);
-  @include row;
-  & {
-    margin: unset;
-  }
-  .details, .permissions {
-    @include card;
-    @include cols(12);
-    @include cols(6, md);
-    & {
-      height: -moz-fit-content;
-      height: fit-content;
-    }
-    h3 {
-      margin-top: 2em;
-    }
-  }
-}
-
-.settings {
-  @include cols(12);
-  @include row;
-  & {
-    margin: unset;
-  }
-  .panel, .email {
-    @include card;
-    @include cols(12);
-    @include cols(6, md);
-    & {
-      height: -moz-fit-content;
-      height: fit-content;
-    }
-    .master-url {
-      position: relative;
-      .input-field-wrapper {
-        display: inline-block;
-        width: calc(100% - 3em);
-      }
-      .icon {
-        @include clickable;
-        & {
-          margin-left: 0.5em;
-          font-size: 2em;
-          position: absolute;
-          top: 0.5em;
-        }
-      }
-    }
-    .switch-wrapper .hint {
-      margin-left: 0.5em;
-      margin-right: 0.5em;
-    }
-  }
-}
-
-html[dir="rtl"] .settings .panel .master-url .icon {
-  margin-right: 0.5em;
-  margin-left: unset;
-}
-
-.nodeview, .nodeview .edit, .nodecreate {
-  @include cols(12);
-  @include row;
-  & {
-    margin: unset;
-    grid-gap: 0 1em;
-    gap: 0 1em;
-  }
-
-  h1, p, .name, .button, .sftp-port, .private-toggle, .public-host, .private-host, .public-port, .private-port {
-    @include cols(12);
-  }
-
-  h2 {
-    @include cols(12);
-    & {
-      margin-top: 1em;
-      margin-bottom: 0.25em;
-    }
-  }
-
-  .public-host, .private-host {
-    @include cols(8, md);
-  }
-
-  .public-port, .private-port {
-    @include cols(4, md);
-  }
-}
-
-.nodeview .features {
-  @include cols(12);
-  @include row;
-  & {
-    margin: unset;
-    grid-gap: 0 1em;
-    gap: 0 1em;
-  }
-
-  .reachable {
-    @include cols(12);
-    @include icon;
-    @include icon-name(play-circle);
-    & {
-      margin-bottom: 0.75em;
-    }
-    &::before {
-      color: var(--primary);
-      margin-right: 0.5em;
-    }
-  }
-
-  .unreachable {
-    @include cols(12);
-    @include icon;
-    @include icon-name(stop-circle);
-    &::before {
-      color: var(--error);
-      margin-right: 0.5em;
-    }
-  }
-
-  .os, .arch, .env, .docker {
-    @include cols(12);
-    @include row;
-    & {
-      margin: unset;
-      margin-top: 0.5em;
-    }
-    span {
-      @include cols(6);
-      @include cols(3, md);
-      &:first-child {
-        font-weight: bold;
-      }
-    }
-  }
-}
-
-.nodeview, .nodecreate {
-  @include card;
-}
-
-.nodeview .overlay{
-  width: 85vw;
-}
 
 .servercreate {
   @include card;
@@ -1458,7 +961,7 @@ html[dir="rtl"] .settings .panel .master-url .icon {
   }
 }
 
-.serverview, .usercreate, .templatecreate, .templateview {
+.usercreate, .templatecreate, .templateview {
   @include card;
   @include cols(12);
 }
@@ -1483,425 +986,6 @@ html[dir="rtl"] .settings .panel .master-url .icon {
   }
   .subline {
     flex-grow: 1;
-  }
-}
-
-.serverview {
-  h2 {
-    display: none;
-  }
-
-  #console > div:not(.alert) {
-    position: relative;
-  }
-
-  #console > .alert {
-    padding: 0 0 0 .75em;
-  }
-}
-
-.file-manager {
-  .header {
-    display: flex;
-    flex-wrap: wrap-reverse;
-    margin-left: 0.5rem;
-    margin-right: 0.5rem;
-    h3 {
-      font-size: 0.9em;
-      margin-left: 0.5rem;
-      margin-right: 0.5rem;
-      a {
-        color: var(--text);
-        &:hover {
-          text-decoration: underline;
-        }
-      }
-      span {
-        display: inline-block;
-      }
-      .icon {
-        display: inline-flex;
-        font-size: 1rem;
-      }
-    }
-    .spacer {
-      flex-grow: 1;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      .selection-count {
-        margin-left: .5rem;
-        margin-right: .5rem;
-      }
-      .icon {
-        font-size: 2rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-    }
-  }
-
-  .file-list {
-    .context-menu {
-      .size {
-        display: block;
-        color: var(--text-disabled);
-        font-size: .8em;
-        margin-top: .25rem;
-      }
-      .action-delete {
-        .label, .icon::before {
-          color: var(--error)
-        }
-      }
-    }
-    .file {
-      @include clickable;
-      @include link;
-    }
-    .file.selected {
-      background-color: var(--primary-hover);
-    }
-  }
-
-  .file-editor {
-    height: 70vh;
-    width: 80vw;
-    max-width: 100%;
-  }
-
-  .file-viewer {
-    max-width: 100%;
-    max-height: 70vh;
-    margin-left: auto;
-    margin-right: auto;
-    display: block;
-  }
-
-  audio.file-viewer {
-    width: 100%;
-    top: 50%;
-  }
-
-  .editor .overlay {
-    > div {
-      height: 100%;
-    }
-  }
-
-  input[type="file"] {
-    display: none;
-  }
-}
-
-@include breakpoint-down(md) {
-  .file-manager .file-list .file {
-    padding: 0.5em;
-    display: flex;
-    .details {
-      flex-grow: 1;
-      padding-left: 1rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      .size {
-        color: var(--text-disabled);
-        font-size: 0.9em;
-      }
-    }
-    .file-icon, .button.icon {
-      font-size: 2rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .file-select {
-      display: none;
-    }
-  }
-}
-@include breakpoint(md) {
-  .file-manager .file-list {
-    display: grid;
-    row-gap: 4px;
-    justify-content: space-around;
-    grid-template-columns: repeat(auto-fill, 125px);
-    transform-style: preserve-3d;
-    justify-content: space-between;
-    .file {
-      display: block;
-      width: 125px;
-      margin-bottom: 1.25rem;
-      position: relative;
-      padding: 0 .25rem .25rem;
-      &:hover, &.selected {
-        margin-bottom: 0;
-      }
-      & > .icon:not(.button) {
-        text-align: center;
-        width: 100%;
-        font-size: 6em;
-        display: block;
-      }
-      .details {
-        text-align: center;
-        margin-top: -.5rem;
-        display: block;
-        width: 100%;
-        .size {
-          display: none;
-        }
-        .name {
-          width: 100%;
-          text-overflow: ellipsis;
-          overflow: hidden;
-          white-space: nowrap;
-        }
-      }
-      &:hover .details .name {
-        text-overflow: unset;
-        white-space: unset;
-        overflow-wrap: break-word;
-      }
-      .button.icon, .file-select {
-        display: none;
-      }
-      &:hover .button.icon {
-        display: flex;
-        position: absolute;
-        top: .5rem;
-        right: .5rem;
-        background-color: var(--background);
-        width: 1.5rem;
-        min-width: 1.5rem;
-        height: 1.5rem;
-      }
-      &:hover .file-select {
-        display: flex;
-        position: absolute;
-        top: .5rem;
-        left: .5rem;
-        width: 1.5rem;
-        min-width: 1.5rem;
-        height: 1.5rem;
-        .switch:before {
-          display: none;
-        }
-        .switch:after {
-          @include icon-base;
-          @include icon-name-base('plus');
-          background-color: var(--background);
-          top: 0;
-          left: 0;
-          box-shadow: none;
-          font-size: 1.35rem;
-          text-align: center;
-          width: 1.5rem;
-          height: 1.5rem;
-        }
-        input:checked + .switch:after {
-          @include icon-name-base('minus');
-          background-color: var(--primary-hover);
-          transform: unset;
-        }
-      }
-      .context-menu.source-activator {
-        margin-top: .5rem;
-        margin-left: calc(100% - 2rem);
-      }
-    }
-  }
-}
-
-@include high-contrast-mode {
-  .file-manager .file-list .file {
-    &:hover {
-      background-color: unset;
-      .details .name {
-        text-decoration: underline dashed;
-      }
-    }
-    .context-menu {
-      border: 3px solid var(--text);
-      .action-delete {
-        .label, .icon::before {
-          color: var(--text);
-        }
-      }
-    }
-  }
-}
-
-.console-wrapper {
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column-reverse;
-  background-color: #000;
-  padding: 0.5em;
-  height: calc(100vh - 64px - 19em);
-  position: relative;
-}
-
-@include high-contrast-mode {
-  .console-wrapper {
-    border: 2px solid var(--text);
-  }
-}
-
-.console div, .console div span {
-  color: #fff;
-  font-family: var(--monospace-font);
-  word-break: break-all;
-}
-
-.console .daemon-marker::before {
-  background-color: #eee;
-  color: #000;
-  border-radius: 0.5em;
-  padding-left: 0.5ch;
-  padding-right: 0.5ch;
-  content: attr(data-name);
-}
-
-#console .input-field-wrapper .input-field {
-  margin-bottom: 0;
-}
-
-#console {
-  position:relative;
-  .icon-clear-console::before {
-    color: #fff;
-    position: absolute;
-    top: 0.75em;
-    right: 0.75em;
-    font-size: 1.5em;
-    background-color: #000;
-    z-index: 1;
-    @include clickable;
-  }
-
-  .command {
-    .input-field-wrapper {
-      display: inline-block;
-      width: calc(100% - 3em);
-    }
-    .icon-send {
-      margin-left: 0.5em;
-      font-size: 2em;
-      vertical-align: middle;
-      @include clickable;
-    }
-  }
-}
-
-html[dir="rtl"] #console .command .icon-send {
-  margin-right: 0.5em;
-  margin-left: unset;
-}
-
-#users {
-  .no-users {
-    text-align: center;
-  }
-
-  .user {
-    @include row;
-    & {
-      grid-gap: 0;
-      gap: 0;
-    }
-
-    &.open {
-      @include card;
-      & {
-        margin-top: 0;
-        margin-bottom: 18px;
-      }
-    }
-
-    h3 {
-      position: relative;
-      font-size: 1.5em;
-      margin-top: 0;
-      margin-bottom: 0.5em;
-      @include clickable;
-
-      &::after {
-        position: absolute;
-        right: 0;
-        content: '+';
-      }
-    }
-
-    &.open h3::after {
-      content: '-';
-    }
-
-    h3, .button {
-      @include cols(12);
-    }
-
-    .switch-wrapper {
-      @include cols(12);
-      @include cols(6, md);
-      & {
-        margin-bottom: 0;
-      }
-    }
-
-    &.closed .switch-wrapper, &.closed .button {
-      display: none;
-    }
-  }
-
-  .invite {
-    @include row;
-    .input-field-wrapper {
-      @include cols(12);
-      @include cols(8, md);
-
-      .input-field {
-        margin-bottom: 0;
-      }
-    }
-    .button {
-      @include cols(12);
-      @include cols(4, md);
-      & {
-        height: 56px;
-        margin-bottom: 0;
-      }
-
-      @include breakpoint-only(xs) {
-        margin-top: 0;
-      }
-    }
-  }
-}
-
-html[dir="rtl"] #users .user h3::after {
-  left: 0;
-  right: unset;
-}
-
-#sftp {
-  .copied {
-    border-radius: var(--border-radius);
-    background-color: var(--success);
-    padding: 0.5rem;
-  }
-
-  .button.icon {
-    margin-left: 0.5rem;
-    margin-right: 0.5rem;
-    display: inline-flex;
-  }
-
-  b {
-    line-height: 3rem;
   }
 }
 
@@ -1942,52 +1026,4 @@ html[dir="rtl"] #users .user h3::after {
     margin-left: 0.5rem;
     margin-right: 0.5rem;
   }
-}
-
-.backup-manager {
-  .header {
-    display: flex;
-    margin-left: 0.5rem;
-    margin-right: 0.5rem;
-    h3 {
-      color: var(--text-disabled);
-      font-size: 0.9em;
-      margin-left: 0.5rem;
-      margin-right: 0.5rem;
-    }
-    .spacer {
-      flex-grow: 1;
-    }
-    .icon {
-      font-size: 2rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-  }
-
-  .backup-list {
-    .backup {
-      padding: 0.5em;
-      display: flex;
-      .details {
-        flex-grow: 1;
-        padding-left: 1rem;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        .size {
-          color: var(--text-disabled);
-          font-size: 0.9em;
-        }
-      }
-      .icon, .button {
-        font-size: 2rem;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-    }
-  }
-
 }

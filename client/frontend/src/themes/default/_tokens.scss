@@ -1,0 +1,220 @@
+// Fugu design tokens
+//
+// Everything visual in the default theme should be expressed through these
+// custom properties so pages, components and third party themes
+// (manifest.keepDefaultCss = true) stay consistent. See ../README.md.
+//
+// Mode independent tokens (radii, spacing, type, motion, layout) live here.
+// Colour tokens depend on the active mode and are emitted by the mixins below,
+// which settings/mode.scss applies to the .mode-* classes on #root.
+
+#app {
+  // radii: one tight family. 6px controls, 8px cards and panels, 12px
+  // dialogs. Nothing rounder except pills (full).
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-full: 9999px;
+
+  // spacing scale, 4px based
+  --space-0: 0;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  // typography
+  // the font stacks themselves are defined in _fonts.scss as the legacy
+  // --standard-font/--headline-font/--monospace-font properties so the
+  // "fontFace" theme setting (which overrides those on body) keeps working
+  --font-sans: var(--standard-font);
+  --font-headline: var(--headline-font);
+  --font-mono: var(--monospace-font);
+  // app scale: 12 / 13 / 14 / 16 / 20. Body and cells are 14px, the page
+  // title 20px. Nothing on a working screen goes above 24px.
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.25rem;
+  --leading-tight: 1.25;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking-tight: -0.011em;
+
+  // motion
+  --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  --duration-slow: 280ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  // layout
+  --sidebar-width: 15rem;
+  --sidebar-width-mini: 4rem;
+  --topbar-height: 3.25rem;
+  // matches the grid row mixin, use for custom full width containers
+  --content-max-width: 88rem;
+  --content-padding: var(--space-6);
+
+  // controls: one height for buttons, inputs, selects and segmented
+  // controls in a row, a smaller one inside cards and table rows
+  --control-height: 2.25rem;
+  --control-height-sm: 1.75rem;
+  // floating label text fields scale from this (components/text-field.scss)
+  --text-field-base-size: 0.875rem;
+
+  // game banners (server cards, server header): image under a bottom scrim,
+  // white text. Games without artwork get a flat accent tinted field
+  // (--banner-fallback*, per mode below) with the Fugu mark.
+  --banner-height: 6.25rem;
+  --banner-fg: #fff;
+  --banner-fg-muted: rgba(255, 255, 255, 0.8);
+  --banner-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.5) 45%, rgba(0, 0, 0, 0.08) 100%);
+
+  // stacking
+  --z-sidebar: 20;
+  --z-topbar: 15;
+  --z-scrim: 19;
+  --z-popover: 40;
+  --z-overlay: 50;
+  --z-toast: 60;
+
+  // legacy aliases kept for compatibility with existing component css and
+  // third party themes
+  --border-radius: var(--radius-lg);
+}
+
+@media (max-width: 767px) {
+  #app {
+    --content-padding: var(--space-4);
+    --topbar-height: 3.25rem;
+  }
+}
+
+// --- colour tokens ---------------------------------------------------------
+// --primary (accent) and --text-primary (text on accent) are user
+// configurable through the "color" theme setting and are set on #app by the
+// theme plugin. Everything accent related is derived from them here.
+
+@mixin accent-derived($text-mix-color, $text-mix-amount) {
+  --accent: var(--primary);
+  --accent-fg: var(--text-primary);
+  --accent-hover: color-mix(in srgb, var(--primary) 88%, #{$text-mix-color});
+  --accent-soft: color-mix(in srgb, var(--primary) 14%, transparent);
+  --accent-soft-strong: color-mix(in srgb, var(--primary) 24%, transparent);
+  // accent colour that is legible as text/icon on --surface
+  --accent-text: color-mix(in srgb, var(--primary) #{100% - $text-mix-amount}, #{$text-mix-color});
+  --ring: color-mix(in srgb, var(--primary) 70%, #{$text-mix-color});
+  // legacy
+  --primary-hover: var(--accent-soft);
+}
+
+@mixin status($name, $color, $soft-amount: 14%) {
+  --#{$name}: #{$color};
+  --#{$name}-soft: color-mix(in srgb, #{$color} #{$soft-amount}, transparent);
+  // legacy
+  --#{$name}-bg: color-mix(in srgb, #{$color} 22%, transparent);
+}
+
+@mixin tokens-dark {
+  color-scheme: dark;
+  --bg: #0d0e10;
+  --surface: #131416;
+  --surface-raised: #191a1d;
+  --surface-hover: #1c1d20;
+  --surface-inset: #0f1012;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --fg: #f4f4f5;
+  --fg-muted: #b4b4bc;
+  --fg-subtle: #90909a;
+  --fg-on-inverse: #0c0c0f;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --nav-active: rgba(255, 255, 255, 0.07);
+  --banner-fallback: color-mix(in srgb, var(--primary) 16%, #15171a);
+  --banner-fallback-fg: #fff;
+  --banner-fallback-fg-muted: rgba(255, 255, 255, 0.72);
+  --banner-mark: color-mix(in srgb, var(--primary) 28%, transparent);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 6px 16px -4px rgba(0, 0, 0, 0.55), 0 2px 4px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  @include accent-derived(#fff, 40%);
+  @include status(success, #4ade80);
+  @include status(warning, #fbbf24);
+  @include status(error, #f87171);
+  @include status(info, #60a5fa);
+}
+
+@mixin tokens-dark-highcontrast {
+  color-scheme: dark;
+  --bg: #000;
+  --surface: #000;
+  --surface-raised: #000;
+  --surface-hover: #1a1a1a;
+  --surface-inset: #000;
+  --border: rgba(255, 255, 255, 0.6);
+  --border-strong: #fff;
+  --fg: #fff;
+  --fg-muted: #e4e4e7;
+  --fg-subtle: #c8c8cc;
+  --fg-on-inverse: #000;
+  --scrim: rgba(0, 0, 0, 0.88);
+  --nav-active: #1a1a1a;
+  --banner-fallback: #000;
+  --banner-fallback-fg: #fff;
+  --banner-fallback-fg-muted: #e4e4e7;
+  --banner-mark: rgba(255, 255, 255, 0.3);
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 0 0 3px #fff;
+  @include accent-derived(#fff, 45%);
+  @include status(success, #4ade80, 22%);
+  @include status(warning, #fbbf24, 22%);
+  @include status(error, #fb7185, 22%);
+  @include status(info, #7cb8ff, 22%);
+}
+
+@mixin tokens-light {
+  color-scheme: light;
+  --bg: #f6f6f7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #f2f2f4;
+  --surface-inset: #efeff1;
+  --border: rgba(9, 9, 11, 0.085);
+  --border-strong: rgba(9, 9, 11, 0.17);
+  --fg: #18181b;
+  --fg-muted: #52525b;
+  --fg-subtle: #6b6b75;
+  --fg-on-inverse: #fafafa;
+  --scrim: rgba(9, 9, 11, 0.45);
+  --nav-active: rgba(9, 9, 11, 0.06);
+  --banner-fallback: color-mix(in srgb, var(--primary) 10%, #fff);
+  --banner-fallback-fg: #18181b;
+  --banner-fallback-fg-muted: #52525b;
+  --banner-mark: color-mix(in srgb, var(--primary) 16%, transparent);
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 8px 20px -6px rgba(16, 24, 40, 0.14), 0 2px 4px rgba(16, 24, 40, 0.05);
+  --shadow-lg: 0 24px 48px -12px rgba(16, 24, 40, 0.25), 0 0 0 1px rgba(9, 9, 11, 0.06);
+  @include accent-derived(#000, 18%);
+  @include status(success, #15803d, 12%);
+  @include status(warning, #b45309, 12%);
+  @include status(error, #dc2626, 12%);
+  @include status(info, #2563eb, 12%);
+}

@@ -15,26 +15,36 @@ const api = inject('api')
 </script>
 
 <template>
-  <div class="self">
-    <tabs anchors>
-      <tab id="preferences" :title="t('users.Preferences')" icon="settings" hotkey="t s">
-        <preferences />
-      </tab>
-      <tab v-if="api.auth.hasScope('self.edit')" id="account" :title="t('users.ChangeInfo')" icon="account" hotkey="t a">
-        <user-details />
-      </tab>
-      <tab v-if="api.auth.hasScope('self.edit')" id="changepassword" :title="t('users.ChangePassword')" icon="lock" hotkey="t p">
-        <password />
-      </tab>
-      <tab v-if="api.auth.hasScope('self.edit')" id="security" :title="t('users.2fa')" icon="2fa" hotkey="t 2">
-        <security />
-      </tab>
-      <tab v-if="api.auth.hasScope('self.clients')" id="oauth" :title="t('oauth.Clients')" icon="api" hotkey="t o">
-        <div class="oauth">
-          <h1 v-text="t('oauth.Clients')" />
-          <o-auth />
-        </div>
-      </tab>
-    </tabs>
+  <div class="page self-page">
+    <div class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title" v-text="t('common.shell.Account')" />
+        <p class="page-description" v-text="t('users.AccountDescription')" />
+      </div>
+    </div>
+    <div class="self">
+      <tabs anchors class="self-tabs">
+        <tab id="preferences" :title="t('users.Preferences')" icon="settings" hotkey="t s">
+          <preferences />
+        </tab>
+        <tab v-if="api.auth.hasScope('self.edit')" id="account" :title="t('users.Profile')" icon="account" hotkey="t a">
+          <user-details />
+        </tab>
+        <tab v-if="api.auth.hasScope('self.edit')" id="changepassword" :title="t('users.Password')" icon="lock" hotkey="t p">
+          <password />
+        </tab>
+        <tab v-if="api.auth.hasScope('self.edit')" id="security" :title="t('users.Security')" icon="2fa" hotkey="t 2">
+          <security />
+        </tab>
+        <tab v-if="api.auth.hasScope('self.clients')" id="oauth" :title="t('oauth.Clients')" icon="api" hotkey="t o">
+          <section class="card self-section oauth-section">
+            <header class="self-section-header">
+              <h2 class="self-section-title" v-text="t('oauth.Clients')" />
+            </header>
+            <o-auth />
+          </section>
+        </tab>
+      </tabs>
+    </div>
   </div>
 </template>

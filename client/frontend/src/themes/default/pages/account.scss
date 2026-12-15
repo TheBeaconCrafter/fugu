@@ -1,0 +1,485 @@
+@use "../mixins" as *;
+
+// Account page (views/Self.vue + views/self/*): a section list on the left,
+// one compact form card on the right. Below md the list becomes a row of
+// tabs that scrolls sideways. Forms keep a readable width instead of
+// stretching across the screen.
+
+.self-page {
+  --self-nav-width: 13rem;
+  --self-form-width: 44rem;
+}
+
+.self-tabs.tabs {
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: var(--self-nav-width) minmax(0, var(--self-form-width));
+  column-gap: var(--space-6);
+  align-items: start;
+
+  > .scroll-left, > .scroll-right {
+    display: none;
+  }
+
+  > .tab-buttons {
+    grid-column: 1;
+    grid-row: 1 / span 10;
+    position: sticky;
+    top: calc(var(--topbar-height) + var(--space-4));
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    border-bottom: 0;
+    overflow: visible;
+
+    .tab-button {
+      flex: none;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-2);
+      height: 2rem;
+      margin: 0;
+      padding: 0 var(--space-2);
+      border: 0;
+      border-radius: var(--radius-sm);
+      text-align: start;
+      font-size: var(--text-base);
+      font-weight: var(--weight-medium);
+      color: var(--fg-muted);
+      .icon {
+        font-size: 1rem;
+        &::before {
+          color: var(--fg-subtle);
+        }
+      }
+      .title {
+        font-size: var(--text-base);
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      &:hover {
+        background-color: var(--surface-hover);
+        color: var(--fg);
+      }
+      &.active {
+        background-color: var(--nav-active);
+        color: var(--fg);
+        .icon::before {
+          color: var(--fg);
+        }
+      }
+      &:focus-visible {
+        @include focus-ring;
+      }
+    }
+  }
+
+  > .tab {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  @include breakpoint-down(md) {
+    grid-template-columns: minmax(0, 1fr);
+
+    > .tab-buttons {
+      grid-column: 1;
+      grid-row: auto;
+      position: static;
+      flex-direction: row;
+      gap: var(--space-1);
+      margin: 0 0 var(--space-4);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      .tab-button {
+        height: 2.25rem;
+        padding: 0 var(--space-3);
+        margin-bottom: -1px;
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        border-bottom: 2px solid transparent;
+        &.active {
+          background-color: transparent;
+          border-bottom-color: var(--fg);
+        }
+      }
+    }
+
+    > .tab {
+      grid-column: 1;
+    }
+  }
+}
+
+@include high-contrast-mode {
+  .self-tabs.tabs > .tab-buttons .tab-button.active {
+    outline: 2px solid var(--fg);
+  }
+}
+
+// one section = one card: header, fields, actions
+.self-section {
+  margin: 0;
+  padding: var(--space-5);
+  @include breakpoint-only(xs) {
+    padding: var(--space-4);
+  }
+
+  .self-section-header {
+    margin-bottom: var(--space-5);
+    padding-bottom: var(--space-4);
+    border-bottom: 1px solid var(--border);
+  }
+  .self-section-title {
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: 1.5rem;
+  }
+  .self-section-description {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+  }
+  .self-section-loading {
+    display: flex;
+    justify-content: center;
+    padding: var(--space-6) 0;
+  }
+  .self-form {
+    max-width: 28rem;
+  }
+  .self-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
+    @include breakpoint-only(xs) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .theme-setting-wrapper:empty {
+      display: none;
+    }
+  }
+  .self-section-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    .button {
+      width: auto;
+      margin: 0;
+    }
+  }
+}
+
+// --- security (2FA, passkeys) -----------------------------------------------
+
+.self-section.mfa {
+  .security-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-4);
+    & + .security-item {
+      margin-top: var(--space-4);
+      padding-top: var(--space-4);
+      border-top: 1px solid var(--border);
+    }
+    @include breakpoint-only(xs) {
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+  }
+  .security-item-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .security-item-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    h3 {
+      margin: 0;
+      font-size: var(--text-base);
+      font-weight: var(--weight-semibold);
+    }
+  }
+  .description {
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+    max-width: 34rem;
+  }
+  .security-item-actions {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-2);
+    .button {
+      width: auto;
+      margin: 0;
+    }
+    @include breakpoint-only(xs) {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  }
+  .passkey-list {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    .passkey {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      height: 2.5rem;
+      padding: 0 var(--space-1) 0 var(--space-3);
+      & + .passkey {
+        border-top: 1px solid var(--border);
+      }
+      > .icon::before {
+        color: var(--fg-subtle);
+      }
+      .name {
+        flex: 1;
+        min-width: 0;
+      }
+      .button.icon {
+        margin: 0;
+        width: var(--control-height-sm);
+        min-width: var(--control-height-sm);
+        height: var(--control-height-sm);
+      }
+    }
+  }
+  .collapse {
+    margin-top: var(--space-2);
+  }
+}
+
+// --- dialogs opened from the account page ------------------------------------
+
+.overlay-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  .button {
+    width: auto;
+    margin: 0;
+  }
+}
+
+.otp-enroll .overlay {
+  width: min(40rem, calc(100vw - 2rem));
+}
+
+.otp-enroll-content {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  @include breakpoint-only(xs) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .otp-enroll-qr {
+    padding: var(--space-2);
+    background: #fff; // QR codes need a light quiet zone in every mode
+    border-radius: var(--radius-md);
+    line-height: 0;
+    img {
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+    }
+  }
+  .otp-enroll-info {
+    min-width: 0;
+    p {
+      margin: 0 0 var(--space-3);
+      color: var(--fg-muted);
+      font-size: var(--text-sm);
+    }
+  }
+  .otp-enroll-secret-label, .otp-enroll-confirm {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    margin-bottom: var(--space-1);
+  }
+  .otp-enroll-secret {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+    background: var(--surface-inset);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .otp-input {
+    margin: 0;
+    justify-content: flex-start;
+  }
+}
+
+.otp-deactivation .overlay, .recovery-code-regeneration .overlay, .passkey-enroll .overlay {
+  width: min(28rem, calc(100vw - 2rem));
+}
+
+.otp-confirm-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  p {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .otp-confirm-label {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+  }
+  .otp-input {
+    margin: 0;
+  }
+  .input-field-wrapper {
+    width: 100%;
+    margin: 0;
+  }
+  .button.text {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    height: auto;
+  }
+}
+
+.recovery-codes .overlay {
+  width: min(30rem, calc(100vw - 2rem));
+  p {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .codes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    padding: var(--space-3);
+    background: var(--surface-inset);
+    border-radius: var(--radius-md);
+    .code {
+      text-align: center;
+      code {
+        background: transparent;
+        font-weight: var(--weight-medium);
+        font-size: var(--text-sm);
+      }
+    }
+  }
+}
+
+// --- OAuth clients tab --------------------------------------------------------
+
+.oauth-section .oauth {
+  .info {
+    margin: calc(var(--space-2) * -1) 0 var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--fg-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+  }
+  .oauth-client {
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) 0;
+    .details > div:first-child {
+      font-weight: var(--weight-medium);
+    }
+    .details > div:not(:first-child) {
+      font-size: var(--text-sm);
+      color: var(--fg-muted);
+    }
+    .button.icon {
+      margin: 0;
+    }
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 0;
+  }
+  > .button {
+    width: auto;
+    margin: var(--space-4) 0 0;
+  }
+}
+
+// --- colour setting (ThemeSetting.vue), same geometry as a text field -------
+
+.color-input {
+  display: flow-root;
+  margin: 0 0 var(--space-4);
+  cursor: pointer;
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    line-height: 1rem;
+    color: var(--fg);
+  }
+  .color-input-field {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--control-height);
+    padding: 0 var(--space-3) 0 var(--space-1);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--field-bg, var(--surface));
+    @include interactive-transition(border-color, box-shadow);
+    &:hover {
+      border-color: color-mix(in srgb, var(--fg) 35%, transparent);
+    }
+    &:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft-strong);
+    }
+  }
+  input {
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    margin: 0;
+    appearance: none;
+    border: none;
+    background: none;
+    cursor: pointer;
+    &::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+    &::-webkit-color-swatch {
+      border: none;
+      border-radius: var(--radius-xs);
+    }
+    &::-moz-color-swatch {
+      border: none;
+      border-radius: var(--radius-xs);
+    }
+  }
+  .color-input-value {
+    font-size: var(--text-base);
+    font-variant-numeric: tabular-nums;
+    text-transform: uppercase;
+    color: var(--fg);
+  }
+}
