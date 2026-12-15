@@ -145,6 +145,17 @@ export default (api) => [
     name: 'AutomationRun'
   },
   {
+    path: '/backups',
+    component: () => import('@/views/BackupAdmin.vue'),
+    name: 'BackupAdmin',
+    meta: {
+      tkey: 'backups.Backups',
+      permission: 'backups.targets.view',
+      icon: 'backup',
+      hotkey: 'g b'
+    }
+  },
+  {
     path: '/settings',
     component: () => import('@/views/Settings.vue'),
     name: 'Settings',

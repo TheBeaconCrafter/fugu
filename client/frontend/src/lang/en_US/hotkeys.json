@@ -9,7 +9,8 @@
     "g t": "Go to Templates",
     "g u": "Go to Users",
     "/": "Global Search",
-    "g w": "Go to Automations"
+    "g w": "Go to Automations",
+    "g b": "Go to Backups"
   },
   "Self": {
     "Title": "Account",
