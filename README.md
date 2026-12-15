@@ -51,6 +51,17 @@ progress, see [FORK.md](FORK.md) for what has actually changed):
 
 ## Quick start
 
+Install or upgrade on Debian, Ubuntu, Fedora, RHEL, Rocky or Alma (amd64, arm64):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/pufferpanel/v3/scripts/install.sh | sudo bash
+```
+
+It adds the signed Fugu apt/dnf repository, so later updates come with
+`apt upgrade` / `dnf upgrade`; `fugu version --check` tells you when one is out.
+Options (`--dry-run`, `--version`, `--no-repo`, `--migrate`) and manual setup:
+[docs/install.md](docs/install.md).
+
 Packages: `.deb` and `.rpm` for amd64 and arm64 are built by CI and attached to
 tagged releases (or build them yourself with `make packages`, see
 [packaging/README.md](packaging/README.md)). They install next to an existing

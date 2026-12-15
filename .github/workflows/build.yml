@@ -316,6 +316,118 @@ jobs:
           files: |
             dist/*
 
+  # Publishes the signed APT and DNF repository that scripts/install.sh sets up, so
+  # installed systems update with `apt upgrade` / `dnf upgrade`. The site is rebuilt from
+  # the packages of the newest stable GitHub releases on every stable tag (nothing is kept
+  # between runs) and deployed to GitHub Pages (Settings > Pages > Source: GitHub Actions).
+  # Needs the FUGU_GPG_PRIVATE_KEY secret (armored private key, optional
+  # FUGU_GPG_PASSPHRASE); without it the job only prints a notice. See docs/install.md.
+  publish-repo:
+    name: "Publish package repository"
+    runs-on: ubuntu-latest
+    needs: [ release ]
+    if: "startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-rc') && !contains(github.ref, '-beta') && !contains(github.ref, '-alpha')"
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: fugu-package-repo
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      KEEP_VERSIONS: "3"
+
+    steps:
+      - name: Check for the signing key
+        id: key
+        env:
+          FUGU_GPG_PRIVATE_KEY: ${{ secrets.FUGU_GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$FUGU_GPG_PRIVATE_KEY" ]; then
+            echo "::notice title=Package repository not published::the FUGU_GPG_PRIVATE_KEY secret is not set; skipping the apt/dnf repository (see docs/install.md)"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - name: Install repository tools
+        if: steps.key.outputs.present == 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends apt-utils createrepo-c rpm gnupg
+
+      - name: Import the signing key
+        if: steps.key.outputs.present == 'true'
+        env:
+          FUGU_GPG_PRIVATE_KEY: ${{ secrets.FUGU_GPG_PRIVATE_KEY }}
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$FUGU_GPG_PRIVATE_KEY" | GNUPGHOME=$GNUPGHOME gpg --batch --import
+          fpr=$(GNUPGHOME=$GNUPGHOME gpg --batch --with-colons --list-secret-keys | awk -F: '$1 == "fpr" { print $10; exit }')
+          [ -n "$fpr" ] || { echo "no secret key in FUGU_GPG_PRIVATE_KEY" >&2; exit 1; }
+          echo "GPG_KEY_ID=$fpr" >> "$GITHUB_ENV"
+
+      - name: Download the packages of the newest releases
+        if: steps.key.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p pkgs
+          tags=$(gh release list -R "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases \
+            --limit "$KEEP_VERSIONS" --json tagName --jq '.[].tagName')
+          # this tag was released by the job before; make sure it is in even if the list lags
+          printf '%s\n%s\n' "$TAG" "$tags" | sort -u | while read -r t; do
+            [ -n "$t" ] || continue
+            echo "release $t"
+            gh release download "$t" -R "$GITHUB_REPOSITORY" -D pkgs --skip-existing \
+              -p 'fugu_*.deb' -p 'fugu-*.rpm' || echo "::warning::no packages in release $t"
+          done
+          ls -l pkgs
+
+      - name: Build the repository
+        if: steps.key.outputs.present == 'true'
+        env:
+          GPG_PASSPHRASE: ${{ secrets.FUGU_GPG_PASSPHRASE }}
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          export REPO_URL="https://${owner}.github.io/${GITHUB_REPOSITORY#*/}"
+          bash packaging/repo/build-repo.sh site pkgs/*
+          cp scripts/install.sh site/install.sh
+          cat > site/index.html <<EOF
+          <!DOCTYPE html>
+          <html lang="en"><head><meta charset="utf-8"><title>Fugu packages</title></head>
+          <body><h1>Fugu package repository</h1>
+          <p>Install or upgrade: <code>curl -fsSL ${REPO_URL}/install.sh | sudo bash</code></p>
+          <p>Signing key: <a href="fugu.asc">fugu.asc</a>. APT: <a href="fugu.sources">fugu.sources</a>,
+          DNF: <a href="fugu.repo">fugu.repo</a>. Instructions:
+          <a href="https://github.com/${GITHUB_REPOSITORY}/blob/v3/docs/install.md">docs/install.md</a>.</p>
+          </body></html>
+          EOF
+          touch site/.nojekyll
+          find site -type f | sort
+
+      - uses: actions/configure-pages@v5
+        if: steps.key.outputs.present == 'true'
+
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.key.outputs.present == 'true'
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deploy
+        if: steps.key.outputs.present == 'true'
+        uses: actions/deploy-pages@v4
+
   cleanup:
     runs-on: ubuntu-latest
     name: "Cleanup"
