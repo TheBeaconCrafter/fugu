@@ -169,6 +169,8 @@ export function coerce(setting, value) {
       }
       return []
     default:
+      // upstream stores "" for "no provider"; the form shows that as None
+      if (setting.key === EMAIL_PROVIDER_KEY && (value === null || value === undefined || value === '')) return 'none'
       if (value === null || value === undefined) return setting.default ?? ''
       return String(value)
   }

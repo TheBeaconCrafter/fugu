@@ -112,7 +112,9 @@ describe('coerce', () => {
     [{ type: 'stringArray' }, 'a, b', ['a', 'b']],
     [{ type: 'stringArray' }, null, []],
     [{ type: 'string', default: 'x' }, null, 'x'],
-    [{ type: 'string' }, 5, '5']
+    [{ type: 'string' }, 5, '5'],
+    [{ type: 'string', key: 'panel.email.provider' }, '', 'none'],
+    [{ type: 'string', key: 'panel.email.provider' }, 'smtp', 'smtp']
   ])('%o with %o', (setting, value, want) => {
     expect(coerce(setting, value)).toEqual(want)
   })
