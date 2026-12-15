@@ -7,7 +7,7 @@ import BlState from '@/components/beaconlabs/BlState.vue'
 import BlSetup from '@/components/beaconlabs/BlSetup.vue'
 import BlPlayerDrawer from '@/components/beaconlabs/BlPlayerDrawer.vue'
 import { provideBeaconLabs } from '@/components/beaconlabs/context'
-import { setupState, tabOrDefault, visibleTabs } from '@/utils/beaconlabs'
+import { metricRows, setupState, tabOrDefault, visibleTabs } from '@/utils/beaconlabs'
 import { featureFlags } from '@/plugins/featureFlags'
 
 const tabComponents = {
@@ -49,7 +49,8 @@ const setup = computed(() => setupState(ctx.status))
 const tables = computed(() => (ctx.state && ctx.state.database && ctx.state.database.ok ? ctx.state.database.tables : undefined))
 const tabs = computed(() => visibleTabs(tables.value))
 const tab = computed(() => tabOrDefault(route.query.tab, tabs.value))
-const openReports = computed(() => ctx.metrics ? ((ctx.metrics.reports || {}).OPEN || 0) : 0)
+// same figure as the overview: open plus in progress
+const openReports = computed(() => { const m = metricRows(ctx.metrics).find(r => r.key === 'openReports'); return m ? m.value || 0 : 0 })
 
 async function load() {
   loading.value = true

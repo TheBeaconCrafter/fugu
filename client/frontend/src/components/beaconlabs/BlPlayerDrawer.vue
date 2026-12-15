@@ -147,7 +147,8 @@ function activeLine(p) {
         <div class="bl-fact"><dt v-text="t('beaconlabs.players.FirstJoin')" /><dd v-text="player.firstJoin ? formatDateTime(player.firstJoin, locale) : '-'" /></div>
         <div class="bl-fact"><dt v-text="t('beaconlabs.players.LastSeen')" /><dd :title="player.lastSeen ? formatDateTime(player.lastSeen, locale) : ''" v-text="player.lastSeen ? formatRelativeTime(player.lastSeen, locale) : '-'" /></div>
         <div class="bl-fact"><dt v-text="t('beaconlabs.players.LastProxy')" /><dd class="truncate" v-text="player.lastProxy || '-'" /></div>
-        <div class="bl-fact"><dt v-text="t('beaconlabs.players.History')" /><dd v-text="t('beaconlabs.players.HistoryCounts', { punishments: profile.punishments || 0, reports: profile.reports || 0 })" /></div>
+        <div class="bl-fact"><dt v-text="t('beaconlabs.tabs.punishments')" /><dd class="value" v-text="profile.punishments || 0" /></div>
+        <div class="bl-fact"><dt v-text="t('beaconlabs.tabs.reports')" /><dd class="value" v-text="profile.reports || 0" /></div>
       </dl>
 
       <div v-if="profile.activeBan" class="bl-active">
@@ -197,7 +198,7 @@ function activeLine(p) {
                 <router-link class="bl-list-title truncate" :to="{ query: { tab: 'punishments', punishment: p.id } }" v-text="p.reason || t('beaconlabs.NoReason')" />
                 <span class="bl-list-meta" v-text="formatRelativeTime(p.startTime, locale)" />
               </div>
-              <p class="bl-list-sub truncate" v-text="[t('beaconlabs.punishments.state.' + punishmentState(p)), p.durationMs > 0 ? formatDuration(p.durationMs) : (p.permanent ? t('beaconlabs.Permanent') : ''), t('beaconlabs.By', { name: p.issuerName || '-' })].filter(Boolean).join(' · ')" />
+              <p class="bl-list-sub truncate" v-text="[t('beaconlabs.punishments.state.' + punishmentState(p)), punishmentState(p) !== 'permanent' && p.durationMs > 0 ? formatDuration(p.durationMs) : '', t('beaconlabs.By', { name: p.issuerName || '-' })].filter(Boolean).join(' · ')" />
             </li>
           </ul>
         </template>
