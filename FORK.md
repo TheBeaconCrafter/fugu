@@ -252,6 +252,9 @@ add a note saying so.
   `hostConfig`, memory-like template variables), ports, settings, review
   (name, optional slug, users, summary). Legacy `standard`/`tty` template
   environments count as host. The request sent is unchanged in shape.
+- Nodes management with nicknames, server settings with slug and
+  banner/icon upload, and the multi-step server creation above are frontend
+  only. Merged into `v3` on 2026-12-15.
 
 ### Local demo
 
