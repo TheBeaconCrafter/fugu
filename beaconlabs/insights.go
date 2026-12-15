@@ -481,8 +481,9 @@ func (s *Store) PlayerAlts(ctx context.Context, uuid string) ([]Alt, error) {
 	if len(order) == 0 {
 		return out, nil
 	}
-	if len(order) > 200 {
-		order = order[:200]
+	// names are resolved in one batch, so at most MaxNameLookups accounts
+	if len(order) > MaxNameLookups {
+		order = order[:MaxNameLookups]
 	}
 	args := make([]any, len(order))
 	for i, u := range order {
