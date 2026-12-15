@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"sort"
 	"sync"
 	"time"
@@ -259,6 +260,11 @@ func describeError(err error) string {
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "timed out"
+	}
+	// drop the "Get \"https://host:port/daemon/...\":" prefix, the node's address is shown elsewhere
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		return ue.Err.Error()
 	}
 	return err.Error()
 }

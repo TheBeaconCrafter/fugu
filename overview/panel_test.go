@@ -3,9 +3,11 @@ package overview
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -243,4 +245,10 @@ func TestAggregator_LimitedWhenOverviewRejected(t *testing.T) {
 			assert.Contains(t, n.Error, "401")
 		}
 	}
+}
+
+func TestDescribeError(t *testing.T) {
+	assert.Equal(t, "timed out", describeError(fmt.Errorf("x: %w", context.DeadlineExceeded)))
+	assert.Equal(t, "dial tcp: no such host", describeError(&url.Error{Op: "Get", URL: "http://h:1/daemon", Err: errors.New("dial tcp: no such host")}))
+	assert.Equal(t, "unexpected response", describeError(nil))
 }
