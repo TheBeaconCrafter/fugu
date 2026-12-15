@@ -20,7 +20,7 @@ func TestGetConnectionString_Sqlite(t *testing.T) {
 		_ = config.DatabaseUrl.Set("", false)
 	}()
 
-	const defaults = "cache=shared&_loc=auto&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_tx_lock=immediate"
+	const defaults = "cache=shared&_loc=auto&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_tx_lock=immediate&_stmt_cache_size=64"
 
 	tests := []struct {
 		name string
@@ -50,12 +50,17 @@ func TestGetConnectionString_Sqlite(t *testing.T) {
 		{
 			name: "admin chose a non-wal journal mode",
 			url:  "file:test.db?_journal_mode=DELETE",
-			want: "file:test.db?_journal_mode=DELETE&cache=shared&_loc=auto&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_tx_lock=immediate",
+			want: "file:test.db?_journal_mode=DELETE&cache=shared&_loc=auto&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_tx_lock=immediate&_stmt_cache_size=64",
 		},
 		{
 			name: "admin chose a non-wal journal mode via alias",
 			url:  "file:test.db?_journal=TRUNCATE",
 			want: "file:test.db?_journal=TRUNCATE&" + defaults,
+		},
+		{
+			name: "admin chose a statement cache size",
+			url:  "file:test.db?_stmt_cache_size=0",
+			want: "file:test.db?_stmt_cache_size=0&cache=shared&_loc=auto&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_tx_lock=immediate&_synchronous=NORMAL",
 		},
 		{
 			name: "already fully configured",
@@ -239,6 +244,78 @@ func BenchmarkBackupListForServer(b *testing.B) {
 				}
 				if len(result) != 20 {
 					b.Fatalf("expected 20 backups, got %d", len(result))
+				}
+			}
+		})
+	}
+}
+
+func TestSqliteStmtCache_SchemaChange(t *testing.T) {
+	defer func() {
+		_ = config.DatabaseDialect.Set("", false)
+		_ = config.DatabaseUrl.Set("", false)
+	}()
+	_ = config.DatabaseDialect.Set("sqlite3", false)
+	_ = config.DatabaseUrl.Set("file:"+filepath.Join(t.TempDir(), "cache.db"), false)
+	dsn := GetConnectionString()
+	assert.Contains(t, dsn, "_stmt_cache_size=64")
+	db := openTestDb(t, dsn)
+
+	type row struct {
+		ID   uint
+		Name string
+	}
+	assert.NoError(t, db.Exec("CREATE TABLE cached (id INTEGER PRIMARY KEY, name TEXT)").Error)
+	assert.NoError(t, db.Exec("INSERT INTO cached (id, name) VALUES (1, 'a')").Error)
+
+	read := func() []map[string]interface{} {
+		var result []map[string]interface{}
+		assert.NoError(t, db.Raw("SELECT * FROM cached WHERE id = ?", 1).Scan(&result).Error)
+		return result
+	}
+	//run the statement a few times so it is served from the cache
+	for i := 0; i < 3; i++ {
+		assert.Len(t, read()[0], 2)
+	}
+
+	//a cached statement must pick up schema changes (sqlite prepares it again)
+	assert.NoError(t, db.Exec("ALTER TABLE cached ADD COLUMN extra TEXT DEFAULT 'x'").Error)
+	result := read()
+	if assert.Len(t, result, 1) {
+		assert.Len(t, result[0], 3)
+		assert.Equal(t, "x", result[0]["extra"])
+	}
+
+	//and a statement that is abandoned halfway (rows not read to the end) can be reused
+	rows, err := db.Raw("SELECT id FROM cached").Rows()
+	assert.NoError(t, err)
+	assert.NoError(t, rows.Close())
+	var r row
+	assert.NoError(t, db.Raw("SELECT id, name FROM cached WHERE id = ?", 1).Scan(&r).Error)
+	assert.Equal(t, "a", r.Name)
+}
+
+// BenchmarkSqliteStmtCache is a permission lookup (the query every authorized request runs) with and without
+// the driver statement cache.
+func BenchmarkSqliteStmtCache(b *testing.B) {
+	for _, size := range []int{0, 64} {
+		b.Run(fmt.Sprintf("stmt_cache_size=%d", size), func(b *testing.B) {
+			dsn := fmt.Sprintf("file:%s?cache=shared&_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_stmt_cache_size=%d", filepath.Join(b.TempDir(), "stmt.db"), size)
+			db := openTestDb(b, dsn)
+			if err := db.AutoMigrate(&models.Permissions{}); err != nil {
+				b.Fatal(err)
+			}
+			userId := uint(1)
+			if err := db.Create(&models.Permissions{UserId: &userId, RawScopes: "login"}).Error; err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				var p models.Permissions
+				err := db.Where(map[string]interface{}{"user_id": userId, "server_identifier": nil}).Take(&p).Error
+				if err != nil {
+					b.Fatal(err)
 				}
 			}
 		})
