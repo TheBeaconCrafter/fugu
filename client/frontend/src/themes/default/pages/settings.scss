@@ -434,13 +434,18 @@
   }
   .audit-table {
     table-layout: fixed;
-    th:nth-child(1) { width: 8rem; }
+    th:nth-child(1) { width: 9.5rem; }
     th:nth-child(3) { width: 9rem; }
     th:nth-child(4) { width: 11rem; }
     th:nth-child(5) { width: 8rem; }
-    th:nth-child(6) { width: 6.5rem; }
+    th:nth-child(6) { width: 7.5rem; }
     td {
       overflow: hidden;
+    }
+    // relative times stay on one line ("13 minutes ago", never two rows)
+    .audit-when {
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     .truncate-cell {
       white-space: nowrap;

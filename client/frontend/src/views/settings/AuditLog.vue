@@ -8,7 +8,14 @@ import Icon from '@/components/ui/Icon.vue'
 import { formatDateTime, formatRelativeTime } from '@/utils/format.js'
 import { AUDIT_PAGE_SIZE, actionOptions, auditActor, auditDetails, auditQuery, auditTarget } from '@/utils/auditLog.js'
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
+
+// same wording as the Audit log page; unknown actions show their raw name
+function actionLabel(action) {
+  const key = 'users.audit.action.' + String(action).replace(/\./g, '_')
+  return te(key) ? t(key) : action
+}
+
 const api = inject('api')
 
 const RESULTS = ['all', 'success', 'failed']
@@ -153,7 +160,7 @@ onMounted(async () => {
             <tr v-for="e in entries" :key="e.id">
               <td class="audit-when value hide-sm" :title="formatDateTime(e.createdAt, locale)" v-text="formatRelativeTime(e.createdAt, locale)" />
               <td class="audit-action">
-                <span class="audit-action-name truncate" v-text="e.action" />
+                <span class="audit-action-name truncate" :title="e.action" v-text="actionLabel(e.action)" />
                 <span v-if="auditDetails(e.details)" class="audit-sub truncate" :title="auditDetails(e.details, 2000)" v-text="auditDetails(e.details)" />
                 <span class="audit-sub truncate show-sm" v-text="auditActor(e, t) + ' · ' + formatRelativeTime(e.createdAt, locale)" />
               </td>
