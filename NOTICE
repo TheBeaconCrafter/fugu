@@ -1,0 +1,20 @@
+Fugu
+Copyright 2026 Fugu contributors
+
+This product includes software developed by the PufferPanel project
+(https://github.com/pufferpanel/pufferpanel), Copyright PufferPanel and
+contributors, licensed under the Apache License 2.0.
+
+Fugu is a modified version of PufferPanel. Files in this repository may have
+been modified from the original PufferPanel sources. As required by section
+4(b) of the Apache License 2.0, those modifications are recorded in this
+repository's git history and summarised in FORK.md.
+
+Fugu is not affiliated with or endorsed by the PufferPanel project.
+"PufferPanel" and the PufferPanel logos are trademarks of their respective
+owners. The Apache License 2.0 grants no right to use them (section 6), and
+Fugu does not use them as its own branding.
+
+Third-party components are distributed under their own licenses; see the
+headers of the respective files and the dependency manifests (go.mod,
+client/**/package.json).
