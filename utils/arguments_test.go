@@ -1,7 +1,12 @@
 package utils
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -196,21 +201,84 @@ func TestShellReplace(t *testing.T) {
 			data: map[string]any{
 				"test": " > FAKE",
 			},
-			expected: "testing \" \\> FAKE\"",
+			expected: "testing  > FAKE",
 		},
 		{
-			str: "testing ${test}",
+			name: "unbalanced quote",
+			str:  "testing ${test}",
 			data: map[string]any{
 				"test": "FAKE \\\"test data\"",
 			},
-			expected: "testing \"FAKE \\\\\\\"test data\\\"\"",
+			expected: "testing FAKE \\\"test data\"",
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.str, func(t *testing.T) {
+		name := tt.name
+		if name == "" {
+			name = tt.str
+		}
+		t.Run(name, func(t *testing.T) {
 			result := ReplaceTokens(tt.str, tt.data, ShellReplace)
 			if result != tt.expected {
 				t.Errorf("ReplaceTokens() got = %v, want %v", result, tt.expected)
+			}
+		})
+	}
+}
+
+// TestShellReplaceArgv starts the replaced command the way Fugu does and checks the arguments the
+// program receives: host servers through bash -c '${PUFFERPANEL_SERVER_COMMAND}' (servers/tty.go),
+// docker servers through SplitArguments (servers/docker.go). Shell syntax in a value must never run.
+func TestShellReplaceArgv(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "executed")
+	tests := []struct {
+		name   string
+		value  string
+		host   []string // arguments on a host server
+		docker []string // arguments in a docker container (nil: same as host)
+	}{
+		{"empty value adds no argument", "", []string{"-Xmx512M", "-jar", "server.jar"}, nil},
+		{"several flags stay separate arguments", "-Xms1G  -XX:+UseG1GC", []string{"-Xmx512M", "-Xms1G", "-XX:+UseG1GC", "-jar", "server.jar"}, nil},
+		{"single value", "nogui", []string{"-Xmx512M", "nogui", "-jar", "server.jar"}, nil},
+		{"quotes group words only in docker", `-Dmotd="Hello world"`,
+			[]string{"-Xmx512M", `-Dmotd="Hello`, `world"`, "-jar", "server.jar"},
+			[]string{"-Xmx512M", "-Dmotd=Hello world", "-jar", "server.jar"}},
+		{"shell syntax is passed on literally", "x; touch " + marker + " $(touch " + marker + ") | tee " + marker,
+			[]string{"-Xmx512M", "x;", "touch", marker, "$(touch", marker + ")", "|", "tee", marker, "-jar", "server.jar"},
+			[]string{"-Xmx512M", "x;", "touch", marker, "$(touch", marker + ")", "|", "tee", marker, "-jar", "server.jar"}},
+		{"backticks are passed on literally", "`touch " + marker + "`",
+			[]string{"-Xmx512M", "`touch", marker + "`", "-jar", "server.jar"},
+			[]string{"-Xmx512M", "`touch", marker + "`", "-jar", "server.jar"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			line := ReplaceTokens("printf %s\\n -Xmx512M ${flags} -jar server.jar", map[string]any{"flags": tt.value}, ShellReplace)
+
+			// host server: the same invocation as servers/tty.go (createCmd with unshare disabled)
+			cmd := exec.Command("bash", "-c", "${PUFFERPANEL_SERVER_COMMAND}")
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "PUFFERPANEL_SERVER_COMMAND="+line)
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatalf("bash -c %q: %v", line, err)
+			}
+			got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+			if !slices.Equal(got, tt.host) {
+				t.Errorf("host: command %q\ngot  %q\nwant %q", line, got, tt.host)
+			}
+			if _, err := os.Stat(marker); err == nil {
+				t.Fatalf("a shell command in the value was executed: %q", line)
+			}
+
+			// docker server: servers/docker.go splits the command itself
+			want := tt.docker
+			if want == nil {
+				want = tt.host
+			}
+			program, args := SplitArguments(line)
+			if program != "printf" || !slices.Equal(args[1:], want) {
+				t.Errorf("docker: command %q\ngot  %q %q\nwant printf %q", line, program, args, want)
 			}
 		})
 	}

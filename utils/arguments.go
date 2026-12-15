@@ -14,9 +14,19 @@ var PlainReplace = func(str string, key string, value any) string {
 	return strings.ReplaceAll(str, key, cast.ToString(value))
 }
 
-var ShellReplace = func(str string, key string, value any) string {
-	return PlainReplace(str, key, shellwords.Quote(cast.ToString(value)))
-}
+// ShellReplace replaces a token in a server's start command. It inserts the value as plain text,
+// like PufferPanel did before it started shell-quoting values (upstream 2b4c01ce):
+//
+//   - host servers run the command as bash -c '${PUFFERPANEL_SERVER_COMMAND}', an unquoted
+//     expansion that splits on whitespace but never parses quotes, ";", "$(...)" or redirects.
+//     Quoting a value only left literal quote characters in the arguments: an empty variable
+//     became a "" argument that java tried to load as its main class.
+//   - docker servers split the command with SplitArguments (shell words, no shell), so quotes
+//     inside a value still group words there.
+//
+// Neither path runs the command through a full shell parse, so shell syntax in a value only ever
+// reaches the program as literal arguments. TestShellReplaceArgv runs both paths.
+var ShellReplace = PlainReplace
 
 func ReplaceTokens(msg string, mapping map[string]any, function StringReplaceFunc) string {
 	if function == nil {

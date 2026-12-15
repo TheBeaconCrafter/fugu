@@ -277,6 +277,18 @@ add a note saying so.
   scopes and feeds the global set to the admin two-factor check
   (`services.Permission.HasAnyPermission`). Merged into `v3` on 2026-12-15.
 
+### Server start commands
+
+- Template variables in a server's start command are inserted as plain text
+  again, as PufferPanel did before upstream commit `2b4c01ce` (July 2026)
+  started shell-quoting them (`utils.ShellReplace`). Host servers run the
+  command as an unquoted expansion (`bash -c '${PUFFERPANEL_SERVER_COMMAND}'`)
+  that never removes quotes, so the quoting turned an empty variable into a
+  literal `""` argument (java: "Could not find or load main class """) and
+  several flags in one variable into one argument. Neither host nor docker
+  servers run the command through a full shell parse, so values still cannot
+  inject shell commands; `TestShellReplaceArgv` starts both paths for real.
+
 ### Server and node identity
 
 - Node nicknames (`nickname`, `displayName` on node views), server slugs with
