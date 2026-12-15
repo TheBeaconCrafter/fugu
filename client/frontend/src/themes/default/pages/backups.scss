@@ -56,7 +56,7 @@
   gap: var(--space-3);
   align-items: start;
   @include breakpoint(lg) {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
   }
   > .card {
     margin: 0;
@@ -65,6 +65,7 @@
 
 .job-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   margin: 0;
@@ -85,12 +86,30 @@
 
 .job-filters {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--space-2);
+  > .select-input {
+    flex: none;
+  }
+}
+
+.job-header > .card-title {
+  white-space: nowrap;
 }
 
 .backup-jobs .inline-empty, .backup-columns .inline-empty, .backup-admin-page > .card > .inline-empty {
   padding: var(--space-3) var(--space-4);
+}
+
+// job tables sit in cards of very different widths (server tab, panel
+// column, full page), so they hide secondary columns by their own width
+.backup-jobs, .backup-columns .table-card {
+  container-type: inline-size;
+}
+
+@container (max-width: 760px) {
+  .job-table .hide-md {
+    display: none;
+  }
 }
 
 .job-table {
@@ -123,10 +142,14 @@
     color: var(--warning);
   }
   .job-error {
-    display: block;
     font-size: var(--text-xs);
     color: var(--error);
     overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
   .target-cell {
     max-width: 0;
@@ -266,6 +289,12 @@
   }
   .form-actions {
     margin-top: var(--space-4);
+    flex-wrap: wrap;
+    @include breakpoint-only(xs) {
+      > .button:first-child {
+        flex: 1 0 100%;
+      }
+    }
   }
   .switch-wrapper {
     margin: var(--space-3) 0 0;

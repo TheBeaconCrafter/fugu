@@ -71,14 +71,14 @@ function sub(job) {
         </td>
         <td class="name-cell">
           <span class="job-what truncate" :title="what(job)" v-text="what(job)" />
-          <span v-if="job.status === 'failed' && job.error" class="job-error" v-text="job.error" />
+          <span v-if="job.status === 'failed' && job.error" class="job-error" :title="job.error" v-text="job.error" />
           <span v-else-if="job.warnings && job.warnings.length" class="job-warning truncate" :title="job.warnings.join('\n')"><icon name="alert-outline" />{{ job.warnings[0] }}<template v-if="job.warnings.length > 1"> (+{{ job.warnings.length - 1 }})</template></span>
           <span v-else class="job-sub truncate">
             {{ sub(job) }}<span class="show-sm-inline"> · {{ formatRelativeTime(job.startedAt, locale) }}</span>
           </span>
         </td>
         <td class="hide-md target-cell"><span class="truncate" v-text="where(job)" /></td>
-        <td class="num hide-sm" v-text="formatSize(job.size) || '-'" />
+        <td class="num hide-sm" v-text="job.size ? formatSize(job.size) : '-'" />
         <td class="hide-sm nowrap" :title="formatDateTime(job.startedAt, locale)" v-text="formatRelativeTime(job.startedAt, locale)" />
         <td class="num hide-md" v-text="job.durationMs ? formatDuration(job.durationMs) : '-'" />
         <td class="actions-col">
