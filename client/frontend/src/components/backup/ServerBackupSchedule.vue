@@ -29,6 +29,8 @@ const caps = computed(() => props.capabilities || { fuguBackups: true, formats: 
 const formats = computed(() => (caps.value.formats && caps.value.formats.length ? caps.value.formats : ['tar.gz']))
 const dirty = computed(() => policy.value && JSON.stringify(body()) !== saved.value)
 const canCommand = computed(() => props.server.hasScope('server.console.send'))
+// switching stopServer on needs both power scopes (the API rejects it otherwise)
+const canStop = computed(() => props.server.hasScope('server.stop') && props.server.hasScope('server.start'))
 
 const EDITABLE = ['enabled', 'schedule', 'intervalMinutes', 'timezone', 'keepLast', 'maxAgeDays', 'preCommand', 'postCommand', 'commandDelaySeconds', 'stopServer', 'format', 'targetId', 'keepLocal']
 
@@ -126,8 +128,8 @@ async function save() {
           <div class="hint" v-text="caps.deleteLocalAfterUpload ? t('backups.KeepLocalHint') : t('backups.KeepLocalUpstream')" />
         </label>
         <label class="switch-wrapper">
-          <input v-model="policy.stopServer" type="checkbox" :disabled="!canEdit" />
-          <span :class="['switch', !canEdit ? 'disabled' : '']" />
+          <input v-model="policy.stopServer" type="checkbox" :disabled="!canEdit || (!canStop && !policy.stopServer)" />
+          <span :class="['switch', (!canEdit || (!canStop && !policy.stopServer)) ? 'disabled' : '']" />
           <div class="label" v-text="t('backups.StopServer')" />
           <div class="hint" v-text="caps.liveBackup ? t('backups.StopServerHint') : t('backups.StopServerUpstream')" />
         </label>
