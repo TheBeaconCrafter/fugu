@@ -80,6 +80,20 @@ func waitForServerStatus(t *testing.T, serverId, session string, timeout time.Du
 	return reached
 }
 
+// waitForInstall waits until an install that was requested without ?wait has run. The install runs in a goroutine
+// that may not have marked the server as installing yet when the request returns, so it first waits (up to 5s)
+// until the install was seen, and then until it finished, for at most timeout.
+func waitForInstall(t *testing.T, serverId, session string, timeout time.Duration) bool {
+	t.Helper()
+	waitFor(5*time.Second, 20*time.Millisecond, func() bool {
+		msg, read := getServerStatus(t, serverId, session)
+		return !read || msg.Installing
+	})
+	return waitForServerStatus(t, serverId, session, timeout, "Server took too long to install, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
+		return !msg.Installing
+	})
+}
+
 func TestWaitFor(t *testing.T) {
 	t.Run("returns as soon as the condition holds", func(t *testing.T) {
 		var calls atomic.Int32

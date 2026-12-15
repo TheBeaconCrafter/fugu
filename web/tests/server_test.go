@@ -1070,9 +1070,7 @@ func TestServers_Restarts(t *testing.T) {
 	}
 
 	//now we wait for the install to finish
-	if !waitForServerStatus(t, ServerId, session, installTimeout, "Server took too long to install, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
-		return !msg.Installing
-	}) {
+	if !waitForInstall(t, ServerId, session, installTimeout) {
 		return
 	}
 
@@ -1091,8 +1089,10 @@ func TestServers_Restarts(t *testing.T) {
 	defer utils.Close(c)
 	restarted := make(chan bool, 5)
 	stopped := false
-	//set when the server reported that it is running / finished starting (minecraft logs "Done (...)!")
-	var sawRunning, booted atomic.Bool
+	//sawRunning: the server reported that it is running; booted: the current run finished starting (minecraft
+	//logs "Done (...)!"); exited: the current run ended. booted and exited are reset when a new run starts, the
+	//socket delivers status and console messages in order, so they always describe the latest run.
+	var sawRunning, booted, exited atomic.Bool
 
 	go func(conn *websocket.Conn) {
 		for listening {
@@ -1128,8 +1128,13 @@ func TestServers_Restarts(t *testing.T) {
 					continue
 				}
 				if ms.Running {
+					if stopped {
+						booted.Store(false)
+						exited.Store(false)
+					}
 					sawRunning.Store(true)
 				} else {
+					exited.Store(true)
 					stopped = true
 				}
 				if ms.Running && stopped {
@@ -1141,21 +1146,20 @@ func TestServers_Restarts(t *testing.T) {
 	}(c)
 
 	//waitUntilUp replaces letting the server run for a fixed 30 seconds: it waits until the server has been seen
-	//running, and then until it finished starting or is not running anymore (exited or crashed), for at most 30s
+	//running, and then until the run finished starting or ended (exited or crashed), for at most 30s. Both come
+	//from the socket: polling the status API instead raced with a restart, whose new process is not running yet
+	//for a moment after the server reported it as running, and the test then restarted it again too early.
 	waitUntilUp := func() {
 		deadline := time.Now().Add(30 * time.Second)
-		waitFor(time.Until(deadline), 100*time.Millisecond, sawRunning.Load)
-		waitFor(time.Until(deadline), 100*time.Millisecond, func() bool {
-			if booted.Load() {
-				return true
-			}
-			msg, ok := getServerStatus(t, ServerId, session)
-			return !ok || !msg.Running
+		waitFor(time.Until(deadline), 50*time.Millisecond, sawRunning.Load)
+		waitFor(time.Until(deadline), 50*time.Millisecond, func() bool {
+			return booted.Load() || exited.Load()
 		})
 	}
 
 	sawRunning.Store(false)
 	booted.Store(false)
+	exited.Store(false)
 	response = CallAPI("POST", "/api/servers/"+ServerId+"/start", nil, session)
 	if !assert.Equal(t, http.StatusAccepted, response.Code) {
 		t.Logf("%v", response)
@@ -1171,7 +1175,6 @@ func TestServers_Restarts(t *testing.T) {
 
 		emptyChannel(restarted)
 		sawRunning.Store(false)
-		booted.Store(false)
 
 		//t.Log("Restarting")
 		response = CallAPI("POST", "/api/servers/"+ServerId+"/restart", nil, session)
