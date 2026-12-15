@@ -86,8 +86,9 @@ All servers use the `standard` (host process) environment.
 
 Console output only lives in the daemon's memory, so after every container
 start the consoles would be empty. Once the panel answers, the entrypoint runs
-`fugu demo warmup` in the background. Through the regular API, as the demo
-OAuth2 client, it:
+`fugu demo warmup --password "$FUGU_DEMO_PASSWORD"` in the background (the
+client secret derives from the seed password, see above). Through the regular
+API, as the demo OAuth2 client, it:
 
 - sends `say` and `op` to *Reef Lobby* and `say`, `tps` and `save` to
   *Pufferfish Survival*;

@@ -38,6 +38,7 @@ var demoWarmupCmd = &cobra.Command{
 
 var demoWarmupURL string
 var demoWarmupTimeout time.Duration
+var demoWarmupPassword string
 
 var demoSeedConfirmed bool
 var demoSeedPassword string
@@ -53,6 +54,7 @@ func init() {
 	demoWarmupCmd.Flags().BoolVar(&demoSeedConfirmed, "i-know-this-is-demo", false, "confirm that this instance is a throwaway demo")
 	demoWarmupCmd.Flags().StringVar(&demoWarmupURL, "url", "http://127.0.0.1:8080", "base URL of the running panel")
 	demoWarmupCmd.Flags().DurationVar(&demoWarmupTimeout, "timeout", 2*time.Minute, "how long to wait for the panel and autostarted servers")
+	demoWarmupCmd.Flags().StringVar(&demoWarmupPassword, "password", seed.DefaultPassword, "demo password the data was seeded with (the API client secret derives from it)")
 }
 
 func executeDemoWarmup(cmd *cobra.Command, args []string) {
@@ -61,18 +63,24 @@ func executeDemoWarmup(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	err := seed.Warmup(cmd.Context(), seed.WarmupOptions{
-		BaseURL:      demoWarmupURL,
-		ClientID:     seed.DemoClientID,
-		ClientSecret: seed.DemoClientSecret,
-		ReadyTimeout: demoWarmupTimeout,
-		Logf:         func(format string, a ...interface{}) { pterm.Info.Printfln(format, a...) },
-	})
+	err := seed.Warmup(cmd.Context(), demoWarmupOptions(demoWarmupURL, demoWarmupPassword, demoWarmupTimeout))
 	if err != nil {
 		pterm.Error.Printfln("Demo warm-up incomplete: %s", err.Error())
 		os.Exit(1)
 	}
 	pterm.Success.Println("Demo warm-up done")
+}
+
+// demoWarmupOptions authenticates the warm-up as the seeded OAuth2 client, whose secret
+// depends on the password the demo was seeded with (see seed.ClientSecret).
+func demoWarmupOptions(baseURL, password string, timeout time.Duration) seed.WarmupOptions {
+	return seed.WarmupOptions{
+		BaseURL:      baseURL,
+		ClientID:     seed.DemoClientID,
+		ClientSecret: seed.ClientSecret(password),
+		ReadyTimeout: timeout,
+		Logf:         func(format string, a ...interface{}) { pterm.Info.Printfln(format, a...) },
+	}
 }
 
 func executeDemoSeed(cmd *cobra.Command, args []string) {
