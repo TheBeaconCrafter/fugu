@@ -128,6 +128,15 @@ add a note saying so.
   `Lstat` reports the correct file mode.
 - Fixes: console buffer panic on oversized writes, failure to reopen a cached
   download. Linux build constraints on kernel feature detection.
+- Sessions are validated without association preloads, sqlite connections
+  cache prepared statements, `RequiresPermission` checks the server and the
+  global permission set with one query, scopes are looked up in a map and the
+  server list does not load timestamps. Load test, benchmarks and profiles
+  against upstream are in [docs/performance.md](docs/performance.md), the
+  tools in `tools/loadtest/`; `go build -tags pprof ./cmd` adds a pprof
+  endpoint.
+- `web/tests` waits for conditions instead of sleeping, finds downloaded JDKs
+  on `PATH` and restarts a real server in the restart test.
 
 ### Local demo
 

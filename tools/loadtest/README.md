@@ -35,3 +35,7 @@ docker run --rm --cpus 4 -v /tmp/lt:/lt -v "$PWD/tools/loadtest":/t golang:1.27 
 
 Latency and req/s depend a lot on what else runs on the machine. The CPU time per request is the most
 stable number to compare builds.
+
+To see where a build spends its time, build it with `-tags pprof` (serves `net/http/pprof` on
+`FUGU_PPROF_ADDR`, default `127.0.0.1:6060`) and take a CPU profile while `loadgen -only <endpoint>` runs,
+see [docs/performance.md](../../docs/performance.md#measuring-again).
