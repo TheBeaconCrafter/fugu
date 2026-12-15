@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/pufferpanel/pufferpanel/v3/backup"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/spf13/cobra"
 )
 
@@ -55,7 +56,9 @@ By default everything goes back to where it came from. With --target-config and/
 and config folder are moved under the new data root unless --logs-dir/--web-dir are given.
 
 A non-empty target is never overwritten without --force. With --force a safety backup
-of the existing data is written first (next to the archive, or to --safety-dir).`,
+of the existing data is written first (next to the archive, or to --safety-dir).
+
+Stop the panel service before restoring over an existing installation.`,
 	Args:        cobra.ExactArgs(1),
 	Run:         runBackupRestore,
 	Annotations: map[string]string{skipConfigLoadAnnotation: "true"},
@@ -120,17 +123,7 @@ func resolveConfigPath(explicit string) string {
 	if explicit != "" {
 		return explicit
 	}
-	for _, env := range []string{"FUGU_CONFIG", "PUFFER_CONFIG"} {
-		if v := os.Getenv(env); v != "" {
-			return v
-		}
-	}
-	for _, p := range []string{"/etc/fugu/config.json", "/etc/pufferpanel/config.json"} {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return "config.json"
+	return config.LocateConfigFile()
 }
 
 func cliLog(format string, args ...interface{}) {

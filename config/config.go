@@ -14,20 +14,30 @@ func init() {
 	viper.AutomaticEnv()
 }
 
+// defaultConfigFiles are tried in order when no config file is given. Fugu's own location
+// comes first so that, after a migration, commands never touch the PufferPanel install.
+var defaultConfigFiles = []string{"/etc/fugu/config.json", "/etc/pufferpanel/config.json"}
+
+// LocateConfigFile returns the config file used when none is given explicitly:
+// $FUGU_CONFIG, $PUFFER_CONFIG, /etc/fugu/config.json, /etc/pufferpanel/config.json,
+// then ./config.json.
+func LocateConfigFile() string {
+	for _, env := range []string{"FUGU_CONFIG", "PUFFER_CONFIG"} {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+	}
+	for _, p := range defaultConfigFiles {
+		if _, err := os.Lstat(p); err == nil {
+			return p
+		}
+	}
+	return "config.json"
+}
+
 func LoadConfigFile(configFile string) error {
 	if configFile == "" {
-		var exists bool
-		configFile, exists = os.LookupEnv("PUFFER_CONFIG")
-		if !exists || configFile == "" {
-			//well, check for the /etc path
-			if _, err := os.Lstat("/etc/pufferpanel/config.json"); err == nil {
-				configFile = "/etc/pufferpanel/config.json"
-			}
-			//we got nothing
-			if configFile == "" {
-				configFile = "config.json"
-			}
-		}
+		configFile = LocateConfigFile()
 	}
 
 	viper.SetConfigFile(configFile)
