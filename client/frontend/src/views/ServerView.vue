@@ -37,12 +37,10 @@ onUnmounted(() => {
   </div>
   <div v-else class="page serverview is-loading" aria-busy="true">
     <div class="card server-header">
-      <div class="server-header-main">
-        <span class="skeleton server-avatar server-avatar-lg" />
-        <div class="server-header-text stack" style="--stack-gap: var(--space-2); flex: 1">
-          <span class="skeleton" style="width: 14rem; max-width: 70%; height: 1.75rem" />
-          <span class="skeleton" style="width: 20rem; max-width: 90%" />
-        </div>
+      <span class="skeleton server-header-banner-skeleton" />
+      <div class="server-header-bar">
+        <span class="skeleton" style="width: 20rem; max-width: 70%" />
+        <span class="skeleton" style="width: 14rem; max-width: 40%; height: var(--control-height)" />
       </div>
     </div>
     <div class="stat-cards">
