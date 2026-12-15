@@ -31,8 +31,8 @@ func main() {
 }
 
 var rootCmd = &cobra.Command{
-	Use:   "pufferpanel",
-	Short: "Game Server Management Panel",
+	Use:   "fugu",
+	Short: "Fugu - Game Server Management Panel",
 	CompletionOptions: cobra.CompletionOptions{
 		DisableDefaultCmd: true,
 	},
