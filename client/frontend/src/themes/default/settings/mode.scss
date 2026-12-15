@@ -76,3 +76,31 @@ html:has(#root.mode-dark) {
 html:has(#root.mode-dark-highcontrast) {
   background: #000;
 }
+
+// Presets tint the workspace independently of a custom accent. High
+// contrast keeps its own surfaces in both explicit and automatic mode.
+@media (prefers-contrast: no-preference) {
+  .palette-harbor:not(.mode-dark-highcontrast) {
+    --bg: light-dark(#edf2f8, #0c121d);
+    --surface: light-dark(#fbfdff, #131d2b);
+    --surface-raised: light-dark(#fff, #192637);
+    --surface-hover: light-dark(#e3ebf7, #203047);
+    --surface-inset: light-dark(#eaf0f7, #0e1723);
+  }
+
+  .palette-woodland:not(.mode-dark-highcontrast) {
+    --bg: light-dark(#eef3ed, #0d1512);
+    --surface: light-dark(#fbfdfa, #15201a);
+    --surface-raised: light-dark(#fff, #1c2b23);
+    --surface-hover: light-dark(#e3ede4, #22352b);
+    --surface-inset: light-dark(#e9f0e9, #101a16);
+  }
+
+  .palette-ember:not(.mode-dark-highcontrast) {
+    --bg: light-dark(#f6f0eb, #181210);
+    --surface: light-dark(#fffcf9, #211b18);
+    --surface-raised: light-dark(#fff, #2c231f);
+    --surface-hover: light-dark(#f2e6dc, #382b25);
+    --surface-inset: light-dark(#f3ece6, #1c1512);
+  }
+}

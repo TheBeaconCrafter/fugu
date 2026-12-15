@@ -1,4 +1,9 @@
 {
+  "PanelIcon": "Panel icon",
+  "PanelIconHint": "PNG, JPEG or WebP up to 2 MiB. Shown on sign-in, in navigation and in the browser tab.",
+  "ChangeIcon": "Choose image",
+  "ResetIcon": "Reset to default",
+  "InvalidIcon": "Choose a valid PNG, JPEG or WebP image up to 2 MiB.",
   "Settings": "Settings",
   "PanelSettings": "Panel Settings",
   "SavePanelSettings": "Save Panel Settings",

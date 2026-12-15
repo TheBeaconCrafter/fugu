@@ -157,12 +157,6 @@ onMounted(load)
 
 <template>
   <settings-section :title="t('settings.beaconlabs.Title')" :description="t('settings.beaconlabs.Description')">
-    <template #intro>
-      <div v-if="!loading && !failed" class="bl-status">
-        <span :class="['badge', 'badge-dot', initial.enabled ? 'badge-success' : '']" v-text="initial.enabled ? t('settings.beaconlabs.On') : t('settings.beaconlabs.Off')" />
-        <span v-if="initial.enabled && initial.readOnly" class="badge" v-text="t('settings.beaconlabs.ReadOnlyBadge')" />
-      </div>
-    </template>
 
     <div v-if="loading" class="bl-loading">
       <span class="skeleton" /><span class="skeleton" /><span class="skeleton" />

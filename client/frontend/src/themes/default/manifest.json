@@ -2,6 +2,16 @@
   "keepDefaultCss": true,
   "sidebarClosedBelow": 1200,
   "settings": {
+    "palette": {
+      "type": "class",
+      "tkey": "common.theme.Palette",
+      "options": [
+        { "value": "palette-fugu", "label": "Fugu", "accent": "#0f9a8e", "default": true },
+        { "value": "palette-harbor", "label": "Harbor", "accent": "#376acb" },
+        { "value": "palette-woodland", "label": "Woodland", "accent": "#32775b" },
+        { "value": "palette-ember", "label": "Ember", "accent": "#b44931" }
+      ]
+    },
     "mode": {
       "type": "class",
       "tkey": "common.theme.Mode",

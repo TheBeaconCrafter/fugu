@@ -37,8 +37,23 @@ function withNormalizedLabels(options) {
 </script>
 
 <template>
-  <div class="theme-setting-wrapper">
-    <dropdown v-if="modelValue.type === 'class' || modelValue.type === 'snippet'" :model-value="modelValue.current" :options="withNormalizedLabels(modelValue.options)" :label="getSettingLabel(modelValue)" @update:modelValue="onInput($event)" />
+  <div class="theme-setting-wrapper" :class="{ 'theme-palette': modelValue.tkey === 'common.theme.Palette' }">
+    <fieldset v-if="modelValue.tkey === 'common.theme.Palette'">
+      <legend v-text="getSettingLabel(modelValue)" />
+      <div class="palette-choices">
+        <button
+          v-for="option in modelValue.options"
+          :key="option.value"
+          type="button"
+          :aria-pressed="option.value === modelValue.current"
+          @click="onInput(option.value)"
+        >
+          <span :style="{ backgroundColor: option.accent }" />
+          {{ getSettingLabel(option) }}
+        </button>
+      </div>
+    </fieldset>
+    <dropdown v-else-if="modelValue.type === 'class' || modelValue.type === 'snippet'" :model-value="modelValue.current" :options="withNormalizedLabels(modelValue.options)" :label="getSettingLabel(modelValue)" @update:modelValue="onInput($event)" />
     <label v-if="modelValue.type === 'color'" class="color-input">
       <span class="label"><span v-text="getSettingLabel(modelValue)" /></span>
       <span class="color-input-field">

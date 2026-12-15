@@ -37,6 +37,7 @@
       "DarkHighContrast": "Dark (High Contrast)",
       "Auto": "Auto"
     },
+    "Palette": "Color theme",
     "BaseColor": "Base Color",
     "ServerTypeDisplay": "Server Type Display",
     "serverTypeDisplay": {
