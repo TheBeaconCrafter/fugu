@@ -82,29 +82,10 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 	db := GetDatabase(c)
 	ps := &services.Permission{DB: db}
 
-	var perms []*models.Permissions
-
-	p, err := ps.GetForUserAndServer(user.ID, serverId)
+	//the global permission set applies to every server, so for server routes both sets are checked, in one query
+	allowed, err := ps.HasPermission(user.ID, serverId, perm)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
-	}
-
-	perms = append(perms, p)
-	if serverId != "" {
-		//if we had a server, also grab global scopes
-		p, err = ps.GetForUserAndServer(user.ID, "")
-		if response.HandleError(c, err, http.StatusInternalServerError) {
-			return
-		}
-		perms = append(perms, p)
-	}
-
-	allowed := false
-	allScopes := make([]*scopes.Scope, 0)
-	for _, p := range perms {
-		if scopes.ContainsScope(p.Scopes, perm) {
-			allowed = true
-		}
 	}
 
 	if !allowed {
@@ -112,7 +93,8 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 		return
 	}
 
-	c.Set("scopes", allScopes)
+	//upstream always stored an empty list here; kept for handlers that read it
+	c.Set("scopes", make([]*scopes.Scope, 0))
 	actuallyFinished = true
 }
 
