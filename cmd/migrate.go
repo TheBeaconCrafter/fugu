@@ -30,6 +30,7 @@ resumes. External MySQL/PostgreSQL databases are shared, not copied.`,
 
 var migrateOpts backup.MigrateOptions
 var migrateOwner string
+var migrateMarkRolledBack bool
 
 func init() {
 	f := migrateCmd.Flags()
@@ -47,9 +48,23 @@ func init() {
 	f.BoolVar(&migrateOpts.Force, "force", false, "migrate again although already done, or replace unrelated data in the target (a safety backup is taken first)")
 	f.BoolVar(&migrateOpts.DryRun, "dry-run", false, "only show what would be done")
 	f.BoolVar(&migrateOpts.SkipDBUpgrade, "skip-db-upgrade", false, "do not run database migrations on the copy")
+	f.BoolVar(&migrateMarkRolledBack, "mark-rolled-back", false, "only record that the switch-over was undone, so the next migration copies the PufferPanel data again (used by rollback-to-pufferpanel.sh)")
 }
 
 func runMigrate(cmd *cobra.Command, args []string) {
+	if migrateMarkRolledBack {
+		statePath := backup.MigrationStatePath(migrateOpts.ToConfig)
+		found, err := backup.MarkRolledBack(statePath)
+		if err != nil {
+			fail("%s", err)
+		}
+		if !found {
+			fmt.Printf("No migration state at %s, nothing to mark\n", statePath)
+			return
+		}
+		fmt.Printf("Marked the migration in %s as rolled back\n", statePath)
+		return
+	}
 	opts := migrateOpts
 	opts.Owner = migrateOwner
 	if opts.Owner == "auto" {

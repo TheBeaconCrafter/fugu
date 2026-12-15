@@ -411,3 +411,36 @@ func TestPristineDetection(t *testing.T) {
 		})
 	}
 }
+
+func TestMigrateAfterRollbackCopiesAgain(t *testing.T) {
+	e := newMigrateEnv(t)
+	if _, err := Migrate(e.opts); err != nil {
+		t.Fatal(err)
+	}
+	statePath := MigrationStatePath(e.opts.ToConfig)
+	// PufferPanel is used again after the rollback
+	writeFile(t, filepath.Join(e.src.DataRoot, "servers", "after-rollback.json"), "{}", 0644)
+	found, err := MarkRolledBack(statePath)
+	if err != nil || !found {
+		t.Fatalf("mark: %v %v", found, err)
+	}
+	st, _ := ReadMigrationState(statePath)
+	if st.Status != MigrationRolledBack || st.RolledBackAt.IsZero() {
+		t.Fatalf("state %+v", st)
+	}
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.AlreadyDone || rep.Restore == nil || rep.Restore.SafetyBackup == "" {
+		t.Fatalf("expected a fresh copy with safety backup: %+v", rep)
+	}
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "after-rollback.json")), "{}")
+	st, _ = ReadMigrationState(statePath)
+	if st.Status != MigrationComplete {
+		t.Fatalf("state %+v", st)
+	}
+	if found, err := MarkRolledBack(filepath.Join(e.dst, "none.json")); found || err != nil {
+		t.Fatalf("missing state: %v %v", found, err)
+	}
+}

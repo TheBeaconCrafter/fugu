@@ -29,6 +29,9 @@ const (
 const (
 	MigrationInProgress = "in-progress"
 	MigrationComplete   = "complete"
+	// MigrationRolledBack marks a completed migration whose switch-over was undone; the
+	// next run copies the (possibly changed) PufferPanel data again.
+	MigrationRolledBack = "rolled-back"
 )
 
 // MigrateOptions controls Migrate.
@@ -67,7 +70,9 @@ type MigrationState struct {
 	Backup      string    `json:"backup"`
 	StartedAt   time.Time `json:"startedAt"`
 	CompletedAt time.Time `json:"completedAt,omitempty"`
-	ToolVersion string    `json:"toolVersion"`
+	// RolledBackAt is set by MarkRolledBack.
+	RolledBackAt time.Time `json:"rolledBackAt,omitempty"`
+	ToolVersion  string    `json:"toolVersion"`
 }
 
 // MigrateReport describes the outcome of Migrate.
@@ -151,6 +156,24 @@ func ReadMigrationState(p string) (*MigrationState, error) {
 	return &s, nil
 }
 
+// MarkRolledBack records that the switch-over to Fugu was undone, so that the next
+// migration copies the PufferPanel data again instead of reporting "already complete".
+// It returns false when there is no migration state.
+func MarkRolledBack(statePath string) (bool, error) {
+	s, err := ReadMigrationState(statePath)
+	if err != nil || s == nil {
+		return false, err
+	}
+	s.Status = MigrationRolledBack
+	s.RolledBackAt = time.Now().UTC()
+	return true, writeMigrationState(statePath, s)
+}
+
+// MigrationStatePath returns the state file location for a target config path.
+func MigrationStatePath(toConfig string) string {
+	return filepath.Join(filepath.Dir(toConfig), MigrationStateName)
+}
+
 func writeMigrationState(p string, s *MigrationState) error {
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
@@ -226,7 +249,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		return nil, err
 	}
 
-	rep.StatePath = filepath.Join(filepath.Dir(o.ToConfig), MigrationStateName)
+	rep.StatePath = MigrationStatePath(o.ToConfig)
 	state, err := ReadMigrationState(rep.StatePath)
 	if err != nil {
 		return nil, err
@@ -243,6 +266,12 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 	}
 	resume := state != nil && state.Status == MigrationInProgress
 	rep.Resumed = resume
+	// after a rollback the target holds our own earlier copy: replace it (with a safety
+	// backup, Fugu may have been used in between)
+	rolledBack := state != nil && state.Status == MigrationRolledBack
+	if rolledBack {
+		o.logf("previous migration was rolled back on %s, copying the PufferPanel data again", state.RolledBackAt.Format(time.RFC3339))
+	}
 
 	// service handling
 	if err := o.Systemctl("is-active", "--quiet", o.ServiceName); err == nil {
@@ -273,7 +302,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		LogsDir:            o.ToLogs,
 		WebDir:             o.ToWeb,
 		RelocateUnmapped:   true,
-		Force:              o.Force || resume,
+		Force:              o.Force || resume || rolledBack,
 		SkipSafetyBackup:   resume && !o.Force,
 		SafetyBackupDir:    o.BackupDir,
 		SkipDatabaseImport: src.DBDialect != "sqlite3",
