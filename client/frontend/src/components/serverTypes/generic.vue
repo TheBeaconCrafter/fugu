@@ -168,8 +168,8 @@ onUnmounted(() => {
         hotkey="t s"
       >
         <div v-if="visited.has('settings')" class="server-settings-stack">
-          <identity v-if="canEditIdentity(server)" :server="server" />
           <settings v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view')" :server="server" />
+          <identity v-if="canEditIdentity(server)" :server="server" />
         </div>
       </tab>
       <tab

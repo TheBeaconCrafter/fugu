@@ -177,8 +177,7 @@ async function deleteBackup(backup) {
       <section class="card backup-manager">
         <div class="card-header">
           <div>
-            <h2 class="card-title" v-text="t('backup.Backup')" />
-            <p class="card-subtitle" v-text="t('backup.Description')" />
+            <h2 class="card-title" v-text="t('backup.BackupsHeader')" />
           </div>
         </div>
         <form v-if="server.hasScope('server.backup.create')" class="inline-form" @submit.prevent="save()">
@@ -188,7 +187,6 @@ async function deleteBackup(backup) {
           </btn>
         </form>
 
-        <h3 class="section-title" v-text="t('backup.BackupsHeader')" />
         <ul v-if="backups === null" class="item-list" aria-busy="true">
           <li v-for="i in 3" :key="i" class="item-row"><span class="skeleton" style="width: 50%" /></li>
         </ul>

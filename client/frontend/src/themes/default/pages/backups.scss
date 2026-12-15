@@ -20,7 +20,7 @@
   }
 }
 
-// two columns inside the server tab: backups + jobs, then the schedule
+// Keep the schedule alongside backups and give job history the full width.
 .server-backups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -29,6 +29,8 @@
   &.has-schedule {
     @include breakpoint(lg) {
       grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      .server-backups-main { display: contents; }
+      .backup-jobs { grid-column: 1 / -1; grid-row: 2; }
     }
   }
   > .card {

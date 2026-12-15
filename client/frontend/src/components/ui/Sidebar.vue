@@ -6,7 +6,6 @@ import { List, ListItem, ListItemContent, ListItemIcon } from '@/components/ui/l
 import Avatar from '@/components/ui/Avatar.vue'
 import BrandMark from '@/components/ui/BrandMark.vue'
 import Icon from '@/components/ui/Icon.vue'
-import GameBanner from '@/components/server/GameBanner.vue'
 import { filterNavRoutes, groupNavRoutes, isNavActive, navLabelKey } from '@/utils/shell'
 import { accountSections, activeSectionId, groupAccountSections, serverSections } from '@/utils/contextNav'
 import { isFeatureVisible } from '@/utils/beaconlabs'
@@ -46,7 +45,6 @@ const tipDismissed = ref(false)
 
 const server = computed(() => shellServer && shellServer.server)
 const serverName = computed(() => pageTitle.value || (server.value && server.value.name) || '')
-const serverStatus = computed(() => (shellServer && shellServer.status) || 'loading')
 const serverNav = computed(() => server.value ? serverSections(s => server.value.hasScope(s)) : [])
 const accountNav = computed(() => groupAccountSections(accountSections(s => api.auth.hasScope(s))))
 const accountFlat = computed(() => accountNav.value.flatMap(g => g.sections))
@@ -58,16 +56,6 @@ const activeId = computed(() => {
 const displayName = computed(() => {
   const dn = preferences && preferences.state.displayName
   return dn || (props.user && props.user.username) || ''
-})
-
-const statusLabel = computed(() => {
-  switch (serverStatus.value) {
-    case 'online': return t('common.Online')
-    case 'offline': return t('common.Offline')
-    case 'installing': return t('common.Installing')
-    case 'loading': return t('common.Loading')
-    default: return t('common.Unknown')
-  }
 })
 
 // When the navigation is swapped while focus is inside it (e.g. "Back" was
@@ -130,18 +118,7 @@ function label(r) {
             <icon name="arrow-back" />
             <span class="sidebar-back-label" v-text="t('servers.Servers')" />
           </router-link>
-          <div class="sidebar-context-header" :title="mini ? serverName : undefined">
-            <game-banner v-if="server" :server="server" size="thumb" class="sidebar-context-thumb" />
-            <span v-else class="skeleton sidebar-context-thumb" />
-            <div class="sidebar-context-text">
-              <div v-if="server" class="sidebar-context-title" :title="serverName" v-text="serverName" />
-              <span v-else class="skeleton" style="width: 8rem" />
-              <div v-if="server && server.hasScope('server.status')" class="sidebar-context-sub">
-                <span :class="['status-dot', 'is-' + serverStatus]" aria-hidden="true" />
-                <span v-text="statusLabel" />
-              </div>
-            </div>
-          </div>
+          <div v-if="server" class="sidebar-server-name truncate" :title="serverName" v-text="serverName" />
           <list v-if="server" :aria-label="t('common.shell.ServerSections')">
             <list-item
               v-for="s in serverNav"

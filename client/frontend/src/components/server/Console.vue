@@ -165,12 +165,7 @@ onUnmounted(() => {
 
 <template>
   <section :class="['console-card', 'console-size-' + consolePrefs.fontSize, consolePrefs.wrap ? '' : 'console-nowrap']">
-    <div class="console-toolbar">
-      <h2 class="sr-only" v-text="t('servers.Console')" />
-      <span :class="['console-follow', following ? 'is-following' : '']" v-text="following ? t('servers.ConsoleLive') : t('servers.ConsolePaused')" />
-      <span class="console-spacer" />
-      <btn v-if="canRead" v-hotkey="'c x'" variant="icon" class="clear-console" :tooltip="t('servers.ClearConsole')" :aria-label="t('servers.ClearConsole')" @click="clearConsole()"><icon name="clear-console" /></btn>
-    </div>
+    <h2 class="sr-only" v-text="t('servers.Console')" />
     <div v-if="canRead" class="console-viewport" dir="ltr">
       <div ref="output" class="console console-output" role="log" :aria-label="t('servers.Console')" tabindex="0" @scroll.passive="onScroll" />
       <div v-if="empty" class="console-empty" v-text="t('servers.ConsoleEmpty')" />
@@ -179,25 +174,28 @@ onUnmounted(() => {
         <span v-text="unseen > 0 ? t('servers.NewLines', { n: unseen }, unseen) : t('servers.ScrollToBottom')" />
       </button>
     </div>
-    <form v-if="canSend" class="console-command" dir="ltr" @submit.prevent="sendCommand()">
-      <span class="console-prompt" aria-hidden="true">&gt;</span>
-      <label class="sr-only" for="console-command-input" v-text="t('servers.Command')" />
-      <input
-        id="console-command-input"
-        ref="input"
-        v-model="command"
-        v-hotkey="'c c'"
-        class="console-input"
-        type="text"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        :placeholder="t('servers.CommandPlaceholder')"
-        @hotkey="focusInput()"
-        @keydown.up.prevent="previousCommand()"
-        @keydown.down.prevent="nextCommand()"
-      />
-      <btn variant="icon" class="send" :disabled="command === ''" :tooltip="t('servers.Send')" :aria-label="t('servers.Send')" @click="sendCommand()"><icon name="send" /></btn>
-    </form>
+    <div class="console-footer">
+      <form v-if="canSend" class="console-command" dir="ltr" @submit.prevent="sendCommand()">
+        <span class="console-prompt" aria-hidden="true">&gt;</span>
+        <label class="sr-only" for="console-command-input" v-text="t('servers.Command')" />
+        <input
+          id="console-command-input"
+          ref="input"
+          v-model="command"
+          v-hotkey="'c c'"
+          class="console-input"
+          type="text"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          :placeholder="t('servers.CommandPlaceholder')"
+          @hotkey="focusInput()"
+          @keydown.up.prevent="previousCommand()"
+          @keydown.down.prevent="nextCommand()"
+        />
+        <btn variant="icon" class="send" :disabled="command === ''" :tooltip="t('servers.Send')" :aria-label="t('servers.Send')" @click="sendCommand()"><icon name="send" /></btn>
+      </form>
+      <btn v-if="canRead" v-hotkey="'c x'" variant="icon" class="clear-console" :tooltip="t('servers.ClearConsole')" :aria-label="t('servers.ClearConsole')" @click="clearConsole()"><icon name="clear-console" /></btn>
+    </div>
   </section>
 </template>

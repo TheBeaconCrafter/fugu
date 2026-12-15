@@ -5,7 +5,6 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import ImageCropper from '@/components/ui/ImageCropper.vue'
 import Overlay from '@/components/ui/Overlay.vue'
-import GameBanner from './GameBanner.vue'
 import { formatBytes } from '@/utils/format'
 import { IMAGE_RULES, IMAGE_TYPES, identityErrorKey, imageFileError, normalizeSlug, slugError, suggestSlug } from '@/utils/identity'
 
@@ -160,105 +159,81 @@ async function reset(kind) {
 </script>
 
 <template>
-  <section class="card server-identity">
-    <div class="card-header">
-      <div class="card-heading">
-        <h2 class="card-title" v-text="t('servers.identity.Title')" />
-        <p class="card-subtitle" v-text="t('servers.identity.Description')" />
-      </div>
-    </div>
-
-    <div class="identity-layout">
+  <details class="card server-identity">
+    <summary>{{ t('servers.identity.Title') }}</summary>
+    <div class="identity-rows">
       <div
-        :class="['identity-preview', dragOver === 'banner' ? 'is-drop' : '']"
+        :class="['identity-row', dragOver === 'banner' ? 'is-drop' : '']"
         @dragover.prevent="dragOver = 'banner'"
         @dragleave="dragOver = ''"
         @drop.prevent="onDrop('banner', $event)"
       >
-        <game-banner :server="current" class="identity-preview-banner">
-          <div class="server-tile-title">
-            <span class="server-tile-name" v-text="current.name" />
-            <span class="server-tile-type" v-text="current.type" />
-          </div>
-        </game-banner>
-        <div class="identity-preview-foot">
-          <span class="truncate" v-text="slugPreview" />
+        <div class="identity-row-text">
+          <h3 class="identity-row-title" v-text="t('servers.identity.Banner')" />
+          <p class="identity-row-hint" :class="imageError.banner ? 'is-error' : ''" v-text="imageError.banner || limits.banner" />
+        </div>
+        <div class="identity-row-actions">
+          <span v-if="uploading.banner" class="identity-progress" v-text="progress.banner ? progress.banner + '%' : t('common.Loading')" />
+          <btn v-if="current.bannerUrl" variant="text" :disabled="uploading.banner" @click="reset('banner')">{{ t('servers.identity.Reset') }}</btn>
+          <btn color="neutral" :disabled="uploading.banner" @click="pick('banner')"><icon name="upload" />{{ current.bannerUrl ? t('servers.identity.Replace') : t('servers.identity.Upload') }}</btn>
+          <input ref="bannerInput" class="sr-only" type="file" tabindex="-1" :accept="accept" aria-hidden="true" @change="onFileInput('banner', $event)" />
         </div>
       </div>
 
-      <div class="identity-rows">
-        <div
-          :class="['identity-row', dragOver === 'banner' ? 'is-drop' : '']"
-          @dragover.prevent="dragOver = 'banner'"
-          @dragleave="dragOver = ''"
-          @drop.prevent="onDrop('banner', $event)"
-        >
-          <div class="identity-row-text">
-            <h3 class="identity-row-title" v-text="t('servers.identity.Banner')" />
-            <p class="identity-row-hint" :class="imageError.banner ? 'is-error' : ''" v-text="imageError.banner || limits.banner" />
-          </div>
-          <div class="identity-row-actions">
-            <span v-if="uploading.banner" class="identity-progress" v-text="progress.banner ? progress.banner + '%' : t('common.Loading')" />
-            <btn v-if="current.bannerUrl" variant="text" :disabled="uploading.banner" @click="reset('banner')">{{ t('servers.identity.Reset') }}</btn>
-            <btn color="neutral" :disabled="uploading.banner" @click="pick('banner')"><icon name="upload" />{{ current.bannerUrl ? t('servers.identity.Replace') : t('servers.identity.Upload') }}</btn>
-            <input ref="bannerInput" class="sr-only" type="file" tabindex="-1" :accept="accept" aria-hidden="true" @change="onFileInput('banner', $event)" />
-          </div>
+      <div
+        :class="['identity-row', dragOver === 'icon' ? 'is-drop' : '']"
+        @dragover.prevent="dragOver = 'icon'"
+        @dragleave="dragOver = ''"
+        @drop.prevent="onDrop('icon', $event)"
+      >
+        <span :class="['identity-icon-thumb', current.iconUrl ? '' : 'is-empty']">
+          <img v-if="current.iconUrl" :src="current.iconUrl" alt="" />
+          <icon v-else name="image" />
+        </span>
+        <div class="identity-row-text">
+          <h3 class="identity-row-title" v-text="t('servers.identity.Icon')" />
+          <p class="identity-row-hint" :class="imageError.icon ? 'is-error' : ''" v-text="imageError.icon || limits.icon" />
         </div>
-
-        <div
-          :class="['identity-row', dragOver === 'icon' ? 'is-drop' : '']"
-          @dragover.prevent="dragOver = 'icon'"
-          @dragleave="dragOver = ''"
-          @drop.prevent="onDrop('icon', $event)"
-        >
-          <span :class="['identity-icon-thumb', current.iconUrl ? '' : 'is-empty']">
-            <img v-if="current.iconUrl" :src="current.iconUrl" alt="" />
-            <icon v-else name="image" />
-          </span>
-          <div class="identity-row-text">
-            <h3 class="identity-row-title" v-text="t('servers.identity.Icon')" />
-            <p class="identity-row-hint" :class="imageError.icon ? 'is-error' : ''" v-text="imageError.icon || limits.icon" />
-          </div>
-          <div class="identity-row-actions">
-            <span v-if="uploading.icon" class="identity-progress" v-text="progress.icon ? progress.icon + '%' : t('common.Loading')" />
-            <btn v-if="current.iconUrl" variant="text" :disabled="uploading.icon" @click="reset('icon')">{{ t('servers.identity.Reset') }}</btn>
-            <btn color="neutral" :disabled="uploading.icon" @click="pick('icon')"><icon name="upload" />{{ current.iconUrl ? t('servers.identity.Replace') : t('servers.identity.Upload') }}</btn>
-            <input ref="iconInput" class="sr-only" type="file" tabindex="-1" :accept="accept" aria-hidden="true" @change="onFileInput('icon', $event)" />
-          </div>
+        <div class="identity-row-actions">
+          <span v-if="uploading.icon" class="identity-progress" v-text="progress.icon ? progress.icon + '%' : t('common.Loading')" />
+          <btn v-if="current.iconUrl" variant="text" :disabled="uploading.icon" @click="reset('icon')">{{ t('servers.identity.Reset') }}</btn>
+          <btn color="neutral" :disabled="uploading.icon" @click="pick('icon')"><icon name="upload" />{{ current.iconUrl ? t('servers.identity.Replace') : t('servers.identity.Upload') }}</btn>
+          <input ref="iconInput" class="sr-only" type="file" tabindex="-1" :accept="accept" aria-hidden="true" @change="onFileInput('icon', $event)" />
         </div>
-
-        <form class="identity-row identity-slug" @submit.prevent="saveSlug()">
-          <div class="identity-row-text">
-            <label class="identity-row-title" for="server-slug" v-text="t('servers.identity.Slug')" />
-            <p v-if="slugLocalError || slugServerError" id="server-slug-hint" class="identity-row-hint is-error" v-text="slugLocalError || slugServerError" />
-            <p v-else id="server-slug-hint" class="identity-row-hint" v-text="t('servers.identity.SlugHint')" />
-          </div>
-          <div class="identity-slug-controls">
-            <div :class="['slug-input', slugLocalError || slugServerError ? 'has-error' : '']">
-              <input
-                id="server-slug"
-                v-model="slug"
-                type="text"
-                inputmode="url"
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck="false"
-                maxlength="48"
-                :placeholder="suggestion || 'survival-smp'"
-                aria-describedby="server-slug-hint"
-                @input="slugServerError = ''"
-              />
-            </div>
-            <btn v-if="suggestion && !slug" variant="text" @click="slug = suggestion">{{ t('servers.identity.UseSuggestion') }}</btn>
-            <btn v-if="current.slug && !slugChanged" variant="text" :disabled="slugSaving" @click="removeSlug()">{{ t('servers.identity.Remove') }}</btn>
-            <btn v-if="slugChanged || !current.slug" color="neutral" :disabled="slugSaving || !slugChanged || !!slugLocalError" @click="saveSlug()">{{ t('common.Save') }}</btn>
-          </div>
-        </form>
       </div>
+
+      <form class="identity-row identity-slug" @submit.prevent="saveSlug()">
+        <div class="identity-row-text">
+          <label class="identity-row-title" for="server-slug" v-text="t('servers.identity.Slug')" />
+          <p v-if="slugLocalError || slugServerError" id="server-slug-hint" class="identity-row-hint is-error" v-text="slugLocalError || slugServerError" />
+          <p v-else id="server-slug-hint" class="identity-row-hint" v-text="slugPreview" />
+        </div>
+        <div class="identity-slug-controls">
+          <div :class="['slug-input', slugLocalError || slugServerError ? 'has-error' : '']">
+            <input
+              id="server-slug"
+              v-model="slug"
+              :title="t('servers.identity.SlugHint')"
+              type="text"
+              inputmode="url"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              maxlength="48"
+              :placeholder="suggestion || 'survival-smp'"
+              aria-describedby="server-slug-hint"
+              @input="slugServerError = ''"
+            />
+          </div>
+          <btn v-if="suggestion && !slug" variant="text" @click="slug = suggestion">{{ t('servers.identity.UseSuggestion') }}</btn>
+          <btn v-if="current.slug && !slugChanged" variant="text" :disabled="slugSaving" @click="removeSlug()">{{ t('servers.identity.Remove') }}</btn>
+          <btn v-if="slugChanged" color="neutral" :disabled="slugSaving || !slugChanged || !!slugLocalError" @click="saveSlug()">{{ t('common.Save') }}</btn>
+        </div>
+      </form>
     </div>
 
     <overlay v-model="cropOpen" closable :title="cropKind === 'icon' ? t('servers.identity.CropIcon') : t('servers.identity.CropBanner')" class="crop-overlay" @close="closeCrop()">
       <image-cropper v-if="cropFile" :file="cropFile" :kind="cropKind" @cancel="closeCrop()" @confirm="upload" />
     </overlay>
-  </section>
+  </details>
 </template>

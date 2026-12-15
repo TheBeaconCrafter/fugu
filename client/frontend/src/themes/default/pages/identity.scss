@@ -3,49 +3,14 @@
 // Server identity (components/server/Identity.vue) and the image cropper
 // (components/ui/ImageCropper.vue).
 //
-// Left: a live copy of the server tile as the list shows it. Right: one row
-// per thing to change (banner, icon, slug) separated by hairlines, the
-// actions at the trailing edge. Stacks below md.
-
-.identity-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  @include breakpoint(md) {
-    grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
-    gap: var(--space-5);
-    align-items: start;
-  }
+.server-identity > summary {
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  color: var(--fg);
+  &::marker { color: var(--fg-subtle); }
 }
-
-.identity-preview {
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background-color: var(--surface);
-  @include interactive-transition(border-color);
-  &.is-drop {
-    border-color: var(--accent);
-  }
-}
-
-.identity-preview-banner {
-  border-radius: 0;
-}
-
-.identity-preview-foot {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: 2.25rem;
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .identity-rows {
+  margin-top: var(--space-4);
   display: flex;
   flex-direction: column;
   min-width: 0;

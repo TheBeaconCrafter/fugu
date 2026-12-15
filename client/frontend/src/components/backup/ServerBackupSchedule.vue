@@ -155,7 +155,7 @@ async function save() {
       </template>
 
       <p v-if="error" class="form-error" role="alert"><icon name="offline-alert" />{{ error }}</p>
-      <div v-if="canEdit" class="form-actions">
+      <div v-if="canEdit && (dirty || saving)" class="form-actions">
         <btn color="primary" :disabled="saving || !dirty" @click="save()"><icon :name="saving ? 'loading' : 'save'" :spin="saving" />{{ t('backups.SaveSchedule') }}</btn>
       </div>
     </form>

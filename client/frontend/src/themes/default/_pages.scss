@@ -293,15 +293,6 @@
   &.badge-unknown {
     --badge-color: var(--fg-subtle);
   }
-  &.is-loading::before {
-    animation: status-pill-blink 1s var(--ease-standard) infinite alternate;
-  }
-}
-
-@keyframes status-pill-blink {
-  to {
-    opacity: 0.25;
-  }
 }
 
 // --- server list -----------------------------------------------------------

@@ -21,7 +21,7 @@ logos.
 | --- | --- |
 | Ground | True neutral greys, no navy or slate. Dark `--bg #0d0e10`, cards `--surface #131416`; light `#f6f6f7` / white. The sidebar and top bar sit on `--surface` and are separated by one 1px `--border`. |
 | Accent | Fugu teal `--accent` (user configurable). Used on: the one primary button of a screen, focus rings, meters (data), links. Not on nav items, tabs, card edges or headings. |
-| Status colours | `--success`, `--warning`, `--error`, `--info`, only on status marks (dot + word), meters over 70/90 %, and destructive buttons. |
+| Status colours | `--success`, `--warning`, `--error`, `--info`, only on status labels, meters over 70/90 %, and destructive buttons. |
 | Type | System grotesk (`--font-sans`). Scale 12 / 13 / 14 / 16 / 20: meta and table headers 12, secondary 13, body and cells 14, card banner names 16, page title 20 (`--text-xl`). Weights 400, 500, 600. Nothing on a working screen is larger than 24px. Numbers use `font-variant-numeric: tabular-nums` and are right aligned in columns. |
 | Monospace | Only for real code, logs and the console. Addresses, ports and IDs use the text face with tabular figures. |
 | Space | 4px grid. Card padding 16px (`--space-4`), gaps between cards 12px (`--space-3`), page sections 16-20px apart. One gap value per grid. |
@@ -69,7 +69,7 @@ or `type` to a game key (aliases such as `paper` -> `minecraft-java`).
   and truncates with an ellipsis; secondary info is a 12px grey second line,
   not another column. A trailing chevron when the whole row opens a page.
   On phones hide secondary columns (`.hide-sm`), keep identity + status.
-* **Detail pages:** back link, header (name, status chip, copyable address,
+* **Detail pages:** back link, header (name, status label, copyable address,
   actions), then a two column grid: facts card (key/value rows: grey label
   left, value right, 40px rows with hairlines) and the edit form. Stacks on
   phones.
@@ -77,9 +77,8 @@ or `type` to a game key (aliases such as `paper` -> `minecraft-java`).
   page (`Self`) the sidebar swaps the main navigation for that page's
   sections (`utils/contextNav.js` is the one list, with the scope checks).
   Order: a back link with an arrow (to Servers, or to the page you came
-  from), a mini header (48x32 banner thumbnail or the 32px avatar, name in
-  14/600, one 12px grey line: status dot + word, or the email), a hairline,
-  then the sections as normal nav items. Sections are hash links
+  from), the server name or account details (avatar, name and
+  email), then the sections as normal nav items. Sections are hash links
   (`#console`), so the router drives the active item and the in-page tab
   bar. On desktop the page hides its own tab bar; below `lg` the tab bar
   stays and the drawer shows the same list. The swap is a 120ms fade with
@@ -93,8 +92,9 @@ or `type` to a game key (aliases such as `paper` -> `minecraft-java`).
   this browser only") in 12px grey at the card header's right instead of a
   toast.
 * **Status:** `badge badge-dot` with a short word ("Online", "Offline",
-  "Checking"). Long explanations go into `title` or a sentence next to the
-  thing that failed, never into the chip.
+  "Checking"). Render it as text. Use a dark backing only over artwork.
+  Show failures next to the affected item. In the console, show a jump
+  button when scrolled away from the latest output.
 * **Empty / error inside a card:** one line with a small icon, the sentence
   and a text button (Retry/Refresh). Full empty states (icon + heading) only
   when the whole page has nothing.

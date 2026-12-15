@@ -88,30 +88,15 @@
     --badge-bg: rgba(10, 11, 13, 0.72);
     color: #fff;
     box-shadow: none;
-    &.badge-success {
-      --badge-color: #4ade80;
-    }
-    &.badge-warning {
-      --badge-color: #fbbf24;
-    }
-    &:not(.badge-success):not(.badge-warning) {
-      --badge-color: #a1a1aa;
-    }
+    padding: 0 var(--space-2);
+    &.badge-success { color: #86efac; }
+    &.badge-warning { color: #fde68a; }
   }
-  // on the flat fallback field a surface chip reads better than a dark one
   .game-banner.no-art &, .server-type-nobackground .game-banner &, .server-type-none .game-banner & {
     &.status-pill {
-      --badge-bg: var(--surface);
-      color: var(--fg);
-      &.badge-success {
-        --badge-color: var(--success);
-      }
-      &.badge-warning {
-        --badge-color: var(--warning);
-      }
-      &:not(.badge-success):not(.badge-warning) {
-        --badge-color: var(--fg-subtle);
-      }
+      background: transparent;
+      color: var(--banner-fallback-fg);
+      padding: 0 var(--space-1);
     }
   }
   // with the small game icon in the corner the chip moves to the other side
