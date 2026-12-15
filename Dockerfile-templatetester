@@ -1,10 +1,10 @@
 FROM ubuntu:22.04 AS go
 
 ARG aptproxy=""
-ARG GOVERSION="1.25.7"
+ARG GOVERSION="1.27.5"
 ENV DEBIAN_FRONTEND=noninteractive
 
-WORKDIR /home/pufferpanel/build
+WORKDIR /home/fugu/build
 
 RUN apt-get update && \
     apt-get install -y build-essential wget tar && \
@@ -22,7 +22,7 @@ RUN go mod download && go mod verify
 COPY . .
 
 ARG GOPROXY=""
-RUN go build -v -buildvcs=false -o /home/pufferpanel/templatetester github.com/pufferpanel/pufferpanel/v3/tools/templatetester
+RUN go build -v -buildvcs=false -o /home/fugu/templatetester github.com/pufferpanel/pufferpanel/v3/tools/templatetester
 
 FROM ubuntu:22.04 AS final
 
@@ -45,14 +45,14 @@ RUN apt-get update && \
     apt-get install -y wget build-essential zip unzip tar git xz-utils nodejs lib32gcc1 libstdc++6 libstdc++6:i386 libtinfo5:i386 libncurses5:i386 libcurl3-gnutls:i386 mono-complete && \
     apt-get clean && \
     rm -rf /var/cache/apt/archives && \
-    useradd pufferpanel && \
-    mkdir /home/pufferpanel && \
-    chown -R pufferpanel:pufferpanel /home/pufferpanel
+    useradd fugu && \
+    mkdir /home/fugu && \
+    chown -R fugu:fugu /home/fugu
 
-WORKDIR /home/pufferpanel
-COPY --from=go /home/pufferpanel/templatetester /home/pufferpanel/templatetester
+WORKDIR /home/fugu
+COPY --from=go /home/fugu/templatetester /home/fugu/templatetester
 
-#USER pufferpanel
+#USER fugu
 
 ENTRYPOINT ["./templatetester"]
 CMD []

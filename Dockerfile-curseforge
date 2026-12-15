@@ -5,22 +5,22 @@ FROM golang:alpine AS builder
 
 ENV CGOENABLED=1
 
-WORKDIR /home/pufferpanel/build
+WORKDIR /home/fugu/build
 
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 
 COPY . .
 
-RUN go build -v -buildvcs=false -o /home/pufferpanel/curseforgetester github.com/pufferpanel/pufferpanel/v3/tools/curseforge
+RUN go build -v -buildvcs=false -o /home/fugu/curseforgetester github.com/pufferpanel/pufferpanel/v3/tools/curseforge
 
 # Final image
 FROM eclipse-temurin:21-alpine
-WORKDIR /home/pufferpanel
+WORKDIR /home/fugu
 ENV CURSEFORGE_KEY=""
 ENV PUFFER_DAEMON_DATA_CACHE="/cache"
 
-COPY --from=builder /home/pufferpanel/curseforgetester /bin/
+COPY --from=builder /home/fugu/curseforgetester /bin/
 
 
 ENTRYPOINT ["/bin/curseforgetester"]
