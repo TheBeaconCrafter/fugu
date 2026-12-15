@@ -37,10 +37,17 @@ func registerServerIdentity(g *gin.RouterGroup) {
 
 	for _, kind := range []identity.ImageKind{identity.ImageBanner, identity.ImageIcon} {
 		k := kind
-		g.GET("/:serverId/"+string(k), middleware.RequiresPermission(scopes.ScopeServerView), middleware.ResolveServerPanel, func(c *gin.Context) { getServerImage(c, k) })
-		g.POST("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, func(c *gin.Context) { uploadServerImage(c, k) })
-		g.DELETE("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, func(c *gin.Context) { deleteServerImage(c, k) })
+		g.GET("/:serverId/"+string(k), middleware.RequiresPermission(scopes.ScopeServerView), middleware.ResolveServerPanel, serverImageHandler(k, getServerImage))
+		g.POST("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, serverImageHandler(k, uploadServerImage))
+		g.DELETE("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, serverImageHandler(k, deleteServerImage))
 		g.OPTIONS("/:serverId/"+string(k), response.CreateOptions("GET", "POST", "DELETE"))
+	}
+}
+
+// serverImageHandler binds an image handler to the banner or icon slot.
+func serverImageHandler(kind identity.ImageKind, handler func(*gin.Context, identity.ImageKind)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		handler(c, kind)
 	}
 }
 
