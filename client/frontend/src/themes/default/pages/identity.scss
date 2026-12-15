@@ -135,7 +135,11 @@
 
 .identity-slug {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
+  .identity-row-text {
+    flex: none;
+  }
 }
 
 .identity-slug-controls {
@@ -259,4 +263,12 @@ html[dir="rtl"] .identity-row-actions {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.identity-row-actions, .identity-slug-controls {
+  .button {
+    flex: none;
+    width: auto;
+    margin: 0;
+  }
 }
