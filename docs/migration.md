@@ -175,8 +175,10 @@ config.
 
 ```sh
 go test ./backup/ ./cmd/ ./config/     # Linux only: run in Docker on macOS
-scripts/test/run-migration-test.sh     # shellcheck + end-to-end test in debian:bookworm
+scripts/test/run-migration-test.sh     # shellcheck + quick test with a fake systemctl
+make test-migration                    # upstream PufferPanel .deb -> Fugu .deb -> rollback,
+                                       # real systemd, debian:bookworm and ubuntu:24.04
 ```
 
-See [`scripts/README.md`](../scripts/README.md) for what the end-to-end test
-covers.
+See [`scripts/README.md`](../scripts/README.md) for what the end-to-end tests
+cover.
