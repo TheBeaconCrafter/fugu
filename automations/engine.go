@@ -641,9 +641,16 @@ func (e *Engine) end(st *runState, ar *activeRun) {
 	default:
 		st.run.Status = models.AutomationStatusSucceeded
 		for _, ts := range st.targets {
-			if ts.failed {
-				st.run.Status = models.AutomationStatusFailed
-				st.run.Error = "one or more servers failed"
+			if !ts.failed || st.run.Status == models.AutomationStatusFailed {
+				continue
+			}
+			st.run.Status = models.AutomationStatusFailed
+			st.run.Error = "one or more servers failed"
+			for _, rec := range ts.steps {
+				if rec.Status == models.AutomationStatusFailed && !rec.Continued {
+					st.run.Error = truncate(fmt.Sprintf("%s: step %d failed: %s", ts.target.Name, rec.StepIndex+1, rec.Error), 1000)
+					break
+				}
 			}
 		}
 		if len(st.targets) > 0 {
@@ -802,4 +809,11 @@ func (e *Engine) runNested(sc *StepContext, id uint, currentTarget bool) error {
 		return fmt.Errorf("automation %q %s: %s", child.Name, st.run.Status, st.run.Error)
 	}
 	return nil
+}
+
+func truncate(s string, max int) string {
+	if len(s) > max {
+		return s[:max]
+	}
+	return s
 }
