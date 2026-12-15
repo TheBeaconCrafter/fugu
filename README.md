@@ -65,7 +65,7 @@ go build -o fugu ./cmd
 
 # 3. Create the database and an admin user, then start the panel
 ./fugu db upgrade
-./fugu user add
+./fugu user add --admin   # prompts for anything not given via --name/--email/--password
 ./fugu run
 ```
 
