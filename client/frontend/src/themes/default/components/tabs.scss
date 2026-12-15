@@ -2,7 +2,9 @@
 @use '../icons' as *;
 
 .tabs {
-  max-width: calc(100vw - 4em);
+  // the bar scrolls inside its own column; never narrower than the page
+  max-width: 100%;
+  min-width: 0;
   position: relative;
 
   .scroll-left {
