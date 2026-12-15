@@ -224,9 +224,6 @@
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background-color: var(--surface-inset);
-  @include breakpoint-only(xs) {
-    display: none;
-  }
 }
 
 .icon-toggle {
