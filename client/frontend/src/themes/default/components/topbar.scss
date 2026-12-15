@@ -122,6 +122,9 @@
     min-width: 2.25rem;
     transition: flex-basis var(--duration-normal) var(--ease-standard);
     --text-field-base-size: 0.875rem;
+    .input-field-wrapper {
+      margin: 0;
+    }
     .input-field-wrapper .input-field {
       margin: 0;
       height: 2.25rem;
@@ -146,7 +149,10 @@
       // the label acts as a placeholder here, it does not float
       label, .icon.pre ~ label {
         top: 50%;
+        bottom: auto;
+        right: auto;
         left: 2.6rem;
+        font-weight: var(--weight-regular);
         margin: 0;
         transform: translateY(-50%);
         color: var(--fg-subtle);

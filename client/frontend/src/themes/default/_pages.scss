@@ -633,8 +633,9 @@
     flex: 1;
     min-width: 0;
   }
+  // line up with the box of a labelled field (label space, see text-field.scss)
   > .button.icon {
-    margin-top: calc(12px + 0.4rem);
+    margin: 1.375rem 0 0;
   }
 }
 

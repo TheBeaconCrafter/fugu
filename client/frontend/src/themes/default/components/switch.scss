@@ -1,111 +1,122 @@
 @use '../mixins' as *;
 
+// Toggle.vue: label.switch-wrapper > input + span.switch + .label + .hint
+// A 32x18 track on the left, the label and its hint in a column next to it.
+
 .switch-wrapper {
   @include clickable;
   position: relative;
-  display: block;
-  margin-bottom: 0.5em;
-
-  .switch {
-    position: absolute;
-  }
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: start;
+  margin: 0 0 var(--space-4);
 
   input {
+    position: absolute;
     opacity: 0;
     width: 0;
     height: 0;
   }
 
-  .switch:before {
-    content: '';
-    margin-top: 12px;
-    margin-bottom: 12px;
+  .switch {
+    grid-column: 1;
+    grid-row: 1 / span 2;
     position: relative;
-    display: inline-block;
-    width: 3em;
-    height: 1.6em;
-    background-color: var(--surface-inset);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
-    transition: background-color var(--duration-normal) var(--ease-standard), box-shadow var(--duration-normal) var(--ease-standard);
-    border-radius: 0.8em;
+    width: 2rem;
+    height: 1.125rem;
+    margin-top: 1px;
   }
 
-  .switch:after {
-    box-shadow: var(--shadow-sm);
-    position: absolute;
+  .switch::before {
     content: '';
-    height: 1.4em;
-    width: 1.4em;
-    background-color: #fff;
-    transition: transform var(--duration-normal) var(--ease-out);
+    position: absolute;
+    inset: 0;
+    background-color: color-mix(in srgb, var(--fg) 20%, transparent);
+    box-shadow: none;
+    border-radius: var(--radius-full);
+    transition: background-color var(--duration-normal) var(--ease-standard), box-shadow var(--duration-normal) var(--ease-standard);
+  }
+
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.125rem - 4px);
+    height: calc(1.125rem - 4px);
     border-radius: 50%;
-    top: calc(12px + 0.1em);
-    left: 0.2em;
+    background-color: #fff;
+    box-shadow: var(--shadow-xs);
+    transition: transform var(--duration-normal) var(--ease-out);
   }
 
   .switch.disabled {
-    cursor: unset;
+    cursor: not-allowed;
     opacity: 0.5;
   }
 
-  input:checked + .switch:before {
+  input:checked + .switch::before {
     background-color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
 
-  input:focus-visible + .switch:before {
+  input:focus-visible + .switch::before {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
-  input:checked + .switch:after {
-    transform: translateX(1.3em);
+  input:checked + .switch::after {
+    transform: translateX(0.875rem);
   }
 
   .label {
-    line-height: 1.6em;
-    margin-left: 4em;
-    margin-right: .5em;
-    top: -0.5em;
-    position: relative;
+    grid-column: 2;
+    font-size: var(--text-base);
+    font-weight: var(--weight-medium);
+    line-height: 1.25rem;
+    color: var(--fg);
   }
 
   .hint {
-    display: block;
-    margin-left: 4em;
-    margin-right: .5em;
-    margin-bottom: 12px;
+    grid-column: 2;
+    margin-top: 2px;
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+    color: var(--fg-muted);
     p {
       margin: 0;
-      color: var(--text-disabled);
+      color: inherit;
     }
   }
 }
 
 @include high-contrast-mode {
-  .switch:before {
-    background-color: var(--background);
-    border: 3px solid var(--text);
-    width: calc(3em - 6px);
-    height: calc(1.6em - 6px);
-  }
-
-  .switch:after {
-    box-shadow: none;
-  }
-
-  input:checked + .switch:before {
-    background-color: var(--background);
-  }
-
-  .switch:after {
-    background-color: var(--text);
+  .switch-wrapper {
+    .switch::before {
+      background-color: var(--background);
+      box-shadow: inset 0 0 0 2px var(--text);
+    }
+    .switch::after {
+      box-shadow: none;
+      background-color: var(--text);
+    }
+    input:checked + .switch::before {
+      background-color: var(--background);
+      box-shadow: inset 0 0 0 2px var(--accent);
+    }
+    input:checked + .switch::after {
+      background-color: var(--accent);
+    }
   }
 }
 
-html[dir="rtl"] {
-  .switch-wrapper .label, .switch-wrapper .hint {
-    margin-left: .5em;
-    margin-right: 4em;
+html[dir="rtl"] .switch-wrapper {
+  .switch::after {
+    left: auto;
+    right: 2px;
+  }
+  input:checked + .switch::after {
+    transform: translateX(-0.875rem);
   }
 }
