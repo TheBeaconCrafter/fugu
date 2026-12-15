@@ -12,20 +12,27 @@ keep working; they show up as **limited** (see [Older nodes](#older-nodes)).
 
 - **`/status`**, sidebar entry *Status* under *Overview*, hotkey `g h`. Only
   listed for users with `status.view` (admins have it through `admin`).
-- Header: what needs attention (nodes offline, servers crashed, nodes without
-  live data) or "All nodes answer", when the data was fetched, the panel
-  version and uptime, and a refresh button.
-- One row of figures: servers (running · stopped, plus installing, crashed
-  and unknown when there are any), nodes online, players online (a dash when
-  no server reports players), users, backups running, automation runs queued
-  or running.
-- *Nodes* table: state badge (the tooltip has the error or the response time),
-  version · OS · architecture, CPU (tooltip: cores and load), memory and disk
-  used / total with a bar, running / total servers, host uptime.
-- *Servers* table: filter by text (name, type, id, node) and by state (all,
-  running, stopped, needs attention = crashed or unknown); every column sorts
-  (state sorts by urgency, missing values always last). Players show as
+- Header: panel version and uptime, users, backups running, automation runs,
+  when the data was fetched, and a refresh button.
+- Summary strip: servers running / total, nodes online / total (red when one
+  is missing), players online with a small trend line, and the panel host's
+  CPU and memory.
+- *Needs attention*, shown only when something is wrong: nodes offline, servers
+  crashed, disks at 90 % or more (red from 97 %), memory at 95 % or more,
+  servers above 90 % CPU, and nodes without live data (limited). Errors come
+  first. Nothing is shown when all is well.
+- *Nodes*: one row per node with a CPU trend line, memory and disk bars,
+  running / total servers and players. Offline and limited nodes say why on
+  the same line (the reason is left out on phones, where the attention list
+  carries it).
+- *Servers*: one table with three views: *Running* (default, busiest first),
+  *Needs attention* (crashed, unknown, installing or above 90 % CPU, most
+  urgent first) and *All* (by name). A text filter matches name, type, id
+  and node; every column sorts (missing values always last). The first 8
+  rows are shown, with "Show all N" for the rest. Players show as
   `online / max`.
+- The trend lines are kept in the browser from the last 40 refreshes; they
+  start empty when the page opens and cost no extra request.
 - The page refreshes every 15 seconds **only while the tab is visible**; a tab
   that comes back after a while refreshes at once. A failed refresh keeps the
   last data and says so in the header.

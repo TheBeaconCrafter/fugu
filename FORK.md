@@ -396,11 +396,12 @@ add a note saying so.
 
 ### Status page
 
-- New admin page `/status` (sidebar *Overview*, hotkey `g h`) with every
-  node (state, version, host CPU/memory/disk, servers running) and every
-  server (state, CPU, memory, players, uptime), totals and a sortable,
-  filterable server table; refreshes every 15 s only while visible
-  (`views/Status.vue`, `utils/status.js`). See `docs/features/status.md`.
+- New admin page `/status` (sidebar *Overview*, hotkey `g h`): a summary
+  strip, a "needs attention" list shown only when a node is offline, a server
+  crashed or a disk, memory or CPU runs high, one row per node with trend
+  line and bars, and a sortable server table that defaults to running
+  servers; refreshes every 15 s only while visible (`views/Status.vue`,
+  `utils/status.js`). See `docs/features/status.md`.
 - New panel endpoint `GET /api/status` behind the new global scope
   `status.view`, and new daemon endpoint `GET /daemon/overview` (node token,
   feature flag `fugu-overview`). The panel asks each node once, concurrently,
