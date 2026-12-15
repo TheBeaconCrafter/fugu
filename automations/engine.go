@@ -429,14 +429,16 @@ func (e *Engine) Wait(ctx context.Context, runId string) error {
 	}
 }
 
-// Trigger starts a run of an automation. It returns once the run is recorded (queued); execution happens in
-// the background. ErrAutomationRunning is returned when the automation is already active and does not allow
+// Trigger starts a run of an automation. It returns a copy of the run record as it was queued; execution
+// happens in the background. ErrAutomationRunning is returned when the automation is already active and does not allow
 // overlapping runs.
 func (e *Engine) Trigger(a *models.Automation, req RunRequest) (*models.AutomationRun, error) {
 	st, ar, err := e.begin(a, req, e.rootCtx, true)
 	if err != nil {
 		return nil, err
 	}
+	//the run record keeps changing in the background, callers get the state it was queued with
+	queued := *st.run
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
@@ -450,7 +452,7 @@ func (e *Engine) Trigger(a *models.Automation, req RunRequest) (*models.Automati
 		defer func() { <-e.sem }()
 		e.execute(st)
 	}()
-	return st.run, nil
+	return &queued, nil
 }
 
 // begin registers and records a new run.
