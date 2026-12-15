@@ -315,3 +315,99 @@ func TestUniqueArchivePath(t *testing.T) {
 		writeFile(t, p, "", 0600)
 	}
 }
+
+// freshPackageInstall mimics what installing the fugu .deb leaves behind: the packaged
+// config.json, an initialised (empty) database, empty folders and skeleton dotfiles.
+func freshPackageInstall(t *testing.T, e *migrateEnv) {
+	t.Helper()
+	dbPath := filepath.Join(e.opts.ToRoot, "database.db")
+	writeFile(t, e.opts.ToConfig, `{"logs":"`+e.opts.ToLogs+`","panel":{"database":{"dialect":"sqlite3","url":"file:`+dbPath+`?cache=shared"},"web":{"files":"`+e.opts.ToWeb+`"}},"daemon":{"data":{"root":"`+e.opts.ToRoot+`"}},"web":{"host":"0.0.0.0:8080"}}`, 0644)
+	if err := os.MkdirAll(filepath.Join(e.opts.ToRoot, "binaries"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	l, err := LoadLayout(e.opts.ToConfig, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := OpenDatabase(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := UpgradeDatabase(db, "sqlite3"); err != nil {
+		t.Fatal(err)
+	}
+	CloseDatabase(db)
+	skelDir = filepath.Join(e.dst, "skel")
+	t.Cleanup(func() { skelDir = "/etc/skel" })
+	writeFile(t, filepath.Join(skelDir, ".profile"), "# profile\n", 0644)
+	writeFile(t, filepath.Join(e.opts.ToRoot, ".profile"), "# profile\n", 0644)
+}
+
+func TestMigrateOverFreshPackageInstall(t *testing.T) {
+	e := newMigrateEnv(t)
+	freshPackageInstall(t, e)
+
+	dry := e.opts
+	dry.DryRun = true
+	rep, err := Migrate(dry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.ReplacedPristine || len(rep.Warnings) > 1 {
+		t.Fatalf("dry run should accept the fresh install: %+v", rep)
+	}
+
+	rep, err = Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.ReplacedPristine || rep.Restore.SafetyBackup == "" {
+		t.Fatalf("expected replacement with safety backup: %+v", rep)
+	}
+	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "servers", "abcd1234", "server.properties")), "motd=hello\n")
+	if dbCounts(t, e.opts.ToConfig)["users"] != 1 {
+		t.Fatal("users not migrated")
+	}
+}
+
+func TestPristineDetection(t *testing.T) {
+	tests := []struct {
+		name   string
+		mutate func(t *testing.T, e *migrateEnv)
+	}{
+		{"config with session key", func(t *testing.T, e *migrateEnv) {
+			cfg, _ := ParseConfig([]byte(readFile(t, e.opts.ToConfig)))
+			cfg.Set("panel.sessionKey", "abc")
+			b, _ := cfg.Marshal()
+			writeFile(t, e.opts.ToConfig, string(b), 0644)
+		}},
+		{"extra file", func(t *testing.T, e *migrateEnv) {
+			writeFile(t, filepath.Join(e.opts.ToRoot, "servers", "x.json"), "{}", 0644)
+		}},
+		{"modified skeleton file", func(t *testing.T, e *migrateEnv) {
+			writeFile(t, filepath.Join(e.opts.ToRoot, ".profile"), "# mine\n", 0644)
+		}},
+		{"database with a user", func(t *testing.T, e *migrateEnv) {
+			l, _ := LoadLayout(e.opts.ToConfig, "")
+			db, err := OpenDatabase(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer CloseDatabase(db)
+			if err := db.Exec("INSERT INTO users (username, email, password, otp_active, allow_passwordless_login) VALUES ('someone', 's@x.y', 'x', 0, 0)").Error; err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newMigrateEnv(t)
+			freshPackageInstall(t, e)
+			tt.mutate(t, e)
+			_, err := Migrate(e.opts)
+			if !errors.Is(err, ErrTargetNotEmpty) {
+				t.Fatalf("expected ErrTargetNotEmpty, got %v", err)
+			}
+		})
+	}
+}

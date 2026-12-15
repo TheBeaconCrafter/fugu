@@ -341,7 +341,8 @@ func DatabaseHasData(db *gorm.DB) (bool, error) {
 		return false, err
 	}
 	for _, t := range tables {
-		if seedTables[t] {
+		// sqlite_sequence and friends are internal bookkeeping
+		if seedTables[t] || strings.HasPrefix(t, "sqlite_") {
 			continue
 		}
 		var n int64

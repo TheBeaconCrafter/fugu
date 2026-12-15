@@ -84,6 +84,8 @@ type MigrateReport struct {
 	Restore          *RestoreResult
 	Plan             *RestorePlan
 	DBUpgraded       bool
+	// ReplacedPristine is set when the target only held a fresh package install.
+	ReplacedPristine bool
 	StatePath        string
 	State            *MigrationState
 	Warnings         []string
@@ -293,24 +295,31 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		Log:             o.Log,
 	}
 
+	// preview the restore (cheap, reads only the config) to detect a non-empty target
+	m, err := PlanBackup(createOpts)
+	if err != nil {
+		return rep, err
+	}
+	m.ConfigPath, m.BaseDir, m.DataRoot = src.ConfigPath, src.BaseDir, src.DataRoot
+	raw, err := os.ReadFile(src.ConfigPath)
+	if err != nil {
+		return rep, err
+	}
+	preview, err := BuildRestorePlan(&VerifyResult{Manifest: m, ConfigData: raw}, restoreOpts)
+	if err != nil {
+		return rep, err
+	}
+	if len(preview.Conflicts) > 0 && !restoreOpts.Force && pristineTarget(preview) {
+		o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
+		rep.ReplacedPristine = true
+		restoreOpts.Force = true
+	}
+
 	if o.DryRun {
-		m, err := PlanBackup(createOpts)
-		if err != nil {
-			return rep, err
-		}
-		m.ConfigPath, m.BaseDir, m.DataRoot = src.ConfigPath, src.BaseDir, src.DataRoot
-		raw, err := os.ReadFile(src.ConfigPath)
-		if err != nil {
-			return rep, err
-		}
-		plan, err := BuildRestorePlan(&VerifyResult{Manifest: m, ConfigData: raw}, restoreOpts)
-		if err != nil {
-			return rep, err
-		}
-		rep.Plan = plan
+		rep.Plan = preview
 		rep.Backup = filepath.Join(o.BackupDir, "pufferpanel-pre-fugu-<timestamp>.tar.gz")
-		if len(plan.Conflicts) > 0 && !restoreOpts.Force {
-			warn("target is not empty: %s (would need --force; a safety backup would be taken)", strings.Join(plan.Conflicts, ", "))
+		if len(preview.Conflicts) > 0 && !restoreOpts.Force {
+			warn("target is not empty: %s (would need --force; a safety backup would be taken)", strings.Join(preview.Conflicts, ", "))
 		}
 		return rep, nil
 	}
@@ -446,6 +455,9 @@ func (r *MigrateReport) Text() string {
 			}
 		}
 	}
+	if r.ReplacedPristine {
+		p("  the default files of the fresh Fugu package install were replaced")
+	}
 	if r.DBUpgraded {
 		p("  database migrations applied")
 	}
@@ -487,4 +499,111 @@ func firstNonEmpty(s ...string) string {
 		}
 	}
 	return ""
+}
+
+// pristineTarget reports whether every conflicting path of plan only holds what a fresh
+// install of the fugu package creates: the packaged config.json (no keys generated yet), a
+// sqlite database without user data, empty folders and copies of /etc/skel files.
+func pristineTarget(plan *RestorePlan) bool {
+	l := plan.Layout
+	if l == nil {
+		return false
+	}
+	for _, c := range plan.Conflicts {
+		switch {
+		case c == "database":
+			return false
+		case c == plan.ConfigPath:
+			if !pristineConfig(c) {
+				return false
+			}
+		case l.SQLitePath != "" && c == l.SQLitePath:
+			if !pristineSQLite(l) {
+				return false
+			}
+		default:
+			if !pristineDir(c, l) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func pristineConfig(p string) bool {
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return false
+	}
+	cfg, err := ParseConfig(data)
+	if err != nil {
+		return false
+	}
+	for _, k := range []string{"panel.sessionKey", "panel.token", "daemon.auth.clientId", "daemon.auth.clientSecret"} {
+		if cfg.GetString(k) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func pristineSQLite(l *Layout) bool {
+	if _, err := os.Stat(l.SQLitePath); os.IsNotExist(err) {
+		return true
+	}
+	db, err := OpenDatabase(l)
+	if err != nil {
+		return false
+	}
+	defer CloseDatabase(db)
+	hasData, err := DatabaseHasData(db)
+	return err == nil && !hasData
+}
+
+func pristineDir(dir string, l *Layout) bool {
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() {
+		return false
+	}
+	sqliteChecked := false
+	ok := true
+	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		if l.SQLitePath != "" && strings.HasPrefix(p, l.SQLitePath) {
+			switch strings.TrimPrefix(p, l.SQLitePath) {
+			case "", "-wal", "-shm", "-journal":
+				if !sqliteChecked {
+					sqliteChecked = true
+					if !pristineSQLite(l) {
+						ok = false
+						return filepath.SkipAll
+					}
+				}
+				return nil
+			}
+		}
+		if filepath.Dir(p) == dir && d.Type().IsRegular() && sameAsSkel(p) {
+			return nil
+		}
+		ok = false
+		return filepath.SkipAll
+	})
+	return err == nil && ok
+}
+
+// skelDir is where useradd takes the home directory skeleton from.
+var skelDir = "/etc/skel"
+
+func sameAsSkel(p string) bool {
+	want, err := os.ReadFile(filepath.Join(skelDir, filepath.Base(p)))
+	if err != nil {
+		return false
+	}
+	got, err := os.ReadFile(p)
+	return err == nil && string(got) == string(want)
 }
