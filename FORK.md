@@ -140,6 +140,7 @@ add a note saying so.
   now" and a job history with restore. `/backups` (sidebar entry for
   `backups.targets.view`) manages targets with a test-connection button,
   the panel backup schedule with downloads, and the history of all jobs.
+  Frontend only. Merged into `v3` on 2026-12-15.
 
 ### Compatibility tests
 
@@ -309,7 +310,8 @@ add a note saying so.
   forms generated from each step's JSON schema, variable picker), trigger
   editor with cron presets, a readable description and the next fire times,
   target picker, "New from template" (e.g. "Restart with warning"), a run now
-  dialog and a live run view per target server with step status and logs.
+  dialog and a live run view per target server with step status and logs. Frontend
+  only. Merged into `v3` on 2026-12-15.
 
 ### BeaconLabs integration
 
