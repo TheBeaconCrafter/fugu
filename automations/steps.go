@@ -917,3 +917,18 @@ func RequiredScopes(steps []models.AutomationStep) []*scopes.Scope {
 	}
 	return res
 }
+
+// NestedAutomationIDs returns, per step, the automation a "run automation" step runs (0 for other steps).
+func NestedAutomationIDs(steps []models.AutomationStep) []uint {
+	res := make([]uint, len(steps))
+	for i, s := range steps {
+		if s.Type != StepRunAutomation {
+			continue
+		}
+		p := &runAutomationParams{}
+		if decodeParams(s.Params, p) == nil {
+			res[i] = p.AutomationID
+		}
+	}
+	return res
+}
