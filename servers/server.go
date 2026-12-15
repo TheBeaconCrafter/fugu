@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -122,6 +123,11 @@ func processStats() {
 func SendStatsForServers() {
 	var wg sync.WaitGroup
 	for _, v := range allServers {
+		//collecting stats is expensive (docker stats takes about a second per container), and only websocket
+		//listeners get these, the stats endpoint collects on demand
+		if tracker := v.GetEnvironment().GetStatsTracker(); tracker == nil || !tracker.HasListeners() {
+			continue
+		}
 		wg.Add(1)
 		go func(p *Server) {
 			defer wg.Done()
@@ -601,42 +607,7 @@ func (p *Server) GetItem(name string) (*FileData, error) {
 	}
 
 	if info.IsDir() {
-		fileList, _ := p.GetFileServer().ReadDir(name)
-		var fileNames []pufferpanel.FileDesc
-		offset := 0
-		if name == "" || name == "." || name == "/" {
-			fileNames = make([]pufferpanel.FileDesc, len(fileList))
-		} else {
-			fileNames = make([]pufferpanel.FileDesc, len(fileList)+1)
-			fileNames[0] = pufferpanel.FileDesc{
-				Name: "..",
-				File: false,
-			}
-			offset = 1
-		}
-
-		//validate any symlinks are valid
-
-		for i, file := range fileList {
-			newFile := pufferpanel.FileDesc{
-				Name: file.Name(),
-				File: !file.IsDir(),
-			}
-
-			if !file.IsDir() && file.Type()&os.ModeSymlink == 0 {
-				infoData, err := p.GetFileServer().Stat(filepath.Join(name, file.Name()))
-				if err != nil {
-					continue
-				}
-				newFile.Size = infoData.Size()
-				newFile.Modified = infoData.ModTime().Unix()
-				newFile.Extension = filepath.Ext(file.Name())
-			}
-
-			fileNames[i+offset] = newFile
-		}
-
-		return &FileData{FileList: fileNames}, nil
+		return &FileData{FileList: listDirectory(p.GetFileServer(), name)}, nil
 	} else {
 		file, err := p.GetFileServer().Open(name)
 		if err != nil {
@@ -644,6 +615,60 @@ func (p *Server) GetItem(name string) (*FileData, error) {
 		}
 		return &FileData{Contents: file, ContentLength: info.Size(), Name: info.Name()}, nil
 	}
+}
+
+// dirStatter is implemented by file servers that can list a directory together with the entries' file info.
+type dirStatter interface {
+	ReadDirStat(name string) ([]fs.FileInfo, error)
+}
+
+// listDirectory builds the file manager listing of a directory. Regular files include size, modification time
+// and extension; directories and symlinks only their name. Entries that cannot be stat'ed are left out.
+func listDirectory(fileServer files.FileServer, name string) []pufferpanel.FileDesc {
+	var fileNames []pufferpanel.FileDesc
+	if name == "" || name == "." || name == "/" {
+		fileNames = make([]pufferpanel.FileDesc, 0)
+	} else {
+		fileNames = []pufferpanel.FileDesc{{Name: "..", File: false}}
+	}
+
+	if statter, ok := fileServer.(dirStatter); ok {
+		infos, _ := statter.ReadDirStat(name)
+		for _, info := range infos {
+			newFile := pufferpanel.FileDesc{
+				Name: info.Name(),
+				File: !info.IsDir(),
+			}
+			if !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+				newFile.Size = info.Size()
+				newFile.Modified = info.ModTime().Unix()
+				newFile.Extension = filepath.Ext(info.Name())
+			}
+			fileNames = append(fileNames, newFile)
+		}
+		return fileNames
+	}
+
+	fileList, _ := fileServer.ReadDir(name)
+	for _, file := range fileList {
+		newFile := pufferpanel.FileDesc{
+			Name: file.Name(),
+			File: !file.IsDir(),
+		}
+
+		if !file.IsDir() && file.Type()&os.ModeSymlink == 0 {
+			infoData, err := fileServer.Stat(filepath.Join(name, file.Name()))
+			if err != nil {
+				continue
+			}
+			newFile.Size = infoData.Size()
+			newFile.Modified = infoData.ModTime().Unix()
+			newFile.Extension = filepath.Ext(file.Name())
+		}
+
+		fileNames = append(fileNames, newFile)
+	}
+	return fileNames
 }
 
 func (p *Server) ArchiveItems(sourceFiles []string, destination string) error {

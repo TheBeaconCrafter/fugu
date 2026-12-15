@@ -421,3 +421,57 @@ func TestLoadFromFolder(t *testing.T) {
 		return
 	}
 }
+
+// hiddenStatter hides ReadDirStat so listDirectory takes its fallback path.
+type hiddenStatter struct {
+	files.FileServer
+}
+
+func TestListDirectory(t *testing.T) {
+	root := t.TempDir()
+	fileServer, err := files.NewFileServer(root, 0, 0, false)
+	if !assert.NoError(t, err) {
+		return
+	}
+	t.Cleanup(func() { _ = fileServer.Close() })
+
+	assert.NoError(t, os.MkdirAll(filepath.Join(root, "sub", "folder"), 0755))
+	assert.NoError(t, os.WriteFile(filepath.Join(root, "sub", "server.properties"), []byte("motd=hi"), 0644))
+	assert.NoError(t, os.Symlink("server.properties", filepath.Join(root, "sub", "link")))
+	assert.NoError(t, os.WriteFile(filepath.Join(root, "top.jar"), []byte("jar"), 0644))
+
+	byName := func(list []pufferpanel.FileDesc) map[string]pufferpanel.FileDesc {
+		result := map[string]pufferpanel.FileDesc{}
+		for _, v := range list {
+			result[v.Name] = v
+		}
+		return result
+	}
+
+	for name, fs := range map[string]files.FileServer{"ReadDirStat": fileServer, "fallback": &hiddenStatter{fileServer}} {
+		t.Run(name, func(t *testing.T) {
+			sub := listDirectory(fs, "sub")
+			if !assert.Len(t, sub, 4) {
+				return
+			}
+			assert.Equal(t, pufferpanel.FileDesc{Name: "..", File: false}, sub[0], "subfolders start with ..")
+			entries := byName(sub)
+			assert.Equal(t, pufferpanel.FileDesc{Name: "folder", File: false}, entries["folder"])
+			assert.Equal(t, pufferpanel.FileDesc{Name: "link", File: true}, entries["link"])
+			props := entries["server.properties"]
+			assert.True(t, props.File)
+			assert.Equal(t, int64(7), props.Size)
+			assert.Equal(t, ".properties", props.Extension)
+			assert.NotZero(t, props.Modified)
+
+			for _, rootName := range []string{"", ".", "/"} {
+				top := listDirectory(fs, rootName)
+				assert.Len(t, top, 2, "root %q has no ..", rootName)
+				assert.Equal(t, int64(3), byName(top)["top.jar"].Size)
+			}
+
+			missing := listDirectory(fs, "missing")
+			assert.Equal(t, []pufferpanel.FileDesc{{Name: ".."}}, missing)
+		})
+	}
+}

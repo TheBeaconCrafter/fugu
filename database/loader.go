@@ -13,6 +13,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 	"log"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -131,8 +132,50 @@ func GetConnectionString() string {
 		connString = addConnectionSetting(connString, "_journal_mode=WAL")
 		connString = addConnectionSetting(connString, "_busy_timeout=5000")
 		connString = addConnectionSetting(connString, "_tx_lock=immediate")
+		// In WAL mode, synchronous=NORMAL cannot corrupt the database (a power loss may only roll back the most
+		// recently committed transactions) and avoids an fsync on every commit. Only apply it when we are in WAL
+		// mode and the admin has not chosen a synchronous mode themselves.
+		if !hasConnectionSetting(connString, "_synchronous", "_sync") && isWalMode(connString) {
+			connString = addConnectionSetting(connString, "_synchronous=NORMAL")
+		}
 	}
 	return connString
+}
+
+// connectionSettings returns the query parameters of a DSN (the part after the first "?").
+func connectionSettings(connString string) url.Values {
+	_, query, found := strings.Cut(connString, "?")
+	if !found {
+		return url.Values{}
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return url.Values{}
+	}
+	return values
+}
+
+// hasConnectionSetting reports if any of the given keys are set in the DSN.
+func hasConnectionSetting(connString string, keys ...string) bool {
+	values := connectionSettings(connString)
+	for _, k := range keys {
+		if values.Has(k) {
+			return true
+		}
+	}
+	return false
+}
+
+// isWalMode reports if the sqlite DSN will open the database in WAL mode.
+// The sqlite driver prefers the alias _journal over _journal_mode, and the first value of a key wins.
+func isWalMode(connString string) bool {
+	values := connectionSettings(connString)
+	for _, k := range []string{"_journal", "_journal_mode"} {
+		if values.Has(k) {
+			return strings.EqualFold(values.Get(k), "WAL")
+		}
+	}
+	return false
 }
 
 func addConnectionSetting(connString, setting string) string {

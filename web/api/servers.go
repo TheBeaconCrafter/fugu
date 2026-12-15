@@ -231,22 +231,11 @@ func searchServers(c *gin.Context) {
 
 	data := models.RemoveServerPrivateInfoFromAll(models.FromServers(results))
 
+	//perms already holds every permission set of the user (global and per server), so there is no need to
+	//query the database again for each server in the page
+	canGetStatus := serverStatusChecker(perms)
 	for _, v := range data {
-		if isAdmin {
-			v.CanGetStatus = true
-			continue
-		}
-
-		serverPerms, _ := ps.GetForUserAndServer(user.ID, v.Identifier)
-		for _, p := range append(perms, serverPerms) {
-			if p == nil {
-				continue
-			}
-			if scopes.ContainsScope(p.Scopes, scopes.ScopeServerStatus) {
-				v.CanGetStatus = true
-				break
-			}
-		}
+		v.CanGetStatus = isAdmin || canGetStatus(v.Identifier)
 	}
 
 	c.JSON(http.StatusOK, &models.ServerSearchResponse{
@@ -258,6 +247,27 @@ func searchServers(c *gin.Context) {
 			Total:   total,
 		}},
 	})
+}
+
+// serverStatusChecker returns a function that reports if a user with the given permission sets may get the
+// status of a server. Global permission sets apply to every server, server permission sets only to their own
+// server, the same rules HasPermission applies.
+func serverStatusChecker(perms []*models.Permissions) func(serverId string) bool {
+	global := false
+	servers := make(map[string]bool)
+	for _, p := range perms {
+		if p == nil || !scopes.ContainsScope(p.Scopes, scopes.ScopeServerStatus) {
+			continue
+		}
+		if p.ServerIdentifier == nil || *p.ServerIdentifier == "" {
+			global = true
+		} else {
+			servers[*p.ServerIdentifier] = true
+		}
+	}
+	return func(serverId string) bool {
+		return global || servers[serverId]
+	}
 }
 
 // @Summary Get a server

@@ -131,10 +131,14 @@ func Download(downloadUrl, hash string, algorithm crypto.Hash, cache bool, env *
 		defer utils.Close(f)
 
 		toReturn, err := files.CacheFS.Open(localPath)
+		if err != nil {
+			logging.Info.Printf("Failed opening cached file despite it existing: %s", err)
+			return downloadFile(downloadUrl)
+		}
 
 		h := algorithm.New()
 		if _, err := io.Copy(h, f); err != nil {
-			utils.Close(f)
+			utils.Close(toReturn)
 			logging.Info.Printf("Cached file is not readable, will download (%s)", localPath)
 			return downloadFile(downloadUrl)
 		}

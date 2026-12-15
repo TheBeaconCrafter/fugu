@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	"github.com/pufferpanel/pufferpanel/v3/client/frontend/dist"
@@ -119,61 +118,23 @@ func RegisterRoutes(e *gin.Engine) {
 			clientFiles = files.NewMergedFS(os.DirFS(config.WebRoot.Value()), clientFiles)
 		}
 
-		css := e.Group("/css")
-		{
-			css.Use(gzip.Gzip(gzip.DefaultCompression))
-			css.Use(setContentType("text/css"))
-			f, err := fs.Sub(clientFiles, "css")
+		//static files, see static.go for how these are cached and compressed
+		for _, v := range []struct {
+			folder      string
+			contentType string
+		}{
+			{folder: "css", contentType: "text/css"},
+			{folder: "fonts"},
+			{folder: "img"},
+			{folder: "js", contentType: "application/javascript"},
+			{folder: "wasm", contentType: "application/wasm"},
+			{folder: "theme", contentType: "application/x-tar"},
+		} {
+			f, err := fs.Sub(clientFiles, v.folder)
 			if err != nil {
 				panic(err)
 			}
-			css.StaticFS("", http.FS(f))
-		}
-		fonts := e.Group("/fonts")
-		{
-			fonts.Use(gzip.Gzip(gzip.DefaultCompression))
-			f, err := fs.Sub(clientFiles, "fonts")
-			if err != nil {
-				panic(err)
-			}
-			fonts.StaticFS("", http.FS(f))
-		}
-		img := e.Group("/img")
-		{
-			f, err := fs.Sub(clientFiles, "img")
-			if err != nil {
-				panic(err)
-			}
-			img.StaticFS("", http.FS(f))
-		}
-		js := e.Group("/js")
-		{
-			js.Use(gzip.Gzip(gzip.DefaultCompression))
-			js.Use(setContentType("application/javascript"))
-			f, err := fs.Sub(clientFiles, "js")
-			if err != nil {
-				panic(err)
-			}
-			js.StaticFS("", http.FS(f))
-		}
-		wasm := e.Group("/wasm")
-		{
-			wasm.Use(gzip.Gzip(gzip.DefaultCompression))
-			wasm.Use(setContentType("application/wasm"))
-			f, err := fs.Sub(clientFiles, "wasm")
-			if err != nil {
-				panic(err)
-			}
-			wasm.StaticFS("", http.FS(f))
-		}
-		theme := e.Group("/theme")
-		{
-			theme.Use(setContentType("application/x-tar"))
-			f, err := fs.Sub(clientFiles, "theme")
-			if err != nil {
-				panic(err)
-			}
-			theme.StaticFS("", http.FS(f))
+			newStaticHandler(f, v.contentType).register(e.Group("/" + v.folder))
 		}
 		e.StaticFileFS("/favicon.png", "favicon.png", http.FS(clientFiles))
 		e.StaticFileFS("/favicon.ico", "favicon.ico", http.FS(clientFiles))
@@ -226,10 +187,4 @@ func webManifest(c *gin.Context) {
 		"start_url":        "/servers",
 		"icons":            icons,
 	})
-}
-
-func setContentType(contentType string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Header("Content-Type", contentType)
-	}
 }
