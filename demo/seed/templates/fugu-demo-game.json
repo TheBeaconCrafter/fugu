@@ -1,0 +1,94 @@
+{
+  "type": "fugu-demo",
+  "display": "Fugu Demo Game Server",
+  "data": {
+    "motd": {
+      "type": "string",
+      "value": "Welcome to the reef!",
+      "display": "Message of the day",
+      "desc": "Printed by the fake server when it starts",
+      "required": true,
+      "userEdit": true
+    },
+    "maxplayers": {
+      "type": "integer",
+      "value": "8",
+      "display": "Max players",
+      "desc": "How many fake players may be online at once",
+      "required": true,
+      "userEdit": true
+    },
+    "world": {
+      "type": "string",
+      "value": "reef",
+      "display": "World name",
+      "desc": "Name of the (imaginary) world",
+      "required": true,
+      "userEdit": true
+    },
+    "ip": {
+      "type": "string",
+      "value": "0.0.0.0",
+      "display": "IP",
+      "desc": "Not used by the demo server, shown for realism",
+      "required": true
+    },
+    "port": {
+      "type": "integer",
+      "value": "27015",
+      "display": "Port",
+      "desc": "Not used by the demo server, it does not open any sockets",
+      "required": true
+    }
+  },
+  "groups": [
+    {
+      "display": "Gameplay",
+      "description": "Settings of the fake game",
+      "variables": ["motd", "maxplayers", "world"],
+      "order": 0
+    },
+    {
+      "display": "Network",
+      "description": "Purely cosmetic, nothing listens on this",
+      "variables": ["ip", "port"],
+      "order": 1
+    }
+  ],
+  "install": [
+    {
+      "type": "writefile",
+      "target": "README.txt",
+      "text": "This is a Fugu demo server. It needs no downloads; fugu-demo-server.sh is (re)written on every start.\n"
+    }
+  ],
+  "uninstall": [],
+  "run": {
+    "command": "bash fugu-demo-server.sh",
+    "stop": "stop",
+    "pre": [
+      {
+        "type": "writefile",
+        "target": "fugu-demo-server.sh",
+        "text": "@@FUGU_DEMO_SCRIPT@@"
+      }
+    ],
+    "post": [],
+    "environmentVars": {},
+    "autostart": false,
+    "autorecover": false,
+    "autorestart": false
+  },
+  "environment": {
+    "type": "standard"
+  },
+  "supportedEnvironments": [
+    {
+      "type": "standard"
+    }
+  ],
+  "requirements": {
+    "os": "linux",
+    "binaries": ["bash"]
+  }
+}
