@@ -68,3 +68,14 @@ type ServerFlags struct {
 type ServerBackupResponse struct {
 	BackupFileName string `json:"backupFileName"`
 } //@name ServerBackup
+
+// FileActionRequest is the body of POST /api/servers/{id}/file/{path}
+// (Fugu addition; upstream daemons answer that route with 501).
+// Action "move" moves or renames the file or folder at {path} to To, a path
+// relative to the server root. An existing target is only replaced when
+// Overwrite is set.
+type FileActionRequest struct {
+	Action    string `json:"action" enums:"move"`
+	To        string `json:"to"`
+	Overwrite bool   `json:"overwrite,omitempty"`
+} //@name FileActionRequest

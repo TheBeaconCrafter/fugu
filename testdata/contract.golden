@@ -45,6 +45,9 @@
 . ExecutionData.StdInConfig StdinConsoleConfiguration
 . ExecutionData.Variables map[string]interface{}
 . ExecutionData.WorkingDirectory string
+. FileActionRequest.Action string json:"action"
+. FileActionRequest.Overwrite bool json:"overwrite,omitempty"
+. FileActionRequest.To string json:"to"
 . FileDesc.Extension string json:"extension,omitempty"
 . FileDesc.File bool json:"isFile"
 . FileDesc.Modified int64 json:"modifyTime,omitempty"

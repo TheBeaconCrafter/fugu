@@ -82,7 +82,7 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		l.GET("/:serverId/file/*filename", middleware.ResolveServerNode, getFile)
 		l.PUT("/:serverId/file/*filename", middleware.ResolveServerNode, putFile)
 		l.DELETE("/:serverId/file/*filename", middleware.ResolveServerNode, deleteFile)
-		l.POST("/:serverId/file/*filename", middleware.ResolveServerNode, response.NotImplemented)
+		l.POST("/:serverId/file/*filename", middleware.ResolveServerNode, postFile)
 		l.OPTIONS("/:serverId/file/*filename", response.CreateOptions("GET", "PUT", "DELETE", "POST"))
 
 		l.GET("/:serverId/console", middleware.ResolveServerNode, getLogs)
