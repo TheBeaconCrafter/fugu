@@ -24,6 +24,7 @@ const page = ref(1)
 const total = ref(0)
 const status = ref('')
 let timer = null
+let unmounted = false
 
 const STATUSES = ['', 'running', 'succeeded', 'failed', 'cancelled']
 
@@ -44,13 +45,17 @@ async function load() {
 
 function schedule() {
   clearTimeout(timer)
+  if (unmounted) return
   if ((runs.value || []).some(r => isRunActive(r.status))) timer = setTimeout(load, 3000)
 }
 
 watch(() => props.refreshKey, () => load())
 watch(status, () => { page.value = 1; load() })
 onMounted(load)
-onUnmounted(() => clearTimeout(timer))
+onUnmounted(() => {
+  unmounted = true
+  clearTimeout(timer)
+})
 
 function go(delta) {
   page.value += delta

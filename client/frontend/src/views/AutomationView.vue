@@ -23,12 +23,17 @@ const others = ref([])
 const runOpen = ref(false)
 const refreshKey = ref(0)
 let timer = null
+let unmounted = false
+const id = route.params.id
 
 const canEdit = computed(() => api.auth.hasScope('automations.edit'))
 const canRun = computed(() => api.auth.hasScope('automations.run'))
 
 async function load() {
-  automation.value = await api.automation.get(route.params.id)
+  if (unmounted) return
+  const a = await api.automation.get(id)
+  if (unmounted) return
+  automation.value = a
   if (pageTitle) pageTitle.value = automation.value.name
   clearTimeout(timer)
   if (automation.value.running) timer = setTimeout(load, 4000)
@@ -45,7 +50,10 @@ onMounted(async () => {
     try { others.value = await api.automation.list() } catch { others.value = [] }
   }
 })
-onUnmounted(() => clearTimeout(timer))
+onUnmounted(() => {
+  unmounted = true
+  clearTimeout(timer)
+})
 
 function stepTitle(step) {
   if (step.name) return step.name

@@ -28,6 +28,7 @@ const runTarget = ref(null)
 const runOpen = ref(false)
 const toggling = ref({})
 let timer = null
+let unmounted = false
 
 const canEdit = computed(() => api.auth.hasScope('automations.edit'))
 const canRun = computed(() => api.auth.hasScope('automations.run'))
@@ -48,12 +49,16 @@ async function load() {
     if (automations.value === null) automations.value = []
   }
   clearTimeout(timer)
+  if (unmounted) return
   // keep the "Running" chips honest while something runs
   if ((automations.value || []).some(a => a.running)) timer = setTimeout(load, 4000)
 }
 
 onMounted(load)
-onUnmounted(() => clearTimeout(timer))
+onUnmounted(() => {
+  unmounted = true
+  clearTimeout(timer)
+})
 
 function setView(v) {
   view.value = v

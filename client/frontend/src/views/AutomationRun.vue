@@ -25,6 +25,7 @@ const open = ref({})
 const now = ref(Date.now())
 const cancelling = ref(false)
 let pollTimer = null
+let unmounted = false
 let clock = null
 
 const active = computed(() => run.value && isRunActive(run.value.status))
@@ -33,8 +34,12 @@ const canRun = computed(() => api.auth.hasScope('automations.run'))
 
 async function load() {
   clearTimeout(pollTimer)
+  const runId = route.params.runId
+  if (unmounted || !runId) return
   try {
-    run.value = await api.automation.getRun(route.params.runId)
+    const r = await api.automation.getRun(runId)
+    if (unmounted || runId !== route.params.runId) return
+    run.value = r
     if (pageTitle) pageTitle.value = t('automations.RunOf', { name: run.value.automationName })
   } catch (e) {
     if (e && e.status === 404) { notFound.value = true; return }
@@ -61,6 +66,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  unmounted = true
   clearTimeout(pollTimer)
   clearInterval(clock)
 })
