@@ -76,6 +76,12 @@ var (
 	ScopeUserPermsEdit  = registerNonServerScope("users.perms.edit")
 
 	ScopePanel = registerNonServerScope("panel")
+
+	// Fugu: optional BeaconLabs (BeaconLabsVelocity) integration. Global scopes; "admin" implies all of them.
+	ScopeBeaconLabsView     = registerNonServerScope("beaconlabs.view")     //can you view plugin data, config files and plugin logs
+	ScopeBeaconLabsViewIps  = registerNonServerScope("beaconlabs.ips.view") //can you view players' IP addresses (IP history, anti-abuse IP cache)
+	ScopeBeaconLabsManage   = registerNonServerScope("beaconlabs.manage")   //can you run plugin actions (punish, reports, whitelist, maintenance, config edits)
+	ScopeBeaconLabsSettings = registerNonServerScope("beaconlabs.settings") //can you configure the integration (proxy servers, database credentials, read-only mode)
 )
 
 func (s *Scope) String() string {
