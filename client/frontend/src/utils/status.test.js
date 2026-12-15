@@ -10,7 +10,8 @@ import {
   secondsSince,
   serverStateClass,
   sortStatusServers,
-  statusFindings
+  attentionItems,
+  recordHistory
 } from './status'
 
 const nodesById = { 0: { id: 0, name: 'LocalNode', isLocal: true }, 2: { id: 2, name: 'berlin', nickname: 'Berlin' } }
@@ -67,6 +68,7 @@ describe('filterStatusServers', () => {
     expect(filterStatusServers(servers, { state: 'running' }).map(s => s.id)).toEqual(['a', 'd'])
     expect(filterStatusServers(servers, { state: 'stopped' }).map(s => s.id)).toEqual(['b'])
     expect(filterStatusServers(servers, { state: 'problems' }).map(s => s.id)).toEqual(['c', 'e'])
+    expect(filterStatusServers([{ id: 'h', state: 'running', cpu: 95 }, { id: 'i', state: 'installing' }], { state: 'problems' }).map(s => s.id)).toEqual(['h', 'i'])
     expect(filterStatusServers(servers, {}).length).toBe(5)
   })
   it('matches name, type, id and node name', () => {
@@ -109,15 +111,60 @@ describe('nextSort', () => {
   })
 })
 
-describe('statusFindings', () => {
-  it('lists what needs attention', () => {
-    expect(statusFindings(null)).toEqual([])
-    expect(statusFindings({ nodes: [{ state: 'online' }], totals: { crashed: 0 } })).toEqual([])
-    expect(statusFindings({ nodes: [{ state: 'offline' }, { state: 'limited' }, { state: 'offline' }], totals: { crashed: 2 } })).toEqual([
-      { key: 'NodesOffline', count: 2 },
-      { key: 'ServersCrashed', count: 2 },
-      { key: 'NodesLimited', count: 1 }
-    ])
+describe('attentionItems', () => {
+  it('is empty when all is well', () => {
+    expect(attentionItems(null)).toEqual([])
+    expect(attentionItems({ nodes: [{ id: 0, name: 'a', state: 'online', host: { cpuPercent: 5, cpuCores: 2, memoryUsed: 1, memoryTotal: 4, diskUsed: 1, diskTotal: 4 } }], servers: [{ id: 's', state: 'running', cpu: 10 }] })).toEqual([])
+  })
+  it('lists problems, most urgent first', () => {
+    const status = {
+      nodes: [
+        { id: 1, name: 'fra', nickname: 'Frankfurt', state: 'online', host: { cpuPercent: 50, cpuCores: 4, memoryUsed: 97, memoryTotal: 100, diskUsed: 92, diskTotal: 100 } },
+        { id: 2, name: 'old', state: 'limited', version: '3.0.0' },
+        { id: 3, name: 'hel', state: 'offline', error: 'connection refused' }
+      ],
+      servers: [
+        { id: 'x', name: 'Modded', nodeId: 1, state: 'crashed' },
+        { id: 'y', name: 'Sky', nodeId: 1, state: 'running', cpu: 95 },
+        { id: 'z', name: 'Calm', nodeId: 1, state: 'running', cpu: 20 }
+      ]
+    }
+    const items = attentionItems(status)
+    expect(items.map(i => i.kind)).toEqual(['NodeOffline', 'ServerCrashed', 'DiskFull', 'MemoryFull', 'ServerCpu', 'NodeLimited'])
+    expect(items[0]).toMatchObject({ severity: 'error', name: 'hel', detail: 'connection refused' })
+    expect(items[1]).toMatchObject({ severity: 'error', name: 'Modded', detail: 'Frankfurt', serverId: 'x' })
+    expect(items[2]).toMatchObject({ severity: 'warning', value: 92 })
+    expect(items[4]).toMatchObject({ serverId: 'y', value: 95 })
+  })
+  it('marks an almost full disk as an error', () => {
+    const items = attentionItems({ nodes: [{ id: 1, name: 'n', state: 'online', host: { cpuPercent: 1, cpuCores: 1, diskUsed: 99, diskTotal: 100 } }], servers: [] })
+    expect(items[0]).toMatchObject({ kind: 'DiskFull', severity: 'error' })
+  })
+})
+
+describe('recordHistory', () => {
+  const snap = (cpu, players, ids = [0]) => ({
+    nodes: ids.map(id => ({ id, host: { cpuPercent: cpu, cpuCores: 2 } })),
+    totals: { playersOnline: players, playersKnown: players !== null }
+  })
+  it('appends samples per node and for players, capped', () => {
+    let h = recordHistory(undefined, snap(10, 3))
+    h = recordHistory(h, snap(20, 5))
+    h = recordHistory(h, snap(30, 4), 2)
+    expect(h.nodes[0]).toEqual([20, 30])
+    expect(h.players).toEqual([5, 4])
+  })
+  it('drops nodes that are gone and skips unknown players', () => {
+    let h = recordHistory(undefined, snap(10, 3, [0, 7]))
+    h = recordHistory(h, snap(10, null, [0]))
+    expect(Object.keys(h.nodes)).toEqual(['0'])
+    expect(h.players).toEqual([3])
+  })
+  it('does not change its input', () => {
+    const h = recordHistory(undefined, snap(10, 3))
+    const copy = JSON.parse(JSON.stringify(h))
+    recordHistory(h, snap(50, 9))
+    expect(h).toEqual(copy)
   })
 })
 

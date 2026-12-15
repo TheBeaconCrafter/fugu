@@ -2,44 +2,43 @@
   "Status": "Status",
   "Updated": "Updated {time}",
   "Refresh": "Refresh",
-  "Refreshing": "Refreshing",
-  "RefreshFailed": "Refresh failed, showing data from {time}",
+  "RefreshFailed": "Refresh failed, data from {time}",
   "LoadFailed": "Could not load the status",
   "Retry": "Retry",
-  "AllGood": "All nodes answer, no crashed servers",
-  "PanelLine": "Panel {version}, up {uptime}",
-  "findings": {
-    "NodesOffline": "{count} node offline | {count} nodes offline",
-    "ServersCrashed": "{count} server crashed | {count} servers crashed",
-    "NodesLimited": "{count} node without live data | {count} nodes without live data"
+  "meta": {
+    "Panel": "Panel {version}, up {uptime}",
+    "Users": "{count} user | {count} users",
+    "Backups": "{count} backup running | {count} backups running",
+    "Automations": "{count} automation run | {count} automation runs"
   },
-  "totals": {
-    "Servers": "Servers",
-    "Running": "{count} running",
-    "Stopped": "{count} stopped",
-    "Installing": "{count} installing",
-    "Crashed": "{count} crashed",
-    "Unknown": "{count} unknown",
+  "strip": {
+    "Servers": "Servers running",
     "Nodes": "Nodes online",
     "Players": "Players online",
     "PlayersUnknown": "No server reports players",
-    "Users": "Users",
-    "Backups": "Backups running",
-    "Automations": "Automation runs"
+    "PanelHost": "Panel host",
+    "Cpu": "CPU",
+    "Memory": "memory"
+  },
+  "attention": {
+    "Title": "Needs attention",
+    "NodeOffline": "offline · {detail}",
+    "ServerCrashed": "crashed on {detail}",
+    "DiskFull": "disk {value} full",
+    "MemoryFull": "memory {value} used",
+    "ServerCpu": "CPU at {value}",
+    "NodeLimited": "no live data, runs {detail} without the status endpoint"
   },
   "nodes": {
     "Title": "Nodes",
     "Node": "Node",
-    "State": "State",
     "CPU": "CPU",
     "Memory": "Memory",
     "Disk": "Disk",
-    "Servers": "Servers",
-    "Uptime": "Host uptime",
+    "Servers": "Running",
+    "Players": "Players",
     "Cores": "{count} core | {count} cores",
     "Load": "load {load}",
-    "RunningOf": "{running} of {total} running",
-    "ResponseTime": "answered in {ms} ms",
     "states": {
       "online": "Online",
       "limited": "Limited",
@@ -50,23 +49,26 @@
   },
   "servers": {
     "Title": "Servers",
+    "Show": "Show",
     "Name": "Name",
-    "State": "State",
     "Node": "Node",
     "CPU": "CPU",
     "Memory": "Memory",
     "Players": "Players",
     "Uptime": "Uptime",
-    "Search": "Filter servers",
-    "Count": "{shown} of {total}",
+    "Search": "Filter",
     "SortBy": "Sort by {column}",
+    "ShowAll": "Show all {count}",
     "NoServers": "No servers yet",
-    "NoMatch": "No server matches the filter",
+    "NoMatch": {
+      "running": "No server is running",
+      "problems": "Nothing needs attention",
+      "all": "No server matches the filter"
+    },
     "filters": {
-      "all": "All",
       "running": "Running",
-      "stopped": "Stopped",
-      "problems": "Needs attention"
+      "problems": "Needs attention",
+      "all": "All"
     },
     "states": {
       "running": "Running",

@@ -2,7 +2,7 @@
 // Kept free of Vue so they can be unit tested, see status.test.js.
 
 export const SERVER_STATES = ['running', 'stopped', 'installing', 'crashed', 'unknown']
-export const STATE_FILTERS = ['all', 'running', 'stopped', 'problems']
+export const STATE_FILTERS = ['running', 'problems', 'all']
 
 // badge class for a server state
 export function serverStateClass(state) {
@@ -74,7 +74,7 @@ export function matchesStateFilter(server, filter) {
   switch (filter) {
     case 'running': return server.state === 'running'
     case 'stopped': return server.state === 'stopped'
-    case 'problems': return server.state === 'crashed' || server.state === 'unknown'
+    case 'problems': return server.state === 'crashed' || server.state === 'unknown' || server.state === 'installing' || isHighCpu(server)
     default: return true
   }
 }
@@ -129,18 +129,61 @@ export function nextSort(current, key) {
   return { key, dir: key === 'name' || key === 'node' || key === 'state' ? 'asc' : 'desc' }
 }
 
-// what needs attention, in reading order: [{ key, count }] with i18n keys under status.findings
-export function statusFindings(status) {
+// thresholds for the attention list (percent)
+export const LIMITS = { cpu: 90, disk: 90, memory: 95 }
+
+export function isHighCpu(server) {
+  return server.state === 'running' && Number.isFinite(server.cpu) && server.cpu >= LIMITS.cpu
+}
+
+// Everything that needs a look, most urgent first. Empty when all is well, so the page can leave the
+// attention area out. Each item: { id, severity: 'error' | 'warning', kind, name, nodeId?, serverId?, value?,
+// detail? }; `kind` picks the i18n text under status.attention.
+export function attentionItems(status) {
   if (!status) return []
-  const out = []
   const nodes = status.nodes || []
-  const offline = nodes.filter(n => n.state === 'offline').length
-  const limited = nodes.filter(n => n.state === 'limited').length
-  const t = status.totals || {}
-  if (offline > 0) out.push({ key: 'NodesOffline', count: offline })
-  if (t.crashed > 0) out.push({ key: 'ServersCrashed', count: t.crashed })
-  if (limited > 0) out.push({ key: 'NodesLimited', count: limited })
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
+  const out = []
+  for (const n of nodes) {
+    if (n.state === 'offline') out.push({ id: 'node-offline-' + n.id, severity: 'error', kind: 'NodeOffline', name: statusNodeName(n), nodeId: n.id, detail: n.error || '' })
+  }
+  for (const s of status.servers || []) {
+    if (s.state === 'crashed') out.push({ id: 'crashed-' + s.id, severity: 'error', kind: 'ServerCrashed', name: s.name, serverId: s.id, nodeId: s.nodeId, detail: statusNodeName(byId[s.nodeId]) })
+  }
+  for (const n of nodes) {
+    const u = nodeUsage(n)
+    if (u.disk !== null && u.disk >= LIMITS.disk) out.push({ id: 'disk-' + n.id, severity: u.disk >= 97 ? 'error' : 'warning', kind: 'DiskFull', name: statusNodeName(n), nodeId: n.id, value: u.disk })
+    if (u.memory !== null && u.memory >= LIMITS.memory) out.push({ id: 'memory-' + n.id, severity: 'warning', kind: 'MemoryFull', name: statusNodeName(n), nodeId: n.id, value: u.memory })
+  }
+  for (const s of status.servers || []) {
+    if (isHighCpu(s)) out.push({ id: 'cpu-' + s.id, severity: 'warning', kind: 'ServerCpu', name: s.name, serverId: s.id, nodeId: s.nodeId, value: s.cpu })
+  }
+  for (const n of nodes) {
+    if (n.state === 'limited') out.push({ id: 'node-limited-' + n.id, severity: 'warning', kind: 'NodeLimited', name: statusNodeName(n), nodeId: n.id, detail: n.version || '' })
+  }
   return out
+}
+
+// Keeps the last `max` samples per key across refreshes for the sparklines: node CPU by node id and the
+// total of players online. Returns a new history object; inputs are not changed.
+export function recordHistory(history, status, max = 40) {
+  const next = { nodes: { ...((history && history.nodes) || {}) }, players: ((history && history.players) || []).slice() }
+  if (!status) return next
+  const push = (arr, v) => {
+    const a = arr ? arr.slice(-(max - 1)) : []
+    a.push(v)
+    return a
+  }
+  const seen = new Set()
+  for (const n of status.nodes || []) {
+    seen.add(String(n.id))
+    const u = nodeUsage(n)
+    if (u.cpu !== null) next.nodes[n.id] = push(next.nodes[n.id], u.cpu)
+  }
+  for (const id of Object.keys(next.nodes)) if (!seen.has(id)) delete next.nodes[id]
+  const t = status.totals || {}
+  if (t.playersKnown) next.players = push(next.players, t.playersOnline || 0)
+  return next
 }
 
 // Runs fn every `interval` ms while the document is visible. Hidden tabs do not poll; when the tab
