@@ -250,16 +250,42 @@ func TestContractBeaconLabs(t *testing.T) {
 		}
 		r := expectObject(t, res)
 		assertShape(t, "$", r, shape{"found": "object", "applied": "bool", "settings": "object"})
-		assertShape(t, "$.found", asObject(t, "$.found", r["found"]), shape{
+		found := asObject(t, "$.found", r["found"])
+		assertShape(t, "$.found", found, shape{
 			"enabled": "bool", "host": "string", "port": "number", "database": "string", "username": "string",
+			"path": "?string", "warning": "?string",
 		})
+		if found["path"] != "plugins/BeaconLabsVelocity/config.yml" {
+			t.Errorf("path = %v", found["path"])
+		}
+
+		// an unsaved folder from the form, matched without case, with emoji
+		// escapes yaml.v3 alone rejects
+		gw.Files[ownedServer+":plugins/beaconlabsvelocity-test/config.yml"] = []byte("motd:\n  line1: \"\\uD83D\\uDE80 Hi\"\ndatabase:\n  enabled: true\n  host: other.internal\n  database: velocity\n  username: velo\n  password: x\n")
+		res = call(t, http.MethodPost, "/api/beaconlabs/settings/import", map[string]any{"pluginDir": "plugins/BeaconLabsVelocity-Test"}, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		found = asObject(t, "$.found", expectObject(t, res)["found"])
+		if found["host"] != "other.internal" || found["path"] != "plugins/beaconlabsvelocity-test/config.yml" {
+			t.Errorf("import from form folder: %v", found)
+		}
+
+		res = call(t, http.MethodPost, "/api/beaconlabs/settings/import", map[string]any{"pluginDir": "plugins/Missing"}, adminUser.Token)
+		expectStatus(t, res, http.StatusNotFound)
+		if !strings.Contains(res.Body.String(), "plugins/Missing/config.yml") {
+			t.Errorf("not found error should name the path: %s", res.Body.String())
+		}
+		res = call(t, http.MethodPost, "/api/beaconlabs/settings/import", map[string]any{"pluginDir": "../etc"}, adminUser.Token)
+		expectStatus(t, res, http.StatusBadRequest)
 	})
 
 	t.Run("State", func(t *testing.T) {
 		res := call(t, http.MethodGet, "/api/beaconlabs/state", nil, adminUser.Token)
 		expectStatus(t, res, http.StatusOK)
 		r := expectObject(t, res)
-		assertShape(t, "$", r, shape{"server": "string", "plugin": "object", "files": "object", "database": "object"})
+		assertShape(t, "$", r, shape{"server": "string", "pluginDir": "string", "plugin": "object", "files": "object", "database": "object"})
+		if r["pluginDir"] != "plugins/BeaconLabsVelocity" {
+			t.Errorf("pluginDir = %v", r["pluginDir"])
+		}
 		plugin := asObject(t, "$.plugin", r["plugin"])
 		if plugin["whitelistEnabled"] != true || plugin["databaseEnabled"] != true {
 			t.Errorf("plugin state: %v", plugin)
@@ -335,6 +361,104 @@ func TestContractBeaconLabs(t *testing.T) {
 		}
 	})
 
+	t.Run("Insights", func(t *testing.T) {
+		alice := "/api/beaconlabs/players/" + beaconlabstest.Alice
+		for _, path := range []string{alice + "/details", alice + "/alts", "/api/beaconlabs/ips/198.51.100.7", "/api/beaconlabs/activity", "/api/beaconlabs/names?uuid=" + beaconlabstest.Alice} {
+			if res := call(t, http.MethodGet, path, nil, loginOnlyUser.Token); res.Code != http.StatusForbidden {
+				t.Errorf("%s as login-only user: expected 403, got %d", path, res.Code)
+			}
+		}
+
+		res := call(t, http.MethodGet, alice+"/details", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		d := expectObject(t, res)
+		assertShape(t, "$", d, shape{
+			"knownNames": "array", "sessions": "object", "logins30d": "number", "lastLogin": "number|null",
+			"punishmentCounts": "object", "reportsAgainst": "number", "reportsBy": "number", "friends": "number",
+			"screeningPasses": "number", "lastScreening": "number|null", "screeningForced": "bool",
+		})
+		assertShape(t, "$.sessions", asObject(t, "$.sessions", d["sessions"]), shape{
+			"days": "number", "count": "number", "totalMs": "number", "longestMs": "number", "averageMs": "number",
+			"lastStart": "number|null", "lastEnd": "number|null", "perDayMs": "array", "firstDayAt": "number",
+		})
+		names := asArray(t, "$.knownNames", d["knownNames"])
+		if len(names) == 0 {
+			t.Fatal("no known names")
+		}
+		assertShape(t, "$.knownNames[0]", asObject(t, "$.knownNames[0]", names[0]), shape{"name": "string", "source": "string", "lastSeen": "number|null"})
+
+		res = call(t, http.MethodGet, alice+"/alts", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		alts := expectArray(t, res)
+		if len(alts) != 1 {
+			t.Fatalf("alts: %s", res.Body.String())
+		}
+		alt := asObject(t, "$[0]", alts[0])
+		assertShape(t, "$[0]", alt, shape{"uuid": "string", "name": "string", "sharedIps": "array", "lastShared": "number|null", "lastSeen": "number|null", "banned": "bool", "muted": "bool"})
+		if alt["name"] != "Bob_99" || alt["banned"] != true {
+			t.Errorf("alt: %v", alt)
+		}
+
+		res = call(t, http.MethodGet, "/api/beaconlabs/ips/198.51.100.7", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		ip := expectObject(t, res)
+		assertShape(t, "$", ip, shape{"ip": "string", "cached": "object|null", "data": "any", "players": "array", "screeningPasses": "number"})
+		cached := asObject(t, "$.cached", ip["cached"])
+		assertShape(t, "$.cached", cached, shape{"confidenceScore": "number", "whitelisted": "bool", "blacklisted": "bool", "info": "object", "lastChecked": "number|null"})
+		assertShape(t, "$.cached.info", asObject(t, "$.cached.info", cached["info"]), shape{
+			"countryCode": "string", "countryName": "string", "isp": "string", "domain": "string", "usageType": "string",
+			"hostnames": "array", "isTor": "bool", "totalReports": "number", "distinctUsers": "number", "lastReportedAt": "string", "reports": "array",
+		})
+		players := asArray(t, "$.players", ip["players"])
+		if len(players) != 2 {
+			t.Fatalf("players on ip: %s", res.Body.String())
+		}
+		assertShape(t, "$.players[0]", asObject(t, "$.players[0]", players[0]), shape{
+			"uuid": "string", "name": "string", "firstUsed": "number|null", "lastUsed": "number|null", "uses": "number", "wasKicked": "bool", "lastSeen": "number|null", "banned": "bool",
+		})
+		res = call(t, http.MethodGet, "/api/beaconlabs/ips/not-an-ip", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusBadRequest)
+
+		res = call(t, http.MethodGet, alice+"/ips", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		for i, e := range asArray(t, "$.items", expectObject(t, res)["items"]) {
+			path := fmt.Sprintf("$.items[%d]", i)
+			assertShape(t, path, asObject(t, path, e), shape{"id": "number", "ip": "string", "timestamp": "number|null", "wasKicked": "bool", "cached": "?object"})
+		}
+
+		res = call(t, http.MethodGet, "/api/beaconlabs/names?uuid="+beaconlabstest.Alice+"&uuid="+strings.ToUpper(beaconlabstest.Bob)+","+beaconlabstest.Charlie, nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		n := expectObject(t, res)
+		if n[beaconlabstest.Alice] != "Alice" || n[beaconlabstest.Bob] != "Bob_99" || n[beaconlabstest.Charlie] != "Charlie" {
+			t.Errorf("names: %v", n)
+		}
+		res = call(t, http.MethodGet, "/api/beaconlabs/names?uuid=nope", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusBadRequest)
+
+		res = call(t, http.MethodGet, "/api/beaconlabs/activity?days=7", nil, adminUser.Token)
+		expectStatus(t, res, http.StatusOK)
+		a := expectObject(t, res)
+		assertShape(t, "$", a, shape{
+			"days": "number", "from": "number", "series": "array", "loginsByHour": "array", "peakOnline": "number",
+			"peakOnlineAt": "number|null", "topPlaytime": "array", "recent": "array", "generatedAt": "number",
+		})
+		series := asArray(t, "$.series", a["series"])
+		if len(series) != 7 {
+			t.Fatalf("series: %d days", len(series))
+		}
+		assertShape(t, "$.series[0]", asObject(t, "$.series[0]", series[0]), shape{
+			"day": "number", "logins": "number", "uniquePlayers": "number", "newPlayers": "number", "playtimeMs": "number",
+			"peakOnline": "number", "punishments": "number", "bans": "number", "mutes": "number", "reports": "number",
+		})
+		recent := asArray(t, "$.recent", a["recent"])
+		if len(recent) == 0 {
+			t.Fatal("no recent events")
+		}
+		assertShape(t, "$.recent[0]", asObject(t, "$.recent[0]", recent[0]), shape{
+			"kind": "string", "time": "number|null", "playerUuid": "string", "playerName": "string", "actor": "string", "detail": "string", "reason": "string", "id": "number",
+		})
+	})
+
 	t.Run("Punishments", func(t *testing.T) {
 		res := call(t, http.MethodGet, "/api/beaconlabs/punishments?type=ban", nil, adminUser.Token)
 		expectStatus(t, res, http.StatusOK)
@@ -370,7 +494,7 @@ func TestContractBeaconLabs(t *testing.T) {
 		for path, s := range map[string]shape{
 			"/api/beaconlabs/whitelist":         {"id": "number", "playerUuid": "string", "playerName": "string", "addedBy": "string", "addedAt": "number|null"},
 			"/api/beaconlabs/legal":             {"playerUuid": "string", "playerName": "string", "acceptedAt": "number|null"},
-			"/api/beaconlabs/antiabuse/ips":     {"ip": "string", "confidenceScore": "number", "whitelisted": "bool", "blacklisted": "bool", "data": "any", "lastChecked": "number|null"},
+			"/api/beaconlabs/antiabuse/ips":     {"ip": "string", "confidenceScore": "number", "whitelisted": "bool", "blacklisted": "bool", "data": "any", "info": "object", "lastChecked": "number|null"},
 			"/api/beaconlabs/antiabuse/flagged": {"uuid": "string", "name": "string", "lastJoined": "number|null", "maxScore": "number", "wasKicked": "bool", "totalPlaytimeMs": "number"},
 		} {
 			res := call(t, http.MethodGet, path, nil, adminUser.Token)
