@@ -45,6 +45,12 @@ var PrivateKey = asString("panel.token", "")
 // Relative paths resolve against daemon.data.root like the other data folders.
 var PanelImagesFolder = asDataFolder("panel.data.images", "images")
 
+// Fugu automations (global workflow engine), see docs/features/automations.md.
+var AutomationsEnabled = asBool("panel.automations.enable", true)
+var AutomationsMaxConcurrentRuns = asInt("panel.automations.maxConcurrentRuns", 4)
+var AutomationsRunRetention = asInt("panel.automations.runRetention", 50)
+var AutomationsStatusPollSeconds = asInt("panel.automations.statusPollSeconds", 30)
+
 var DaemonEnabled = asBool("daemon.enable", true)
 var ConsoleBuffer = asInt("daemon.console.buffer", 50)
 var ConsoleForward = asBool("daemon.console.forward", false)

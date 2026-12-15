@@ -214,6 +214,12 @@ func addIdentityColumns(db *gorm.DB) error {
 	return db.Exec(query).Error
 }
 
+// addAutomationTables creates the tables of the automations feature. They are created by a migration instead of
+// being listed in dbObjects so that later changes to them are explicit, additive migrations as well.
+func addAutomationTables(db *gorm.DB) error {
+	return db.Migrator().AutoMigrate(&models.Automation{}, &models.AutomationRun{}, &models.AutomationRunStep{})
+}
+
 var migrations = [][]*gormigrate.Migration{
 	{
 		{
@@ -515,6 +521,10 @@ var migrations = [][]*gormigrate.Migration{
 		{
 			ID:      "fugu-identity-20261215-nickname-slug-images",
 			Migrate: addIdentityColumns,
+		},
+		{
+			ID:      "fugu-automations-20261215-tables",
+			Migrate: addAutomationTables,
 		},
 	},
 }

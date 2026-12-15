@@ -159,3 +159,22 @@ add a note saying so.
   (`client/frontend/vite.config.js` proxies backend routes).
 - `Makefile` with `help`, `demo*`, `build-frontend`, `test` and `test-go`
   targets.
+
+### Automations
+
+- Global, multi-step automation engine (`automations/`, see
+  `docs/features/automations.md`): automations with cron, manual and event
+  triggers (`panel.startup`, `server.started`, `server.stopped`), targets by
+  server, node, type or "all accessible servers", and ordered steps (console
+  commands, broadcasts, waits, wait until online/offline, power actions,
+  backups, conditions, nested automations) with per-step timeouts and
+  on-error policies, run sequentially or in parallel across servers.
+- Durable run records with per-step, per-server status and logs, cancel,
+  concurrency limit, retention, and runs interrupted by a panel restart are
+  marked `interrupted`.
+- New endpoints under `/api/automations`, new global scopes
+  `automations.view`, `automations.edit` and `automations.run`, new tables
+  through the additive migration `fugu-automations-20261215-tables`, and the
+  optional `panel.automations.*` config keys. The engine only uses existing
+  daemon endpoints, so upstream nodes keep working; the daemon's per-server
+  schedules are unchanged.

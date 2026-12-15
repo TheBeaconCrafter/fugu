@@ -45,6 +45,7 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | `files/` | Sandboxed file system access for server folders (Linux `openat2`), compression, merged/shared FS. |
 | `sftp/` | Built-in SFTP server (default `0.0.0.0:5657`). |
 | `oauth2/` | OAuth2 helper/client code used by the daemon to validate tokens against the panel. |
+| `automations/` | Fugu's global automation engine (panel side): triggers, steps, run records, built-in templates. Talks to daemons only through existing daemon endpoints. API in `web/api/automations.go`; see `docs/features/automations.md`. |
 | `scopes/` | Permission scope definitions (also listed in the Swagger header in `web/loader.go`). |
 | `conditions/` | Expression evaluator used by conditional template steps. |
 | `email/`, `assets/email/` | Email providers and HTML templates. |
@@ -213,7 +214,7 @@ path, config keys, `PUFFER_*` env vars, `/etc/pufferpanel` and
 - `README.md`: what Fugu is, quick start.
 - `docs/migration.md`: moving from PufferPanel to Fugu, backups.
 - `docs/demo.md`: local demo instance and `make demo*` targets.
-- `docs/features/`: API notes per Fugu feature, for UI work (e.g. `identity.md`).
+- `docs/features/`: API and UI notes per Fugu feature (e.g. `identity.md`, `automations.md`).
 - `scripts/README.md`: backup archive format and the Debian migration scripts.
 - `Makefile`: developer shortcuts (`make help`).
 - `FORK.md`: modification log versus upstream.

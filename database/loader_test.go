@@ -144,6 +144,10 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 	assert.Equal(t, int64(expected), count, "every migration runs exactly once")
 	assert.GreaterOrEqual(t, count, int64(7))
 
+	for _, table := range []string{"automations", "automation_runs", "automation_run_steps"} {
+		assert.True(t, db.Migrator().HasTable(table), "table %s", table)
+	}
+
 	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
 	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
 

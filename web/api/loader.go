@@ -26,6 +26,7 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 	registerSelf(rg.Group("/self"))
 	registerSettings(rg.Group("/settings"))
 	registerUserSettings(rg.Group("/userSettings"))
+	registerAutomations(rg.Group("/automations"))
 
 	rg.GET("/config", panelConfig)
 }

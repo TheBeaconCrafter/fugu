@@ -2,6 +2,7 @@ package services
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -131,6 +132,11 @@ func (ns *Node) Create(node *models.Node) error {
 }
 
 func (ns *Node) CallNode(node *models.Node, method string, path string, body io.ReadCloser, headers http.Header) (*http.Response, error) {
+	return ns.CallNodeContext(context.Background(), node, method, path, body, headers)
+}
+
+// CallNodeContext is CallNode bound to a context, so callers (e.g. automations) can cancel or time out the call.
+func (ns *Node) CallNodeContext(ctx context.Context, node *models.Node, method string, path string, body io.ReadCloser, headers http.Header) (*http.Response, error) {
 	var fullUrl string
 	var err error
 
@@ -157,6 +163,7 @@ func (ns *Node) CallNode(node *models.Node, method string, path string, body io.
 	if method != "GET" && body != nil {
 		request.Body = body
 	}
+	request = request.WithContext(ctx)
 
 	ts, err := NewTokenService()
 	if err != nil {
