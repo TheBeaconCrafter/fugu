@@ -213,6 +213,19 @@ export class BeaconLabsApi {
     return res.data
   }
 
+  // ---- read-only live queries (beaconlabs.view, allowed in read-only mode)
+
+  async listLiveQueries() {
+    const res = await this._api.get(`${base}/live`)
+    return res.data
+  }
+
+  // name from listLiveQueries(); opts: { server, waitMs }
+  async runLiveQuery(name, opts = {}) {
+    const res = await this._api.get(`${base}/live/${encodeURIComponent(name)}`, clean(opts))
+    return res.data
+  }
+
   // ---- config files and logs
 
   async listConfigFiles() {
