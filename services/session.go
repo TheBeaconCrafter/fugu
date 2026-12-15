@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	uuid "github.com/gofrs/uuid/v5"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"gorm.io/gorm"
 	"strings"
@@ -30,12 +31,25 @@ func (ss *Session) CreateForUser(user *models.User) (string, error) {
 
 	session := &models.Session{
 		Token:          res,
-		ExpirationTime: time.Now().Add(time.Hour),
+		ExpirationTime: time.Now().Add(UserSessionLifetime()),
 		UserId:         &user.ID,
 	}
 
 	err = ss.DB.Create(session).Error
 	return sessionToken, err
+}
+
+// UserSessionLifetime is how long a browser login session stays valid (panel.security.sessionLifetime,
+// in minutes, default 60 like upstream). Out of range values from a hand-edited config are clamped.
+func UserSessionLifetime() time.Duration {
+	minutes := config.SessionLifetimeMinutes.Value()
+	if minutes < 15 {
+		minutes = 15
+	}
+	if minutes > 43200 {
+		minutes = 43200
+	}
+	return time.Duration(minutes) * time.Minute
 }
 
 func (ss *Session) CreateForClient(client *models.Client) (string, error) {

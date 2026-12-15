@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
@@ -339,6 +340,11 @@ func createServer(c *gin.Context) {
 	err = c.ShouldBindJSON(&postBody)
 	postBody.Identifier = serverId
 	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+
+	if !serverTypeAllowed(postBody.Type.Type, config.AllowedServerTypes.Value()) {
+		response.HandleError(c, pufferpanel.ErrServerTypeNotAllowed(postBody.Type.Type), http.StatusBadRequest)
 		return
 	}
 
@@ -1055,6 +1061,17 @@ func createBackup(c *gin.Context) {
 		return
 	}
 
+	if max := config.MaxBackupsPerServer.Value(); max > 0 {
+		count, err := bs.CountForServer(server.Identifier)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		if count >= int64(max) {
+			response.HandleError(c, pufferpanel.ErrBackupLimitReached(max), http.StatusBadRequest)
+			return
+		}
+	}
+
 	resolvedPath := "/daemon/server/" + strings.TrimPrefix(c.Request.URL.Path, "/api/servers/")
 	if c.Request.URL.RawQuery != "" {
 		resolvedPath += "?" + c.Request.URL.RawQuery
@@ -1384,4 +1401,18 @@ func getServerFromGin(c *gin.Context) *models.Server {
 func stripQuery(c *gin.Context) {
 	c.Params = make(gin.Params, 0)
 	c.Request.URL.RawQuery = ""
+}
+
+// serverTypeAllowed reports whether a server of the given type may be created under
+// panel.servers.allowedTypes. An empty list allows every type.
+func serverTypeAllowed(serverType string, allowed []string) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, v := range allowed {
+		if v == serverType {
+			return true
+		}
+	}
+	return false
 }

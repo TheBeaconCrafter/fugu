@@ -190,6 +190,14 @@ func TestContractPanelConfig(t *testing.T) {
 		"themes":              "object",
 		"branding":            "object",
 		"registrationEnabled": "bool",
+		// Fugu additions
+		"defaultLocale":    "string",
+		"allowUserAvatars": "bool",
+		"passwordPolicy":   "object",
+	})
+	assertShape(t, "$.passwordPolicy", asObject(t, "$.passwordPolicy", body["passwordPolicy"]), shape{
+		"minLength":  "number",
+		"complexity": "string",
 	})
 	assertShape(t, "$.themes", asObject(t, "$.themes", body["themes"]), shape{
 		"active":    "string",

@@ -59,6 +59,26 @@ add a note saying so.
 
 - _Pending:_ modern UI refresh inspired by Pelican Panel.
 
+### Profile and panel settings
+
+- Personal profile (`/api/self/profile`, `/api/users/{id}/profile`): display
+  name, timezone, locale, date/time format, theme, sidebar mode, console and
+  notification preferences, stored as `fugu.*` user settings. Profile
+  pictures (`/api/self/avatar`, `/api/users/{id}/avatar`) are validated by
+  magic bytes, re-encoded to at most 256x256 and stored in the new
+  `fugu_user_avatars` table; Gravatar stays the default. Optional email on
+  login from a new IP. See `docs/features/profile-settings.md`.
+- `GET /api/settings` returns a grouped settings schema with metadata
+  (secrets write-only). New enforced settings: default locale, password
+  length/complexity, session lifetime, admin two-factor enforcement, login
+  rate limit, allowed server types, backups per server, allow user avatars.
+  Setting writes are validated and applied all or nothing
+  (`config/settings.go`).
+- The schema also lists the user management settings (lockout attempts and
+  minutes, audit log retention); the configured session lifetime applies to
+  sessions that record their origin, and admin two-factor enforcement works
+  with routes accepting several scopes. Merged into `v3` on 2026-12-15.
+
 ### Backup and migration tooling
 
 - `fugu backup create|verify|restore`: full installation archives with a
