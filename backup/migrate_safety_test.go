@@ -33,3 +33,26 @@ func TestMigrateInterruptedRefusalKeepsUnrelatedData(t *testing.T) {
 	}
 	eq(t, readFile(t, precious), "x")
 }
+
+// TestMigrateRefusesConcurrentRun: a second migration into the same target while one is
+// running would treat the first one's in-progress state as an interrupted run and clear
+// the target under it.
+func TestMigrateRefusesConcurrentRun(t *testing.T) {
+	e := newMigrateEnv(t)
+	e.sys.active = false
+	unlock, err := lockMigration(e.opts.BackupDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Migrate(e.opts)
+	if err == nil || !strings.Contains(err.Error(), "another migration") {
+		t.Fatalf("expected a concurrent run to be refused, got %v", err)
+	}
+	if countFiles(t, e.opts.ToRoot) != 0 {
+		t.Fatal("refused run wrote to the target")
+	}
+	unlock()
+	if _, err := Migrate(e.opts); err != nil {
+		t.Fatalf("after the lock is released: %v", err)
+	}
+}

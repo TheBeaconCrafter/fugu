@@ -244,8 +244,8 @@ func TestMigrateRefusesUnrelatedTarget(t *testing.T) {
 	}
 	eq(t, readFile(t, filepath.Join(e.opts.ToRoot, "someone-elses.txt")), "x")
 	// refused before anything was written
-	if countFiles(t, e.opts.BackupDir) != 0 {
-		t.Fatal("no backup expected when the target is refused up front")
+	if archives, _ := filepath.Glob(filepath.Join(e.opts.BackupDir, "*.tar.gz")); len(archives) != 0 {
+		t.Fatalf("no backup expected when the target is refused up front: %v", archives)
 	}
 }
 

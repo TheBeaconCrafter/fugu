@@ -264,6 +264,14 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		return nil, err
 	}
 
+	if !o.DryRun {
+		unlock, err := lockMigration(o.BackupDir)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
+	}
+
 	rep.StatePath = MigrationStatePath(o.ToConfig)
 	state, err := ReadMigrationState(rep.StatePath)
 	if err != nil {
