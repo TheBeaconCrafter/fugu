@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, ref, watch, nextTick } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { List, ListItem, ListItemContent, ListItemIcon } from '@/components/ui/list'
@@ -67,16 +67,18 @@ const statusLabel = computed(() => {
 // When the navigation is swapped while focus is inside it (e.g. "Back" was
 // activated with the keyboard), move focus to the first link of the new
 // navigation instead of losing it to <body>.
+let restoreFocus = false
 watch(() => props.context, () => {
   const el = content.value
-  const hadFocus = el && el.contains(document.activeElement)
-  if (!hadFocus) return
-  // after the leave transition (mode out-in)
-  setTimeout(() => nextTick(() => {
-    const first = document.querySelector('.sidebar .sidebar-content-top a, .sidebar .sidebar-content-top button')
-    if (first) first.focus()
-  }), 180)
-})
+  restoreFocus = !!el && el.contains(document.activeElement)
+}, { flush: 'sync' })
+
+function onSwapped(el) {
+  if (!restoreFocus) return
+  restoreFocus = false
+  const first = el.querySelector('a, button')
+  if (first) first.focus()
+}
 
 function sectionLink(id) {
   return { path: route.path, query: route.query, hash: '#' + id }
@@ -104,7 +106,7 @@ function label(r) {
       </router-link>
     </div>
     <div ref="content" class="sidebar-content-wrapper">
-      <transition name="sidebar-swap" mode="out-in">
+      <transition name="sidebar-swap" mode="out-in" @after-enter="onSwapped">
         <div v-if="context === 'server'" key="server" tabindex="-1" class="sidebar-content-top sidebar-context">
           <router-link :to="{ name: 'ServerList' }" class="sidebar-back" :title="mini ? t('servers.Servers') : undefined">
             <icon name="arrow-back" />

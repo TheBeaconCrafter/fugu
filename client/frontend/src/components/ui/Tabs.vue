@@ -38,6 +38,7 @@ export default {
     }
 
     function onResizeOrScroll() {
+      if (!tabButtons.value) return
       if (tabButtons.value.scrollWidth > tabButtons.value.offsetWidth) {
         needsLeftScroller.value = tabButtons.value.scrollLeft > 5
         const leftMax = tabButtons.value.scrollWidth - tabButtons.value.offsetWidth
@@ -61,10 +62,16 @@ export default {
       })
     }
 
+    // the element is kept here because template refs are already cleared
+    // when onUnmounted runs
+    let buttonsEl = null
+
     onMounted(() => {
       window.addEventListener('resize', onResizeOrScroll)
       nextTick(() => {
-        tabButtons.value.addEventListener('scroll', onResizeOrScroll)
+        buttonsEl = tabButtons.value
+        if (!buttonsEl) return
+        buttonsEl.addEventListener('scroll', onResizeOrScroll)
         onResizeOrScroll()
       })
 
@@ -92,7 +99,7 @@ export default {
 
     onUnmounted(() => {
       window.removeEventListener('resize', onResizeOrScroll)
-      tabButtons.value.removeEventListener('scroll', onResizeOrScroll)
+      if (buttonsEl) buttonsEl.removeEventListener('scroll', onResizeOrScroll)
     })
 
     return { tabButtons, needsLeftScroller, needsRightScroller, tabs, activeKey, setActive, scroll }
