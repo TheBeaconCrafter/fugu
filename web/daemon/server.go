@@ -1109,6 +1109,10 @@ func openSocket(c *gin.Context) {
 	if _, exists := c.GetQuery("status"); exists {
 		server.GetEnvironment().AddStatusListener(socket)
 	}
+
+	//the panel never sends anything, but reading processes close frames, so sockets of clients that left are
+	//closed (and dropped by the trackers) right away instead of on the next failed write
+	go socket.ReadUntilClosed()
 }
 
 func getFullFilename(c *gin.Context) string {
