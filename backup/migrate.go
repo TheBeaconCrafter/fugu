@@ -183,11 +183,26 @@ func writeMigrationState(p string, s *MigrationState) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0750); err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0600); err != nil {
+	// The config folder belongs to the service user after a migration while this runs as
+	// root: a fixed temp name (state.json.tmp) could be pre-created as a symlink and make
+	// root overwrite any file. CreateTemp uses O_EXCL with a random name instead.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".migration-state-*.json")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(append(data, '\n')); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), p)
 }
 
 // sourcePaths lists every path of the source installation that must stay untouched.
