@@ -6886,7 +6886,8 @@ $fugu-automation-icons: (
   "step-backup": backup-restore,
   "step-condition": arrow-decision-outline,
   "step-runAutomation": play-box-multiple-outline,
-  "step-unknown": cog-outline
+  "step-unknown": cog-outline,
+  "connection": connection
 );
 
 @each $name, $icon in $fugu-automation-icons {
