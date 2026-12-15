@@ -24,10 +24,7 @@ const props = defineProps({
   backTo: { type: [Object, String], default: () => '/' }
 })
 
-const emit = defineEmits(['toggleMini'])
-
 const api = inject('api')
-const events = inject('events')
 const config = inject('config')
 const preferences = inject('preferences', null)
 // the open server and its status, set by ServerView / the server page
@@ -87,12 +84,6 @@ function onSwapped(el) {
 
 function sectionLink(id) {
   return { path: route.path, query: route.query, hash: '#' + id }
-}
-
-async function logout() {
-  await api.auth.logout()
-  router.push({ name: 'Login' })
-  events.emit('logout')
 }
 
 function label(r) {
@@ -202,32 +193,6 @@ function label(r) {
           </div>
         </div>
       </transition>
-    </div>
-    <div tabindex="-1" class="sidebar-content-bottom">
-      <list>
-        <list-item
-          tabindex="0"
-          class="collapse-toggle"
-          :title="mini ? t('common.Expand') : undefined"
-          @click="emit('toggleMini')"
-          @keydown.enter.prevent="emit('toggleMini')"
-          @keydown.space.prevent="emit('toggleMini')"
-        >
-          <list-item-icon :icon="mini ? 'chevron-right' : 'chevron-left'" />
-          <list-item-content v-text="t('common.' + (mini ? 'Expand' : 'Collapse'))" />
-        </list-item>
-        <list-item
-          tabindex="0"
-          class="sidebar-logout"
-          :title="mini ? t('users.Logout') : undefined"
-          @click="logout()"
-          @keydown.enter.prevent="logout()"
-          @keydown.space.prevent="logout()"
-        >
-          <list-item-icon icon="logout" />
-          <list-item-content v-text="t('users.Logout')" />
-        </list-item>
-      </list>
     </div>
   </nav>
 </template>

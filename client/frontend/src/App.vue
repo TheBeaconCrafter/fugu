@@ -282,6 +282,8 @@ function handleConfirm(title, ok, cancel) {
       :user="user"
       :has-sidebar="allowSidebar"
       :sidebar-closed="sidebarClosed"
+      :sidebar-mini="sidebarMini"
+      @toggleMini="toggleMini()"
       @toggleSidebar="sidebarClosed = !sidebarClosed"
       @showHotkeys="showHotkeys = true"
     />
@@ -293,7 +295,6 @@ function handleConfirm(title, ok, cancel) {
       :context="sidebarContext"
       :user="user"
       :back-to="lastMainRoute"
-      @toggleMini="toggleMini()"
     />
     <div class="sidebar-scrim" aria-hidden="true" @click="sidebarClosed = true" />
     <main class="main" @click="maybeCloseSidebar()">

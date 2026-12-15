@@ -69,9 +69,11 @@
     "Home": "Home",
     "ToggleNavigation": "Toggle navigation",
     "UserMenu": "User menu",
-    "Search": "Search...",
+    "Search": "Search panel",
+    "SearchFailed": "Search failed. Try again.",
     "groups": {
       "main": "Overview",
+      "operations": "Operations",
       "admin": "Administration"
     },
     "ServerSections": "Server sections"

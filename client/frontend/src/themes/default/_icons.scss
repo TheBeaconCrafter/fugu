@@ -6654,6 +6654,9 @@ $mdi-icons: (
 .icon-account {
   @include icon-name(account);
 }
+.icon-sidebar-layout {
+  @include icon-name(page-layout-sidebar-left);
+}
 .icon-nav-menu {
   @include icon-name(menu);
 }

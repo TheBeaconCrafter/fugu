@@ -4,7 +4,7 @@
 // Navigation groups in display order. A route can pick its group with
 // `meta.group`; without it routes everyone can see (permission === true) go
 // to "main" and scope protected routes go to "admin".
-export const NAV_GROUPS = ['main', 'admin']
+export const NAV_GROUPS = ['main', 'operations', 'admin']
 
 export function navGroupOf(route) {
   const meta = route.meta || {}

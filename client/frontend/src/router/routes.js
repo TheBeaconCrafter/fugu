@@ -91,6 +91,7 @@ export default (api) => [
     meta: {
       tkey: 'nodes.Nodes',
       permission: 'nodes.view',
+      group: 'operations',
       icon: 'node',
       hotkey: 'g n'
     }
@@ -149,6 +150,7 @@ export default (api) => [
     meta: {
       tkey: 'templates.Templates',
       permission: 'templates.view',
+      group: 'operations',
       icon: 'template',
       hotkey: 'g t'
     }
@@ -170,6 +172,7 @@ export default (api) => [
     meta: {
       tkey: 'automations.Automations',
       permission: 'automations.view',
+      group: 'operations',
       icon: 'automation',
       hotkey: 'g w'
     }
@@ -201,6 +204,7 @@ export default (api) => [
     meta: {
       tkey: 'backups.Backups',
       permission: 'backups.targets.view',
+      group: 'operations',
       icon: 'backup',
       hotkey: 'g b'
     }
