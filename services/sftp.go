@@ -32,6 +32,10 @@ func (s *DatabaseSFTPAuthorization) Validate(username, password string) (perms *
 		return nil, errors.New("incorrect username or password")
 	}
 
+	if (&UserSecurity{DB: db}).CheckLogin(user.ID) != nil {
+		return nil, errors.New("incorrect username or password")
+	}
+
 	ss := &Permission{DB: db}
 	allowed, err := ss.HasPermission(user.ID, serverId, scopes.ScopeServerSftp)
 	if err != nil || !allowed {
