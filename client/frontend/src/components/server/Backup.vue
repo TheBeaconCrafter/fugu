@@ -105,7 +105,6 @@ async function deleteBackup(backup) {
     </div>
     <ul v-else :class="['item-list', 'backup-list', loading ? 'is-busy' : '']">
       <li v-for="backup in sortedBackups" :key="backup.id" class="item-row backup">
-        <span class="item-icon"><icon name="backup" /></span>
         <div class="item-text">
           <span class="item-title truncate" v-text="backup.name" />
           <span class="item-sub text-subtle" :title="formatDateTime(backup.createdAt, locale)" v-text="formatRelativeTime(backup.createdAt, locale)" />

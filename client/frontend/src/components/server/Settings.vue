@@ -59,11 +59,13 @@ function getFlagHint(name) {
       <span v-for="i in 3" :key="i" class="skeleton" style="height: 3rem" />
     </div>
     <template v-else>
-      <variables v-model="vars" :disabled="!server.hasScope('server.data.edit')" />
+      <variables v-model="vars" class="settings-variables" :disabled="!server.hasScope('server.data.edit')" />
       <template v-if="Object.keys(flags).length > 0">
         <h3 class="section-title" v-text="t('servers.FlagsHeader')" />
-        <div v-for="(_, name) in flags" :key="name">
-          <toggle v-model="flags[name]" :disabled="!server.hasScope('server.flags.edit')" :label="t(`servers.flags.${name}`)" :hint="getFlagHint(name)" />
+        <div class="settings-flags">
+          <div v-for="(_, name) in flags" :key="name">
+            <toggle v-model="flags[name]" :disabled="!server.hasScope('server.flags.edit')" :label="t(`servers.flags.${name}`)" :hint="getFlagHint(name)" />
+          </div>
         </div>
       </template>
       <div v-if="!anyItems" class="empty-state">

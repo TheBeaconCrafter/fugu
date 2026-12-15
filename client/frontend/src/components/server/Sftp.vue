@@ -25,20 +25,21 @@ onMounted(async () => {
 <template>
   <section class="card sftp-info">
     <div class="card-header">
-      <div>
+      <div class="card-heading">
         <h2 class="card-title" v-text="t('servers.SFTPInfo')" />
         <p class="card-subtitle" v-text="t('servers.SftpDescription')" />
       </div>
+      <a v-if="connectUrl" class="button raised neutral header-action" :href="connectUrl"><icon name="sftp" />{{ t('servers.SftpConnection') }}</a>
     </div>
     <dl class="key-values">
       <div class="kv">
         <dt>{{ t('common.Host') }}/{{ t('common.Port') }}</dt>
-        <dd><code class="truncate">{{ host }}</code><copy-button :text="host" /></dd>
+        <dd><span class="kv-value truncate">{{ host }}</span><copy-button :text="host" /></dd>
       </div>
       <div class="kv">
         <dt v-text="t('users.Username')" />
         <dd>
-          <code v-if="user" class="truncate">{{ user }}</code>
+          <span v-if="user" class="kv-value truncate">{{ user }}</span>
           <span v-else class="skeleton" style="width: 12rem" />
           <copy-button v-if="user" :text="user" />
         </dd>
@@ -48,8 +49,5 @@ onMounted(async () => {
         <dd class="text-muted" v-text="t('users.AccountPassword')" />
       </div>
     </dl>
-    <div class="form-actions">
-      <a v-if="connectUrl" class="button primary" :href="connectUrl"><icon name="sftp" />{{ t('servers.SftpConnection') }}</a>
-    </div>
   </section>
 </template>

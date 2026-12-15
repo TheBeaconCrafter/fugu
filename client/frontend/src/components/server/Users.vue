@@ -135,7 +135,7 @@ onMounted(async () => {
     <ul v-else class="item-list user-list">
       <li v-for="user in users" :key="user.email" :class="['user', user.open ? 'open' : 'closed']">
         <button type="button" class="item-row user-toggle" :aria-expanded="!!user.open" @click="user.open = !user.open">
-          <span class="item-icon"><icon name="account" /></span>
+          <span class="item-avatar" aria-hidden="true" v-text="(user.username || user.email || '?').charAt(0).toUpperCase()" />
           <span class="item-text">
             <span class="item-title truncate" v-text="user.username || user.email" />
             <span class="item-sub text-subtle truncate" v-text="user.email" />

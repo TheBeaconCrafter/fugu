@@ -82,25 +82,25 @@ onMounted(async () => {
 
 <template>
   <div class="admin stack">
-    <section v-if="server.hasScope('server.definition.view')" class="card">
+    <section v-if="server.hasScope('server.definition.view')" class="card admin-row">
       <div class="card-header">
-        <div>
+        <div class="card-heading">
           <h2 class="card-title" v-text="t('servers.EditDefinition')" />
           <p class="card-subtitle" v-text="t('servers.DefinitionDescription')" />
         </div>
         <btn v-hotkey="'a e'" class="header-action" @click="editDefinition()"><icon name="edit" />{{ t('servers.EditDefinition') }}</btn>
       </div>
     </section>
-    <section v-if="server.hasScope('server.delete')" class="card danger-zone">
+    <section v-if="server.hasScope('server.delete')" class="card admin-row danger-zone">
       <div class="card-header">
-        <div>
+        <div class="card-heading">
           <h2 class="card-title" v-text="t('servers.DangerZone')" />
           <p class="card-subtitle" v-text="t('servers.DeleteDescription')" />
         </div>
-      </div>
-      <div class="form-actions">
-        <btn color="error" @click="deleteServer()"><icon name="remove" />{{ t('servers.Delete') }}</btn>
-        <btn color="error" variant="text" @click="deleteServer(true)"><icon name="remove" />{{ t('servers.ForceDelete') }}</btn>
+        <div class="header-actions">
+          <btn color="error" variant="text" @click="deleteServer(true)">{{ t('servers.ForceDelete') }}</btn>
+          <btn color="error" @click="deleteServer()"><icon name="remove" />{{ t('servers.Delete') }}</btn>
+        </div>
       </div>
     </section>
 
