@@ -108,6 +108,12 @@ add a note saying so.
   `fugu-backups` feature. Upstream nodes keep working with reduced features.
 - The JS API client gains `client/api/src/backups.js`. Merged into `v3` on
   2026-12-15.
+- Web UI: the server Backup tab adds the schedule and retention form
+  (presets or cron, time zone, target, format, keep-local, stop-server,
+  console commands; options the node cannot honour are disabled), "Back up
+  now" and a job history with restore. `/backups` (sidebar entry for
+  `backups.targets.view`) manages targets with a test-connection button,
+  the panel backup schedule with downloads, and the history of all jobs.
 
 ### Compatibility tests
 
