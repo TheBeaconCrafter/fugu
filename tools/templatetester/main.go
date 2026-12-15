@@ -46,7 +46,7 @@ func main() {
 	var err error
 	if CmdFlags.WorkingDir == "" {
 		tmpDir := os.TempDir()
-		pattern := "puffertemplatetest"
+		pattern := "fugutemplatetest"
 
 		toDelete, _ := filepath.Glob(filepath.Join(tmpDir, pattern+"*"))
 		for _, z := range toDelete {
@@ -109,7 +109,7 @@ func main() {
 
 	waiter := make(chan bool, 1)
 
-	var unixSocketPath = fmt.Sprintf("/tmp/pufferpanel-%d.sock", time.Now().Unix())
+	var unixSocketPath = fmt.Sprintf("/tmp/fugu-%d.sock", time.Now().Unix())
 	_ = os.Remove(unixSocketPath)
 	listener, err := net.ListenPacket("unixgram", unixSocketPath)
 	panicIf(err)
