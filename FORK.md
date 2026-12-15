@@ -96,8 +96,10 @@ add a note saying so.
 
 - `make demo` starts a single-container demo (`demo/`) seeded by
   `fugu demo seed` (`demo/seed/`) with demo users, templates, servers (a fake
-  game server script, no downloads), an offline node and an OAuth2 client.
-  The seeder refuses to run without `--i-know-this-is-demo` or `FUGU_DEMO=1`.
+  game server script, no downloads), example files in the server folders, an
+  offline node and an OAuth2 client. `fugu demo warmup` then starts, commands
+  and stops a few servers through the API so their consoles have history.
+  Both refuse to run without `--i-know-this-is-demo` or `FUGU_DEMO=1`.
 - `make demo-dev` runs the vite dev server against the demo backend
   (`client/frontend/vite.config.js` proxies backend routes).
 - `Makefile` with `help`, `demo*`, `build-frontend`, `test` and `test-go`
