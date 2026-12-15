@@ -1,5 +1,5 @@
 <script setup>
-import markdown from '@/utils/markdown.js'
+import markdown from '@/utils/markdownLazy.js'
 
 const props = defineProps({
   label: { type: String, default: () => undefined },

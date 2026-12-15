@@ -2,7 +2,7 @@
 import { ref, nextTick } from 'vue'
 import Multiselect from '@vueform/multiselect'
 import Icon from '@/components/ui/Icon.vue'
-import markdown from '@/utils/markdown.js'
+import markdown from '@/utils/markdownLazy.js'
 
 export default {
   components: {

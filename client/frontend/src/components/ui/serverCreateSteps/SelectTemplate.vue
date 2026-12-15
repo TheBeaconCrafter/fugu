@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
-import markdown from '@/utils/markdown.js'
+import markdown from '@/utils/markdownLazy.js'
 
 const { t } = useI18n()
 const api = inject('api')
