@@ -120,6 +120,10 @@ func openTestDb(tb testing.TB, dsn string) *gorm.DB {
 	return db
 }
 
+// fuguMigrationsSinceIndexes counts the Fugu migrations added after
+// "fugu-1765800000-server-id-indexes" (the sixth migration row).
+const fuguMigrationsSinceIndexes = 1 // fugu-beaconlabs-20261215-settings
+
 func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 	dsn := "file:" + filepath.Join(t.TempDir(), "upgrade.db") + "?_foreign_keys=1&_journal_mode=WAL&_busy_timeout=5000"
 	db := openTestDb(t, dsn)
@@ -137,7 +141,9 @@ func TestUpgrade_FreshDatabaseIsIdempotent(t *testing.T) {
 
 	var count int64
 	assert.NoError(t, db.Table("migrations").Count(&count).Error)
-	assert.Equal(t, int64(6), count)
+	assert.Equal(t, int64(6+fuguMigrationsSinceIndexes), count)
+
+	assert.True(t, db.Migrator().HasTable("fugu_beaconlabs_settings"))
 
 	assert.True(t, db.Migrator().HasIndex(&backupServerIndex{}, "idx_backups_server_id"))
 	assert.True(t, db.Migrator().HasIndex(&clientServerIndex{}, "idx_clients_server_id"))
