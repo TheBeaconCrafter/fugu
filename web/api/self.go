@@ -52,6 +52,8 @@ func registerSelf(g *gin.RouterGroup) {
 
 	g.Handle("DELETE", "/oauth2/:clientId", middleware.RequiresPermission(scopes.ScopeSelfClients), deletePersonalOAuth2Client)
 	g.Handle("OPTIONS", "/oauth2/:clientId", response.CreateOptions("DELETE"))
+
+	registerProfile(g)
 }
 
 // @Summary Get your user info

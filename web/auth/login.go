@@ -176,6 +176,10 @@ func createSession(c *gin.Context, user *models.User, newLogin bool) {
 		return
 	}
 
+	if newLogin {
+		services.NotifyLoginFromNewIp(&services.Profile{DB: db}, user, c.ClientIP())
+	}
+
 	data := &LoginResponse{}
 	data.Scopes = perms.Scopes
 
