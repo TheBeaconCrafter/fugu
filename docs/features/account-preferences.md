@@ -55,6 +55,11 @@ same rules as the tab bars. Sections are `#hash` links: `Tabs.vue` with
 the sidebar and the tab bar always agree, and hash only navigations keep
 the scroll position.
 
+In contextual mode the pages hide their own tab bar on every screen size
+(`components/sidebar.scss`): on phones and tablets the sidebar is the
+navigation drawer behind the menu button and lists the same sections, so
+the tab bar would only repeat it. Classic mode keeps the tab bars.
+
 ## When a profile backend lands
 
 If a dedicated profile API (for example an avatar upload endpoint) is
