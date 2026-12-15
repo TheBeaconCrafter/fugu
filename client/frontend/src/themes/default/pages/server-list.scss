@@ -237,6 +237,27 @@ html[dir="rtl"] .banner-status {
     font-size: 1rem;
   }
 
+  // these buttons sit at the right edge of a tile (overflow: hidden) or the
+  // table: open tooltips leftwards from the button's right edge so they stay
+  // inside, with the arrow centred over the button
+  [data-tooltip] {
+    position: relative;
+
+    &::after {
+      right: 0;
+      left: auto;
+      bottom: calc(100% + 6px);
+      transform: none;
+    }
+
+    &::before {
+      left: 50%;
+      margin-left: -5px;
+      bottom: calc(100% + 1px);
+      transform: none;
+    }
+  }
+
   .quick-start .icon::before {
     color: var(--success);
   }
