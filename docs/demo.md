@@ -157,7 +157,9 @@ to rebuild the image.
   first start, runs `fugu demo seed`, then execs `fugu run`. Seeding is
   idempotent, so it runs on every start and only fills in what is missing.
   Set `FUGU_DEMO_SEED=0` to skip it, and `FUGU_DEMO_PASSWORD` to choose the
-  password for new demo accounts.
+  password for new demo accounts (both are passed through by
+  `demo/compose.yaml`, e.g. `FUGU_DEMO_PASSWORD=secret make demo-reset`;
+  the login hint `make demo` prints still says `fugudemo`).
 - All state (sqlite database, server folders, logs) lives in the
   `fugu-demo_fugu-demo-data` volume, mounted at `/var/lib/fugu`.
 - The seeder (`demo/seed`) creates everything through the regular services:

@@ -1,85 +1,182 @@
 # Migrating from PufferPanel to Fugu
 
 Fugu keeps PufferPanel v3's database schema, `config.json` keys, server
-definitions, templates and on-disk layout. Migrating does not convert your
-data. You stop PufferPanel, take a backup, put the `fugu` binary and service in
-its place, and start it against the same config and data.
+definitions, templates and on-disk layout, so nothing is converted. The
+migration **copies** a PufferPanel install into Fugu's own locations and leaves
+the PufferPanel files as they are. This means you can always go back.
 
-> **Status:** the migration tooling (`fugu backup`, `fugu migrate`,
-> `scripts/migrate-from-pufferpanel.sh`) is still being built. This page
-> describes how it is meant to work. **For exact flags and options, see
-> `fugu backup --help` and `fugu migrate --help`**; the CLI help is the source
-> of truth, not this page.
+The CLI help is the full reference: `fugu backup --help`,
+`fugu backup <create|verify|restore> --help`, `fugu migrate --help` and
+`/usr/share/fugu/migrate-from-pufferpanel.sh --help`.
 
 ## Supported source versions
 
 - PufferPanel **v3.x**: supported.
-- PufferPanel v2 or older: upgrade to the latest PufferPanel v3 with upstream's
-  own tools first, check that it works, then migrate to Fugu.
+- PufferPanel v2 or older: first upgrade to the latest PufferPanel v3 with
+  upstream's own tools, check that it works, then migrate to Fugu.
 
-## What gets migrated
+## Paths
 
-The paths below are the defaults for a Debian/Ubuntu package install. If your
-`config.json` sets other paths, those are used.
+| What | PufferPanel (Debian package) | Fugu (after `fugu migrate`) |
+| --- | --- | --- |
+| Config | `/etc/pufferpanel/config.json` | `/etc/fugu/config.json` |
+| Data root (`daemon.data.root`): SQLite database, `servers/`, `backups/`, `binaries/`, `cache/`, `sftp.key` | `/var/lib/pufferpanel` | `/var/lib/fugu` |
+| Logs | `/var/log/pufferpanel` | `/var/log/fugu` |
+| Web files (`panel.web.files`) | `/var/www/pufferpanel` | `/var/www/fugu` |
+| systemd unit | `pufferpanel.service` | `fugu.service` (`/usr/sbin/fugu runService`) |
+| Pre-migration backups | | `/var/backups/fugu` |
 
-| What | Default location (Debian package) |
+`fugu migrate` rewrites every path in the copied `config.json` to point at the
+new locations. External MySQL/PostgreSQL/SQL Server databases are **not**
+copied: both installs keep using the same database (the schema is unchanged),
+and the backup holds a JSON lines export of it.
+
+When no `--config` is given, Fugu looks for its config in this order:
+`$FUGU_CONFIG`, `$PUFFER_CONFIG`, `/etc/fugu/config.json`,
+`/etc/pufferpanel/config.json`, `./config.json`. `FUGU_*` environment variables
+override the matching `PUFFER_*` ones, which keep working.
+
+## Debian / Ubuntu: the migration script
+
+This is the recommended path for a host with the official PufferPanel package.
+
+1. Install the `fugu` `.deb` package. There are no published releases; the
+   package is built by `.github/workflows/build.yml` as
+   `fugu_<version>_<arch>.deb`. Installing it does not start Fugu and does not
+   touch PufferPanel. It installs `/usr/sbin/fugu`, `fugu.service`, an empty
+   Fugu config in `/etc/fugu` and the scripts in `/usr/share/fugu/`.
+2. Check what would happen:
+
+   ```sh
+   sudo /usr/share/fugu/migrate-from-pufferpanel.sh --dry-run
+   ```
+
+3. Run it:
+
+   ```sh
+   sudo /usr/share/fugu/migrate-from-pufferpanel.sh
+   ```
+
+The script:
+
+1. checks the machine: root, systemd, a PufferPanel install, and free disk
+   space of at least twice the data size;
+2. stops `pufferpanel.service`;
+3. runs `fugu migrate`, which always writes a full backup to
+   `/var/backups/fugu` first, then copies everything to the Fugu paths and
+   runs the database migrations on the copy;
+4. verifies the backup (`fugu backup verify`);
+5. disables `pufferpanel.service`, enables and starts `fugu.service`;
+6. waits until `http://127.0.0.1:<port>/api/config` answers (port from the
+   Fugu config).
+
+If anything fails after PufferPanel was stopped, the script rolls back on its
+own: Fugu is stopped and disabled, and PufferPanel is enabled and started
+again.
+
+Options:
+
+| Option | Meaning |
 | --- | --- |
-| Config | `/etc/pufferpanel/config.json` |
-| Database (SQLite default; MySQL/Postgres/SQL Server via `panel.database.*`) | `/var/lib/pufferpanel/database.db` |
-| Server definitions and files | `/var/lib/pufferpanel/servers/` (`daemon.data.servers`) |
-| Server backups | `/var/lib/pufferpanel/backups/` (`daemon.data.backups.folder`) |
-| Binaries / cache | `/var/lib/pufferpanel/binaries/`, `/var/lib/pufferpanel/cache/` |
-| SFTP host key | `sftp.key` in the data root (`daemon.sftp.key`) |
-| Logs | `/var/log/pufferpanel/` |
+| `--dry-run` | Run all checks and show what would happen, change nothing |
+| `-y`, `--yes` | Do not ask for confirmation |
+| `--keep-pufferpanel-running` | Copy while PufferPanel keeps running, stop it only for the switch-over. Shorter downtime, but changes made during the copy are not carried over |
+| `--force` | Copy again even if a migration was already completed |
+| `--from-config PATH` | PufferPanel config (default `/etc/pufferpanel/config.json`) |
+| `--to-config PATH` | Fugu config (default `/etc/fugu/config.json`) |
+| `--to-root PATH` | Fugu data root (default `/var/lib/fugu`) |
+| `--backup-dir PATH` | Where the pre-migration backup goes (default `/var/backups/fugu`) |
+| `--fugu-bin PATH` | Fugu binary (default `/usr/sbin/fugu`) |
+| `--health-url URL` | URL that must answer after the switch |
+| `--health-timeout SECONDS` | How long to wait for the health check (default 90) |
 
-Fugu keeps reading the existing `config.json` keys and `PUFFER_*` environment
-variables, so these paths can stay where they are.
-
-## Overview of the flow
-
-1. **Back up the PufferPanel install.**
-   `fugu backup create` writes one archive with the config, the database
-   (a SQLite file copy, or a dump for external databases where supported) and
-   the data directories. Keep this archive somewhere other than the server.
-2. **Stop PufferPanel.** For example `systemctl stop pufferpanel`. Make sure no
-   game servers are running and nobody is writing files over SFTP.
-3. **Install Fugu.** Put the `fugu` binary and service in place. On Debian
-   you can let `scripts/migrate-from-pufferpanel.sh` do steps 1–5 for you (see
-   below).
-4. **Run `fugu migrate`.** This points Fugu at the existing config and data,
-   runs the usual database upgrade (`fugu db upgrade`, the same migrations as
-   upstream) and checks that servers, templates and users load.
-5. **Start Fugu** (for example `systemctl start fugu`) and log in with your
-   existing accounts. OAuth2 clients, API tokens and daemon nodes keep working
-   because the API and OAuth2 flow have not changed.
-6. **Check, then clean up.** Once everything works, disable the old
-   `pufferpanel` service. Keep the backup until you are sure you won't need it.
-
-## Debian / Ubuntu helper script
-
-`scripts/migrate-from-pufferpanel.sh` automates the steps above on a
-Debian-based host that has the official PufferPanel package installed: it
-checks the existing install, takes a backup, stops the old service, installs
-the Fugu binary and service, runs `fugu migrate` and starts Fugu. Read the
-script and its `--help` before you run it, and run it as root.
+Log in with your existing accounts afterwards. OAuth2 clients, API tokens and
+daemon nodes keep working because the API and OAuth2 flow are unchanged. If
+the panel URL changes, update `panel.settings.masterUrl` (and `daemon.auth.url`
+on remote nodes) in the config.
 
 ## Rolling back
 
-Fugu adds no destructive schema changes. To go back:
+```sh
+sudo /usr/share/fugu/rollback-to-pufferpanel.sh [--dry-run] [-y]
+```
 
-1. Stop Fugu.
-2. Restore the backup with `fugu backup restore` (or unpack the archive by
-   hand into the original paths).
-3. Start the `pufferpanel` service again.
+This stops and disables Fugu, enables and starts PufferPanel again and waits
+for its health check. PufferPanel's files were never modified, so it comes
+back as it was at the time of the migration. Changes made in Fugu in the
+meantime stay in Fugu's copy. Other options: `--pufferpanel-config`,
+`--fugu-config`, `--health-url`, `--health-timeout` (see `--help`).
 
-Database migrations that already ran are shared with upstream, so the
-PufferPanel version you came from can open the database again. If you have
-since upgraded to a newer upstream release, use the backup taken before the
-migration.
+The rollback script also runs `fugu migrate --mark-rolled-back`, so running
+the migration again later copies the current PufferPanel data again.
+
+## `fugu migrate` on its own
+
+The script is a wrapper around `fugu migrate`, which also works without the
+Debian package or systemd:
+
+```sh
+fugu migrate --dry-run
+fugu migrate --stop-service
+```
+
+Steps: detect the install (`--from-config`), optionally stop the PufferPanel
+service (`--stop-service`, `--service`), always write a full backup first
+(`--backup-dir`), copy config, database and data to `--to-config`,
+`--to-root`, `--to-logs` and `--to-web`, then run the database migrations on
+the copy (skip with `--skip-db-upgrade`). The download cache is only copied
+with `--include-cache`. `--owner user[:group]` sets the owner of the copied
+files (default `auto`: `fugu:fugu` when running as root and that user exists).
+
+Running it again after a successful migration does nothing; after an
+interruption it resumes. `--force` migrates again, taking a safety backup
+first. The state is kept in `migrated-from-pufferpanel.json` next to the Fugu
+config.
+
+## Backups
+
+```sh
+fugu backup create --output /var/backups/fugu/manual.tar.gz
+fugu backup verify /var/backups/fugu/manual.tar.gz
+fugu backup restore /var/backups/fugu/manual.tar.gz --dry-run
+```
+
+`fugu backup create` writes one `.tar.gz` (mode 0600, because it contains
+secrets) with `config.json`, a consistent database snapshot (SQLite
+`VACUUM INTO`, or one JSON lines file per table for external databases), the
+data root (server definitions and files, server backups, binaries,
+`sftp.key`), and a `manifest.json` with a sha256 for every entry. Useful
+flags: `--include-cache`, `--include-servers=false`, `--include-backups=false`,
+`--include-binaries=false`, `--db-format sqlite|jsonl`, `--force` (overwrite
+the output file), `--json`. The installation is chosen with the global
+`--config` flag or the config lookup order above.
+
+`fugu backup verify` checks the manifest and every checksum.
+
+`fugu backup restore` verifies the archive first, then puts everything back
+where it came from. To restore into another place, use `--target-config` and
+`--data-root` (plus `--logs-dir`, `--web-dir`); every path in `config.json` is
+rewritten. A non-empty target needs `--force`, which first writes a safety
+backup (`--safety-dir`). Other flags: `--dry-run`, `--owner user[:group]`,
+`--base-dir`, `--skip-db-import`. Stop the panel service before restoring over
+an existing install.
 
 ## Moving to a new machine
 
-The same tools work across hosts: run `fugu backup create` on the old machine,
-copy the archive over, then on the new machine install Fugu and run
-`fugu backup restore` followed by `fugu migrate`. If the hostname changes,
-update `panel.settings.masterUrl` and `daemon.auth.url` in `config.json`.
+Run `fugu backup create` on the old machine and copy the archive over. On the
+new machine, install Fugu, stop it, and run `fugu backup restore <archive>`
+(add `--target-config /etc/fugu/config.json --data-root /var/lib/fugu
+--logs-dir /var/log/fugu --web-dir /var/www/fugu --owner fugu:fugu` to restore
+a PufferPanel archive into Fugu's paths). Then start Fugu. If the hostname
+changes, update `panel.settings.masterUrl` and `daemon.auth.url` in the
+config.
+
+## Tests
+
+```sh
+go test ./backup/ ./cmd/ ./config/     # Linux only: run in Docker on macOS
+scripts/test/run-migration-test.sh     # shellcheck + end-to-end test in debian:bookworm
+```
+
+See [`scripts/README.md`](../scripts/README.md) for what the end-to-end test
+covers.

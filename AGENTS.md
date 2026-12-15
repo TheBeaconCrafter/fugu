@@ -23,8 +23,11 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | Path | What lives there |
 | --- | --- |
 | `*.go` (repo root) | Core shared types: server definition (`server.go`, JSON `ServerDefinition`), `Variable`, `Environment` / `EnvironmentImpl`, `Operation` / `OperationFactory`, conditions, errors, version (`version.go`: `Version`, `Hash`, `Display`). |
-| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub). |
-| `config/` | Config entries on top of viper (`entries.go`: every `config.json` key and its default). Env vars use the `PUFFER_` prefix with `.` → `_` (e.g. `PUFFER_PANEL_DATABASE_URL`). Config file lookup: `--config` → `$PUFFER_CONFIG` → `/etc/pufferpanel/config.json` → `./config.json`. |
+| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub), and the Fugu additions `backup create/verify/restore`, `migrate` and `demo seed`. Commands that read config files themselves set the `skipConfigLoadAnnotation`. |
+| `config/` | Config entries on top of viper (`entries.go`: every `config.json` key and its default). Env vars use the `PUFFER_` prefix with `.` → `_` (e.g. `PUFFER_PANEL_DATABASE_URL`); `FUGU_*` aliases are mirrored onto `PUFFER_*` and win (`env.go`, use `config.LookupEnv` / `config.IsPanelEnvVar`). Config file lookup: `--config` → `$FUGU_CONFIG` → `$PUFFER_CONFIG` → `/etc/fugu/config.json` → `/etc/pufferpanel/config.json` → `./config.json` (`LocateConfigFile`). |
+| `backup/` | Backup archive format, `fugu backup create/verify/restore`, and the PufferPanel → Fugu migration (`migrate.go`). |
+| `demo/` | Demo instance: `Dockerfile.demo`, `compose.yaml`, `entrypoint.sh`, and the seeder (`demo/seed`, `fugu demo seed`) with its templates and fake game server script. |
+| `scripts/` | Debian migration and rollback scripts and their end-to-end test (`scripts/test/run-migration-test.sh`). See `scripts/README.md`. |
 | `web/` | Gin HTTP layer. `loader.go` registers all routes and embeds the built frontend (`client/frontend/dist`). Swagger annotations live here. |
 | `web/api/` | Panel REST API under `/api` (`/nodes`, `/servers`, `/users`, `/templates`, `/self`, `/settings`, `/userSettings`, `/config`). |
 | `web/auth/` | `/auth` login, logout, reauth, register, JWKS. |
@@ -46,7 +49,7 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | `email/`, `assets/email/` | Email providers and HTML templates. |
 | `logging/`, `utils/`, `sys/`, `query/`, `groups/`, `response/` | Logging, helpers, syscalls, game query protocols, OS group checks, HTTP response helpers. |
 | `tools/` | Auxiliary programs (template tester, formatter, curseforge, unshare). |
-| `systemd/` | Debian packaging scripts and the systemd unit (`pufferpanel.service`). |
+| `systemd/` | Packaging: upstream `pufferpanel` package scripts (`systemd/scripts`), the `fugu` package scripts and default config (`systemd/fugu`), and the units (`systemd/servicefiles/pufferpanel.service`, `fugu.service`). |
 | `client/frontend/` | Vue 3 SPA (Vite). `src/views` (pages), `src/components` (`ui/`, `server/`, `serverTypes/`, `template/`), `src/router`, `src/plugins` (api, i18n, theme, toast, …), `src/lang/<locale>/*.json` (i18n; managed via Crowdin, `crowdin.yml`), `src/themes/default` (SCSS theme), `public/` (favicon, `img/logo.svg`, fonts). |
 | `client/api/` | Small JS API client (`ApiClient`, session stores) consumed by the frontend as the `pufferpanel` workspace package. |
 
@@ -76,13 +79,16 @@ copying it to `client/frontend/dist` is enough.
 
 ### Go (in Docker)
 
+`make test-go` builds the frontend if `client/frontend/dist` is missing, then
+runs `go vet ./...` and `go test ./...` in a `golang:1.27` container. By hand:
+
 ```bash
-docker run --rm -v "$PWD":/src -v fugu-gomod:/go/pkg/mod \
-  -v fugu-gocache:/root/.cache/go-build -w /src golang:1.27 go test ./...
+docker run --rm -v "$PWD":/src -v pp-gomod:/go/pkg/mod \
+  -v pp-gocache:/root/.cache/go-build -w /src golang:1.27 go test ./...
 
 # vet / build the binary the same way:
-docker run --rm -v "$PWD":/src -v fugu-gomod:/go/pkg/mod \
-  -v fugu-gocache:/root/.cache/go-build -w /src golang:1.27 \
+docker run --rm -v "$PWD":/src -v pp-gomod:/go/pkg/mod \
+  -v pp-gocache:/root/.cache/go-build -w /src golang:1.27 \
   sh -c 'go vet ./... && go build -o /tmp/fugu ./cmd'
 ```
 
@@ -102,7 +108,11 @@ regenerates Swagger docs with `swag` and injects the version through
 - Frontend: there is no test runner yet. If you add real logic (not just
   markup), add vitest and tests for it.
 - Shell scripts: add a test script (bats-style or plain `set -e` runner) that
-  can run in a container.
+  can run in a container, and keep them clean under shellcheck
+  (`docker run --rm -v "$PWD":/mnt -w /mnt koalaman/shellcheck:stable <files>`).
+  `scripts/test/run-migration-test.sh` is the example.
+- `web/tests` takes several minutes; while iterating, run only the packages
+  you touched.
 - Every behaviour change or new feature needs tests where it makes sense.
   Build and run the tests for what you touched before calling it done, and
   never claim something works unless you ran it.
@@ -160,16 +170,18 @@ docs: add AGENTS.md
 
 ## 6. Where branding lives
 
-When renaming user-visible "PufferPanel" strings to "Fugu", check these places.
+The backend is already renamed (CLI `fugu`, `Display`, Swagger, `companyName`
+default, Docker image, `fugu` package); the frontend is in progress. When
+renaming user-visible "PufferPanel" strings to "Fugu", check these places.
 Leave identifiers that are part of the compatibility contract alone (module
 path, config keys, `PUFFER_*` env vars, `/etc/pufferpanel` and
 `/var/lib/pufferpanel` default paths, DB contents, API fields).
 
-- `version.go`: `Display` string (`"PufferPanel <version> (<hash>)"`).
+- `version.go`: `ProductName` and `Display` (`"Fugu <version> (<hash>)"`).
 - `cmd/main.go`: root command `Use` / `Short`.
-- `config/entries.go`: defaults for `panel.settings.companyName` and
-  `panel.settings.defaultTheme` (both `"PufferPanel"`). Existing installs keep
-  their stored values, so changing a default must not break a theme lookup.
+- `config/entries.go`: defaults for `panel.settings.companyName` (`"Fugu"`)
+  and `panel.settings.defaultTheme` (stays `"PufferPanel"`: it is the
+  bundled theme's identifier). Existing installs keep their stored values.
 - `web/loader.go`: Swagger `@title`, `@description`, `@contact.*` annotations;
   `web/api/config.go` (Swagger example value).
 - `cmd/version.go`: command description.
@@ -189,8 +201,10 @@ path, config keys, `PUFFER_*` env vars, `/etc/pufferpanel` and
 ## 7. Docs map
 
 - `README.md`: what Fugu is, quick start.
-- `docs/migration.md`: moving from PufferPanel to Fugu.
-- `docs/demo.md`: local demo instance.
+- `docs/migration.md`: moving from PufferPanel to Fugu, backups.
+- `docs/demo.md`: local demo instance and `make demo*` targets.
+- `scripts/README.md`: backup archive format and the Debian migration scripts.
+- `Makefile`: developer shortcuts (`make help`).
 - `FORK.md`: modification log versus upstream.
 - `api.md`: Swagger description markdown (included through `--md .`).
 - `.github/CONTRIBUTING.md`, `SECURITY.md`: contributing and security reports

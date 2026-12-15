@@ -41,9 +41,19 @@ add a note saying so.
 
 ### Branding
 
-- _Pending:_ binary, command and service renamed to `fugu`; Fugu name and
-  artwork replace PufferPanel branding in the UI. `FUGU_*` environment
-  variables added as aliases next to the existing `PUFFER_*` ones.
+- The CLI is called `fugu` (`cmd/main.go`), `fugu version` prints
+  `Fugu <version> (<hash>)` (`version.go`), and the Swagger title/contact
+  name Fugu (`web/loader.go`).
+- New installs default `panel.settings.companyName` to `Fugu`; stored values
+  are kept. `panel.settings.defaultTheme` stays `PufferPanel` because it is the
+  identifier of the bundled theme.
+- `FUGU_*` environment variables work as aliases of every `PUFFER_*` variable
+  and win when both are set (`config/env.go`). Both prefixes are kept away
+  from game server processes (`servers/tty.go`, `servers/docker.go`).
+- Config lookup without `--config`: `$FUGU_CONFIG`, `$PUFFER_CONFIG`,
+  `/etc/fugu/config.json`, `/etc/pufferpanel/config.json`, `./config.json`.
+- The Docker image ships `/pufferpanel/bin/fugu` with a `pufferpanel` symlink
+  and keeps the upstream volume paths.
 
 ### Frontend / UI
 
@@ -51,13 +61,44 @@ add a note saying so.
 
 ### Backup and migration tooling
 
-- _Pending:_ `fugu backup create` / `fugu backup restore`, `fugu migrate`, and
-  `scripts/migrate-from-pufferpanel.sh` for Debian hosts.
+- `fugu backup create|verify|restore`: full installation archives with a
+  checksummed manifest, path traversal protection and relocation on restore
+  (`backup/`, `cmd/backup.go`).
+- `fugu migrate`: copies a PufferPanel install to `/etc/fugu`,
+  `/var/lib/fugu`, `/var/log/fugu` and `/var/www/fugu` after a mandatory
+  backup, without modifying the PufferPanel files (`backup/migrate.go`,
+  `cmd/migrate.go`).
+- `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
+  for Debian hosts, with automatic rollback, and an end-to-end test in
+  `scripts/test/`.
+- A separate `fugu` Debian package (`systemd/fugu/`,
+  `systemd/servicefiles/fugu.service`), built in CI next to the `pufferpanel`
+  package.
 
-### Performance
+### Performance and cleanup
 
-- _Pending:_ API and daemon performance improvements.
+- Static frontend assets are cached and served precompressed (`web/static.go`).
+- Fewer database queries: no N+1 permission lookups in the server list, no
+  association preloads in permission checks, cached template repository
+  lists, new indexes on `server_id` for backups and clients on SQLite and
+  PostgreSQL (additive migration).
+- SQLite in WAL mode uses `synchronous=NORMAL`; `db upgrade` only pauses for
+  the progress bar when run interactively.
+- Server stats are only collected for servers with websocket listeners;
+  websocket messages are delivered in order through a per-socket queue, and
+  server websockets close when the client goes away.
+- File manager listings stat entries relative to the listed directory;
+  `Lstat` reports the correct file mode.
+- Fixes: console buffer panic on oversized writes, failure to reopen a cached
+  download. Linux build constraints on kernel feature detection.
 
 ### Local demo
 
-- _Pending:_ `make demo` / Docker Compose setup under `demo/`.
+- `make demo` starts a single-container demo (`demo/`) seeded by
+  `fugu demo seed` (`demo/seed/`) with demo users, templates, servers (a fake
+  game server script, no downloads), an offline node and an OAuth2 client.
+  The seeder refuses to run without `--i-know-this-is-demo` or `FUGU_DEMO=1`.
+- `make demo-dev` runs the vite dev server against the demo backend
+  (`client/frontend/vite.config.js` proxies backend routes).
+- `Makefile` with `help`, `demo*`, `build-frontend`, `test` and `test-go`
+  targets.

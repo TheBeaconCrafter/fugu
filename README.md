@@ -45,9 +45,9 @@ progress, see [FORK.md](FORK.md) for what has actually changed):
   and daemon.
 - **Local demo instance**: one command to start a throwaway panel to look around.
   See [docs/demo.md](docs/demo.md).
-- **Fugu naming**: the binary, command and service are called `fugu`. For
-  compatibility, the existing `PUFFER_*` environment variables still work, and
-  `FUGU_*` aliases are being added next to them.
+- **Fugu naming**: the binary, command and service are called `fugu`.
+  `FUGU_*` environment variables work next to the existing `PUFFER_*` ones
+  (`FUGU_*` wins when both are set), so upstream setups keep working.
 
 ## Quick start
 
@@ -71,24 +71,39 @@ go build -o fugu ./cmd
 
 The panel listens on `http://localhost:8080` by default and SFTP on port `5657`.
 Settings are read from `config.json`: the path passed with `--config`, else
-`$PUFFER_CONFIG`, else `/etc/pufferpanel/config.json` if it exists, else
+`$FUGU_CONFIG`, else `$PUFFER_CONFIG`, else the first of
+`/etc/fugu/config.json` and `/etc/pufferpanel/config.json` that exists, else
 `./config.json`. The keys are the same as in PufferPanel, so the
 [upstream configuration docs](https://docs.pufferpanel.com) still apply.
 
 A container image can be built with the included `Dockerfile`
-(`docker build -t fugu .`).
+(`docker build -t fugu .`). It runs `/pufferpanel/bin/fugu` (with a
+`pufferpanel` symlink) and keeps the upstream volume paths
+(`/etc/pufferpanel`, `/var/lib/pufferpanel`, `/var/log/pufferpanel`).
+
+Run `./fugu --help` for all commands. Besides the upstream ones (`run`, which
+the help list hides, `runService`, `user`, `db`, `version`) Fugu adds
+`backup`, `migrate` and `demo`.
 
 ## Migrating from PufferPanel
 
-Fugu reads PufferPanel v3 data as-is, so moving over means backing up the old
-install, putting Fugu in place, and pointing it at the same config and data.
-The recommended steps and tools are in [docs/migration.md](docs/migration.md).
-**Always take a backup first.**
+Fugu reads PufferPanel v3 data as-is. `fugu migrate` takes a full backup,
+then copies a PufferPanel install to Fugu's own paths (`/etc/fugu`,
+`/var/lib/fugu`, ...) without modifying the original, so you can roll back.
+On Debian/Ubuntu, the `fugu` package ships
+`/usr/share/fugu/migrate-from-pufferpanel.sh`, which does the whole switch
+including the systemd services, and `rollback-to-pufferpanel.sh`.
+`fugu backup create|verify|restore` handles full backups. See
+[docs/migration.md](docs/migration.md).
 
 ## Local demo
 
-To try Fugu without touching a real install, start the local demo instance
-(`make demo`, using Docker Compose under `demo/`). See [docs/demo.md](docs/demo.md).
+To try Fugu without touching a real install, run `make demo` (Docker Compose
+v2 required). It builds a single small container with seeded demo users and
+servers at <http://localhost:8080> (login `admin@fugu.local` / `fugudemo`).
+`make demo-down`, `make demo-reset`, `make demo-logs` and `make demo-dev`
+(vite dev server with hot reload against the demo backend) manage it; `make
+help` lists all targets. See [docs/demo.md](docs/demo.md).
 
 ## Development
 
@@ -96,11 +111,17 @@ To try Fugu without touching a real install, start the local demo instance
   syscalls), so on macOS/Windows run Go tooling in Docker:
 
   ```bash
-  # web/loader.go embeds client/frontend/dist, so build the frontend first
-  (cd client && yarn install --frozen-lockfile && yarn build)
+  # web/loader.go embeds client/frontend/dist; this builds it first if missing,
+  # then runs go vet and go test in a golang:1.27 container
+  make test-go
+  ```
 
-  docker run --rm -v "$PWD":/src -v fugu-gomod:/go/pkg/mod \
-    -v fugu-gocache:/root/.cache/go-build -w /src golang:1.27 go test ./...
+  The same by hand:
+
+  ```bash
+  docker run --rm -v "$PWD":/src -v pp-gomod:/go/pkg/mod \
+    -v pp-gocache:/root/.cache/go-build -w /src golang:1.27 \
+    sh -c 'go vet ./... && go test ./...'
   ```
 
 - **Frontend**: Vue 3 + Vite in `client/` (yarn workspaces: `client/frontend`
