@@ -17,13 +17,15 @@ import {
   isBlocked,
   nextSort,
   pageRange,
+  randomPassword,
   scopeGroup,
   scopeKey,
   summarizeBulk,
   userFiltersFromQuery,
   userFiltersToParams,
   userFiltersToQuery,
-  userStatus
+  userStatus,
+  usernameFromEmail
 } from './users'
 
 const NOW = Date.parse('2026-12-15T12:00:00Z')
@@ -237,7 +239,9 @@ describe('scopes', () => {
       { value: 'nodes.view', forServer: false },
       { value: 'server.create', forServer: false },
       'users.info.edit',
-      'users.info.edit'
+      'users.info.edit',
+      { value: 'oauth2.auth', forServer: false },
+      'panel'
     ])
     expect(groups.map(g => g.key)).toEqual(['general', 'servers', 'nodes', 'users', 'audit'])
     expect(groups[0].scopes).toEqual(['admin', 'login'])
@@ -324,5 +328,34 @@ describe('audit entries', () => {
     [{ targetType: 'user' }, null]
   ])('auditTargetRoute %j', (e, expected) => {
     expect(auditTargetRoute(e)).toEqual(expected)
+  })
+})
+
+describe('randomPassword', () => {
+  it('has the requested length and only safe characters', () => {
+    const p = randomPassword(40)
+    expect(p).toHaveLength(40)
+    expect(p).toMatch(/^[A-Za-z0-9_-]+$/)
+  })
+
+  it('uses the given random source', () => {
+    const fake = { getRandomValues: a => a.fill(0) }
+    expect(randomPassword(4, fake)).toBe('AAAA')
+  })
+
+  it('differs between calls', () => {
+    expect(randomPassword()).not.toBe(randomPassword())
+  })
+})
+
+describe('usernameFromEmail', () => {
+  it.each([
+    ['jo.doe@example.com', 'jo.doe'],
+    ['al@example.com', 'al_user'],
+    ['we!rd+tag@example.com', 'werdtag'],
+    ['', ''],
+    [undefined, '']
+  ])('%s', (email, expected) => {
+    expect(usernameFromEmail(email)).toBe(expected)
   })
 })

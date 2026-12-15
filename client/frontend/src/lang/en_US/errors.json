@@ -52,5 +52,15 @@
   "ErrNoContainerNoneFound": "No container found",
   "ErrNoMountFound": "No mount found",
   "ErrUnsupportedMountType": "Unsupported mount type",
-  "ErrServerRunning": "Server is running"
+  "ErrServerRunning": "Server is running",
+  "ErrAccountSuspended": "This account is suspended. Contact an administrator.",
+  "ErrAccountLocked": "This account is locked. Try again later or contact an administrator.",
+  "ErrPasswordChangeRequired": "You need to choose a new password first.",
+  "ErrCannotModifySelf": "You can't do this to your own account.",
+  "ErrLastAdmin": "This would leave the panel without an active admin.",
+  "ErrInvalidUserStatus": "Unknown account status.",
+  "ErrInvalidBulkAction": "Unknown bulk action.",
+  "ErrRoleExists": "A role with this name already exists.",
+  "ErrUnknownScope": "Unknown permission: {scope}",
+  "ErrInvalidField": "Invalid value for {field}."
 }

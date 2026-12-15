@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clamp, formatBytes, formatDateTime, formatPercent, formatRelativeTime, normalizeLocale, serverAddress } from './format'
+import { clamp, formatBytes, formatCount, formatDateTime, formatPercent, formatRelativeTime, normalizeLocale, serverAddress } from './format'
 
 describe('formatBytes', () => {
   it.each([
@@ -96,5 +96,17 @@ describe('formatDateTime', () => {
   it('formats valid dates and rejects invalid ones', () => {
     expect(formatDateTime('2026-01-10T12:00:00Z')).toMatch(/2026/)
     expect(formatDateTime('nope')).toBe('')
+  })
+})
+
+describe('formatCount', () => {
+  it.each([
+    [12345, 'en', '12,345'],
+    [0, 'en_US', '0'],
+    ['7', 'de_DE', '7'],
+    [1234.6, 'de_DE', '1.235'],
+    [undefined, 'en', '0']
+  ])('%s %s', (value, locale, expected) => {
+    expect(formatCount(value, locale)).toBe(expected)
   })
 })

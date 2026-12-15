@@ -6853,7 +6853,20 @@ $fugu-page-icons: (
   "online": check-circle,
   "offline-alert": alert-circle-outline,
   "folder-open": folder-open-outline,
-  "repo": package-variant-closed
+  "repo": package-variant-closed,
+  "audit": clipboard-text-clock-outline,
+  "apply": check,
+  // user management (views/UserList.vue, UserView.vue, RoleList.vue, AuditLog.vue)
+  "roles": shield-account-outline,
+  "invite": email-outline,
+  "sort-asc": menu-up,
+  "sort-desc": menu-down,
+  "info": information-outline,
+  "user-reactivate": account-check-outline,
+  "user-suspend": account-cancel-outline,
+  "user-lock": lock-outline,
+  "reset-2fa": shield-refresh-outline,
+  "time-range": clock-outline
 );
 
 @each $name, $icon in $fugu-page-icons {

@@ -240,11 +240,15 @@ export function scopeGroup(scope) {
   return 'other'
 }
 
+// scopes the panel uses internally; nobody should hand them out by hand
+const INTERNAL_SCOPES = ['oauth2.auth', 'panel']
+
 export function groupGlobalScopes(list) {
   const groups = new Map()
   for (const item of list || []) {
     const value = typeof item === 'string' ? item : item && item.value
-    if (!value || (typeof item === 'object' && item.forServer && value !== 'server.create')) continue
+    if (!value || INTERNAL_SCOPES.includes(value)) continue
+    if (typeof item === 'object' && item.forServer && value !== 'server.create') continue
     const g = scopeGroup(value)
     if (!groups.has(g)) groups.set(g, [])
     if (!groups.get(g).includes(value)) groups.get(g).push(value)
@@ -384,4 +388,23 @@ export function auditTargetRoute(entry) {
     default:
       return null
   }
+}
+
+// A throwaway password for invited accounts: the person sets their own one
+// through the invite link, nobody ever sees this one.
+const PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_'
+export function randomPassword(length = 32, cryptoImpl = globalThis.crypto) {
+  const bytes = new Uint8Array(length)
+  cryptoImpl.getRandomValues(bytes)
+  let out = ''
+  for (const b of bytes) out += PASSWORD_ALPHABET[b % PASSWORD_ALPHABET.length]
+  return out
+}
+
+// A username suggestion from an email address, at least 5 characters as
+// the panel requires: "jo.doe@x.com" -> "jo.doe"
+export function usernameFromEmail(email) {
+  const local = String(email || '').split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 100)
+  if (!local) return ''
+  return local.length >= 5 ? local : (local + '_user').slice(0, Math.max(5, local.length + 5))
 }

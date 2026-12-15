@@ -51,7 +51,19 @@
     "server-backup-view": "View and download backups",
     "server-backup-create": "Create a new backup",
     "server-backup-restore": "Restore server from a backup",
-    "server-backup-delete": "Delete a backup"
+    "server-backup-delete": "Delete a backup",
+    "users-status-edit": "Suspend, lock and reactivate users",
+    "users-security-edit": "Force password changes, reset 2FA, send reset and invite links",
+    "users-sessions-view": "View other users' sessions and OAuth2 clients",
+    "users-sessions-edit": "End other users' sessions and revoke their OAuth2 clients",
+    "users-roles-view": "View roles",
+    "users-roles-edit": "Create, edit and delete roles",
+    "audit-view": "Read the audit log",
+    "templates-repo-create": "Add template repos",
+    "templates-repo-delete": "Remove template repos",
+    "automations-view": "View automations",
+    "automations-edit": "Create and edit automations",
+    "automations-run": "Run automations"
   },
   "hint": {
     "admin": "Grants all permissions",
