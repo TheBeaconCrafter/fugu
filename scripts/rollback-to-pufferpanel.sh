@@ -10,6 +10,9 @@
 # Environment overrides (mainly for testing): FUGU_BIN, SYSTEMCTL, FUGU_SYSTEMD_CHECK_DIR.
 
 set -u -o pipefail
+# errors are handled explicitly (no set -e: a failed step must still report what to do
+# next); files this script or fugu creates are never world-readable
+umask 027
 
 FUGU_BIN=${FUGU_BIN:-/usr/sbin/fugu}
 SYSTEMCTL=${SYSTEMCTL:-systemctl}
@@ -93,20 +96,35 @@ health_url_for() {
 	port=${hostport##*:}
 	host=${hostport%:*}
 	case "$port" in '' | *[!0-9]*) port=8080 ;; esac
-	case "$host" in '' | 0.0.0.0 | '[::]' | '::') host=127.0.0.1 ;; esac
+	# the config belongs to the service user while this runs as root: only accept what a
+	# host name or IP address can contain
+	case "$host" in
+	'' | 0.0.0.0 | '[::]' | '::') host=127.0.0.1 ;;
+	*[!]A-Za-z0-9.:[-]*)
+		warn "ignoring unexpected web.host in $1, checking 127.0.0.1 instead"
+		host=127.0.0.1
+		;;
+	esac
 	printf 'http://%s:%s/api/config\n' "$host" "$port"
 }
 
 http_ok() {
 	local url=$1
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsS -o /dev/null --max-time 5 "$url" 2>/dev/null
+		# -q: ignore ~/.curlrc; never send the local health check through a proxy
+		curl -q -fsS -o /dev/null --max-time 5 --noproxy '127.0.0.1,localhost,::1' "$url" 2>/dev/null
 	elif command -v wget >/dev/null 2>&1; then
 		wget -q -O /dev/null -T 5 "$url" 2>/dev/null
 	else
-		local rest=${url#*://}
+		# no HTTP client: settle for a TCP connect. host and port are passed as arguments,
+		# never pasted into the command string
+		local rest=${url#*://} host port
 		rest=${rest%%/*}
-		timeout 5 bash -c "exec 3<>/dev/tcp/${rest%:*}/${rest##*:}" 2>/dev/null
+		host=${rest%:*}
+		port=${rest##*:}
+		host=${host#[}
+		host=${host%]}
+		timeout 5 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$host" "$port" 2>/dev/null
 	fi
 }
 
