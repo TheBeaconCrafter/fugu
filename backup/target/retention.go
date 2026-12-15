@@ -51,38 +51,41 @@ func (r Retention) Enabled() bool {
 // Expired returns the objects retention deletes, oldest first. Objects whose name does not
 // follow ArchiveName are never returned.
 func (r Retention) Expired(objs []Object, now time.Time) []Object {
-	if !r.Enabled() {
-		return nil
-	}
-	type dated struct {
-		obj Object
-		t   time.Time
-	}
-	list := make([]dated, 0, len(objs))
+	dated := make([]Object, 0, len(objs))
+	times := make(map[string]time.Time, len(objs))
 	for _, o := range objs {
 		_, name := SplitKey(o.Key)
 		if t, ok := ParseArchiveTime(name); ok {
-			list = append(list, dated{o, t})
+			dated = append(dated, o)
+			times[o.Key] = t
 		}
 	}
-	// newest first
+	return ExpiredBy(dated, func(o Object) time.Time { return times[o.Key] }, r, now)
+}
+
+// ExpiredBy applies retention to any list of items with a creation time and returns the items
+// to delete, oldest first. The newest item is always kept.
+func ExpiredBy[T any](items []T, at func(T) time.Time, r Retention, now time.Time) []T {
+	if !r.Enabled() || len(items) == 0 {
+		return nil
+	}
+	list := make([]T, len(items))
+	copy(list, items)
+	// newest first; ties keep their input order
 	sort.SliceStable(list, func(i, j int) bool {
-		if list[i].t.Equal(list[j].t) {
-			return list[i].obj.Key > list[j].obj.Key
-		}
-		return list[i].t.After(list[j].t)
+		return at(list[i]).After(at(list[j]))
 	})
-	var expired []Object
-	for i, d := range list {
+	var expired []T
+	for i, item := range list {
 		if i == 0 {
 			continue
 		}
 		if r.KeepLast > 0 && i >= r.KeepLast {
-			expired = append(expired, d.obj)
+			expired = append(expired, item)
 			continue
 		}
-		if r.MaxAge > 0 && now.Sub(d.t) > r.MaxAge {
-			expired = append(expired, d.obj)
+		if r.MaxAge > 0 && now.Sub(at(item)) > r.MaxAge {
+			expired = append(expired, item)
 		}
 	}
 	// oldest first
