@@ -561,8 +561,8 @@ async function submitMove() {
       </nav>
       <div v-if="selection.length === 0" class="file-actions">
         <btn v-if="canEdit" v-hotkey="'f a'" variant="icon" :tooltip="t('files.ArchiveCurrent')" :aria-label="t('files.ArchiveCurrent')" @click="archiveCurrentDirectory()"><icon name="archive" /></btn>
-        <upload v-if="canEdit" :path="getCurrentPath()" :server="server" hotkey="f u" @uploaded="refresh()" />
-        <upload v-if="canEdit && allowDirectoryUpload" :path="getCurrentPath()" :server="server" folder hotkey="f d" @uploaded="refresh()" />
+        <upload v-if="canEdit" :path="getCurrentPath()" :server="server" :listing="files" hotkey="f u" @uploaded="refresh()" />
+        <upload v-if="canEdit && allowDirectoryUpload" :path="getCurrentPath()" :server="server" :listing="files" folder hotkey="f d" @uploaded="refresh()" />
         <btn v-if="canEdit" v-hotkey="'f c f'" variant="icon" :tooltip="t('files.CreateFile')" :aria-label="t('files.CreateFile')" @click="startCreateFile()"><icon name="file-create" /></btn>
         <btn v-if="canEdit" v-hotkey="'f c d'" variant="icon" :tooltip="t('files.CreateFolder')" :aria-label="t('files.CreateFolder')" @click="startCreateFolder()"><icon name="folder-create" /></btn>
         <btn v-hotkey="'f r'" variant="icon" :tooltip="t('files.Refresh')" :aria-label="t('files.Refresh')" @click="refresh(true)"><icon name="reload" /></btn>
@@ -644,7 +644,7 @@ async function submitMove() {
       <icon name="upload-drop" />
       <span v-text="t('files.DropToUpload', { path: '/' + getCurrentPath() })" />
     </div>
-    <upload v-if="canEdit" ref="uploader" headless :path="getCurrentPath()" :server="server" @uploaded="refresh()" />
+    <upload v-if="canEdit" ref="uploader" headless :path="getCurrentPath()" :server="server" :listing="files" @uploaded="refresh()" />
 
     <overlay v-model="fileSizeWarn" closable :title="t('files.OpenLargeFile')">
       <div class="form-actions">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseName, breadcrumbs, canDropInto, fileIcon, filesFromDataTransfer, foldersFor, INTERNAL_DRAG_TYPE, isArchive, isInternalDrag, isOsFileDrag, joinPath, moveTargets, parentPath, resolveMovePath, sortFiles } from './files'
+import { baseName, breadcrumbs, canDropInto, collectListings, fileIcon, filesFromDataTransfer, findUploadConflicts, foldersFor, INTERNAL_DRAG_TYPE, isArchive, isInternalDrag, isOsFileDrag, joinPath, moveTargets, parentPath, resolveMovePath, resolveUploadConflicts, sortFiles } from './files'
 
 describe('isArchive', () => {
   it.each([
@@ -174,5 +174,99 @@ describe('resolveMovePath', () => {
     ['dir', undefined, null]
   ])('%s + %s', (dir, input, expected) => {
     expect(resolveMovePath(dir, input)).toBe(expected)
+  })
+})
+
+describe('upload conflicts', () => {
+  const file = (path) => ({ path, file: { size: 1 } })
+  const root = [
+    { name: '..', isFile: false },
+    { name: 'server.properties', isFile: true },
+    { name: 'world', isFile: false },
+    { name: 'plugins', isFile: false },
+    { name: 'logs', isFile: true },
+    { name: 'eula.txt', isFile: true }
+  ]
+
+  it('finds files that exist at the top level', () => {
+    const entries = [file('server.properties'), file('new.txt'), file('eula.txt')]
+    const listings = new Map([['', root]])
+    expect(findUploadConflicts(entries, listings)).toEqual([
+      { path: 'eula.txt', kind: 'file' },
+      { path: 'server.properties', kind: 'file' }
+    ])
+  })
+
+  it('reports a folder in the way of a file, and a file in the way of a folder once', () => {
+    const entries = [file('world'), file('logs/latest.log'), file('logs/old/1.log'), { path: 'logs/empty', directory: true }]
+    expect(findUploadConflicts(entries, new Map([['', root]]))).toEqual([
+      { path: 'logs', kind: 'blocked' },
+      { path: 'world', kind: 'folder' }
+    ])
+  })
+
+  it('ignores the .. entry and empty listings', () => {
+    expect(findUploadConflicts([file('..')], new Map([['', root]]))).toEqual([])
+    expect(findUploadConflicts([file('a.txt')], new Map([['', []]]))).toEqual([])
+    expect(findUploadConflicts([], new Map())).toEqual([])
+  })
+
+  it('checks nested files only where a listing was loaded', () => {
+    const entries = [file('world/level.dat'), file('world/region/r.0.0.mca'), file('plugins/a.jar')]
+    const listings = new Map([
+      ['', root],
+      ['world', [{ name: 'level.dat', isFile: true }, { name: 'region', isFile: false }]]
+    ])
+    expect(findUploadConflicts(entries, listings)).toEqual([{ path: 'world/level.dat', kind: 'file' }])
+  })
+
+  it('fetches only folders that exist, parents first, within the limit', async () => {
+    const fetched = []
+    const tree = {
+      world: [{ name: 'level.dat', isFile: true }, { name: 'region', isFile: false }],
+      'world/region': [{ name: 'r.0.0.mca', isFile: true }],
+      plugins: [{ name: 'a.jar', isFile: true }]
+    }
+    const fetchDir = async (dir) => { fetched.push(dir); return tree[dir] }
+    const entries = [
+      file('world/level.dat'),
+      file('world/region/r.0.0.mca'),
+      file('world/new/x.txt'),
+      file('logs/latest.log'),
+      file('plugins/a.jar'),
+      file('fresh/a.txt')
+    ]
+    const listings = await collectListings(entries, root, fetchDir)
+    expect(fetched).toEqual(['plugins', 'world', 'world/region'])
+    expect(findUploadConflicts(entries, listings)).toEqual([
+      { path: 'logs', kind: 'blocked' },
+      { path: 'plugins/a.jar', kind: 'file' },
+      { path: 'world/level.dat', kind: 'file' },
+      { path: 'world/region/r.0.0.mca', kind: 'file' }
+    ])
+
+    fetched.length = 0
+    await collectListings(entries, root, fetchDir, 1)
+    expect(fetched).toEqual(['plugins'])
+  })
+
+  it('leaves a folder unchecked when fetching it fails', async () => {
+    const listings = await collectListings([file('world/level.dat')], root, async () => { throw new Error('nope') })
+    expect(listings.has('world')).toBe(false)
+    expect(findUploadConflicts([file('world/level.dat')], listings)).toEqual([])
+  })
+
+  it('applies the decision: overwrite chosen files, skip the rest', () => {
+    const entries = [file('a.txt'), file('b.txt'), file('c.txt'), file('world'), file('logs/latest.log'), { path: 'logs/empty', directory: true }, { path: 'keep', directory: true }]
+    const conflicts = [
+      { path: 'a.txt', kind: 'file' },
+      { path: 'b.txt', kind: 'file' },
+      { path: 'world', kind: 'folder' },
+      { path: 'logs', kind: 'blocked' }
+    ]
+    const paths = (list) => list.map(e => e.path)
+    expect(paths(resolveUploadConflicts(entries, conflicts, new Set(['a.txt', 'world'])))).toEqual(['a.txt', 'c.txt', 'keep'])
+    expect(paths(resolveUploadConflicts(entries, conflicts))).toEqual(['c.txt', 'keep'])
+    expect(paths(resolveUploadConflicts(entries, []))).toEqual(paths(entries))
   })
 })

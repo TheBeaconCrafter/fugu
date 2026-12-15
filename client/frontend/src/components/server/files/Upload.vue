@@ -1,10 +1,15 @@
+<script>
+// one overwrite question at a time across all upload buttons and drop zones
+let questionOpen = false
+</script>
+
 <script setup>
 import { ref, inject, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
-import { foldersFor } from '@/utils/files'
+import { collectListings, findUploadConflicts, foldersFor, resolveUploadConflicts } from '@/utils/files'
 import { formatBytes } from '@/utils/format'
 
 const { t, locale } = useI18n()
@@ -16,7 +21,10 @@ const props = defineProps({
   hotkey: { type: String, default: () => undefined },
   path: { type: String, required: true },
   // render without the trigger button (drag & drop only)
-  headless: { type: Boolean, default: () => false }
+  headless: { type: Boolean, default: () => false },
+  // listing of `path` as shown in the file manager; fallback for the check
+  // for existing files when the folder can't be read again
+  listing: { type: Array, default: () => null }
 })
 
 const emit = defineEmits(['uploaded'])
@@ -24,6 +32,14 @@ const emit = defineEmits(['uploaded'])
 const input = ref(null)
 const uploading = ref(false)
 const uploadState = ref(null)
+// pending overwrite question: { conflicts, overwrite: Set, resolve }
+const conflictState = ref(null)
+const conflictOpen = computed({
+  get: () => conflictState.value !== null,
+  set: (open) => { if (!open) answerConflicts(null) }
+})
+const overwritable = computed(() => conflictState.value ? conflictState.value.conflicts.filter(c => c.kind === 'file') : [])
+const overwriteCount = computed(() => conflictState.value ? conflictState.value.overwrite.size : 0)
 
 const currentFile = computed(() => uploadState.value && uploadState.value.files ? uploadState.value.files[uploadState.value.current] : null)
 const totals = computed(() => {
@@ -54,9 +70,53 @@ function onUploadProgress(event) {
   if (file) file.progress = Math.min(event.loaded, file.size)
 }
 
+function askConflicts(conflicts) {
+  return new Promise(resolve => {
+    const overwrite = new Set(conflicts.filter(c => c.kind === 'file').map(c => c.path))
+    questionOpen = true
+    conflictState.value = { conflicts, overwrite, resolve }
+  })
+}
+
+// null cancels the upload, otherwise the set of paths to overwrite
+function answerConflicts(overwrite) {
+  const state = conflictState.value
+  if (!state) return
+  questionOpen = false
+  conflictState.value = null
+  state.resolve(overwrite)
+}
+
+function toggleOverwrite(path) {
+  const set = new Set(conflictState.value.overwrite)
+  if (set.has(path)) set.delete(path)
+  else set.add(path)
+  conflictState.value = { ...conflictState.value, overwrite: set }
+}
+
+// asks before files that already exist are replaced; returns the entries to
+// upload, or null when the user cancelled
+async function checkConflicts(entries) {
+  let listings
+  try {
+    // the shown listing may be minutes old, the upload folder is read again
+    const current = await props.server.getFile(props.path).catch(() => props.listing || [])
+    listings = await collectListings(entries, current, rel => props.server.getFile(base(rel)))
+  } catch {
+    return entries
+  }
+  const conflicts = findUploadConflicts(entries, listings)
+  if (conflicts.length === 0) return entries
+  const overwrite = await askConflicts(conflicts)
+  if (overwrite === null) return null
+  return resolveUploadConflicts(entries, conflicts, overwrite)
+}
+
 // entries: [{ file: File, path: 'relative/path/name.ext' }], plus
 // { path, directory: true } for empty folders that should be created
-async function uploadEntries(all) {
+async function uploadEntries(requested) {
+  if (!requested || requested.length === 0 || questionOpen) return
+  const all = await checkConflicts(requested)
   if (!all || all.length === 0) return
   const entries = all.filter(e => !e.directory)
   const emptyFolders = all.filter(e => e.directory).map(e => e.path)
@@ -126,6 +186,37 @@ defineExpose({ uploadEntries, trigger })
           <progress :max="totals.size || 1" :value="totals.progress" />
         </div>
         <div class="text-subtle upload-bytes">{{ formatBytes(totals.progress, locale, 1) }} / {{ formatBytes(totals.size, locale, 1) }}</div>
+      </div>
+    </overlay>
+    <overlay v-model="conflictOpen" closable class="file-upload-conflicts" :title="t('files.UploadConflictTitle', undefined, conflictState ? conflictState.conflicts.length : 0)">
+      <div v-if="conflictState" class="stack">
+        <p class="text-subtle">
+          {{ t('files.UploadConflictBody', { path: '/' + path }, conflictState.conflicts.length) }}
+          <template v-if="overwritable.length > 1">{{ t('files.UploadConflictPick') }}</template>
+        </p>
+        <ul class="upload-conflict-list">
+          <li v-for="c in conflictState.conflicts" :key="c.path">
+            <label v-if="c.kind === 'file' && overwritable.length > 1" class="upload-conflict">
+              <input type="checkbox" :checked="conflictState.overwrite.has(c.path)" @change="toggleOverwrite(c.path)" />
+              <span class="text-mono truncate" :title="c.path" v-text="c.path" />
+              <span class="upload-conflict-note" v-text="conflictState.overwrite.has(c.path) ? t('files.UploadConflictReplace') : t('files.UploadConflictKeep')" />
+            </label>
+            <div v-else-if="c.kind === 'file'" class="upload-conflict">
+              <span class="text-mono truncate" :title="c.path" v-text="c.path" />
+            </div>
+            <div v-else class="upload-conflict is-blocked">
+              <span class="text-mono truncate" :title="c.path" v-text="c.path" />
+              <span class="upload-conflict-note" v-text="c.kind === 'folder' ? t('files.UploadConflictIsFolder') : t('files.UploadConflictIsFile')" />
+            </div>
+          </li>
+        </ul>
+        <div class="form-actions">
+          <btn @click="answerConflicts(null)"><icon name="close" />{{ t('common.Cancel') }}</btn>
+          <btn @click="answerConflicts(new Set())"><icon name="upload-skip" />{{ t('files.UploadConflictSkip') }}</btn>
+          <btn v-if="overwritable.length > 0" color="primary" :disabled="overwriteCount === 0" @click="answerConflicts(conflictState.overwrite)">
+            <icon name="check" />{{ overwritable.length === 1 ? t('files.UploadConflictOverwrite') : overwriteCount === overwritable.length ? t('files.UploadConflictOverwriteAll') : t('files.UploadConflictOverwriteSelected', { n: overwriteCount }, overwriteCount) }}
+          </btn>
+        </div>
       </div>
     </overlay>
   </div>

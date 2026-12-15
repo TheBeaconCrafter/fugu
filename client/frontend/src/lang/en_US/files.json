@@ -53,5 +53,16 @@
   "MoveConfirmOverwrite": "{name} already exists. Replace it?",
   "MoveOverwrite": "Replace",
   "MoveFailed": "Could not move {name}",
-  "MoveNotSupported": "This node doesn't support moving files. Update its daemon to Fugu to move and rename files here."
+  "MoveNotSupported": "This node doesn't support moving files. Update its daemon to Fugu to move and rename files here.",
+  "UploadConflictTitle": "File already exists | {n} items already exist",
+  "UploadConflictBody": "This item already exists in {path}. | These items already exist in {path}.",
+  "UploadConflictPick": "Checked files are replaced, the others keep the existing version.",
+  "UploadConflictReplace": "replace",
+  "UploadConflictKeep": "keep existing",
+  "UploadConflictIsFolder": "is a folder, skipped",
+  "UploadConflictIsFile": "is a file, folder skipped",
+  "UploadConflictSkip": "Skip existing",
+  "UploadConflictOverwrite": "Overwrite",
+  "UploadConflictOverwriteAll": "Overwrite all",
+  "UploadConflictOverwriteSelected": "Overwrite 1 file | Overwrite {n} files"
 }
