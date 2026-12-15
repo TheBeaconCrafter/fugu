@@ -60,6 +60,21 @@ export default (api) => [
     }
   },
   {
+    // Fugu: optional BeaconLabs (BeaconLabsVelocity) page, see docs/features/beaconlabs.md.
+    // Listed in the sidebar only while the integration is switched on.
+    path: '/beaconlabs',
+    component: () => import('@/views/BeaconLabs.vue'),
+    name: 'BeaconLabs',
+    meta: {
+      tkey: 'beaconlabs.BeaconLabs',
+      permission: 'beaconlabs.view',
+      group: 'main',
+      feature: 'beaconlabs',
+      icon: 'beaconlabs',
+      hotkey: 'g b'
+    }
+  },
+  {
     path: '/servers/new',
     component: () => import('@/views/ServerCreate.vue'),
     name: 'ServerCreate'

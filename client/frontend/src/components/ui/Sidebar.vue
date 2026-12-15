@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { List, ListItem, ListItemContent, ListItemIcon } from '@/components/ui/list'
@@ -9,6 +9,8 @@ import Icon from '@/components/ui/Icon.vue'
 import GameBanner from '@/components/server/GameBanner.vue'
 import { filterNavRoutes, groupNavRoutes, isNavActive, navLabelKey } from '@/utils/shell'
 import { accountSections, activeSectionId, groupAccountSections, serverSections } from '@/utils/contextNav'
+import { isFeatureVisible } from '@/utils/beaconlabs'
+import { featureFlags, refreshFeatureFlags } from '@/plugins/featureFlags'
 
 const props = defineProps({
   right: { type: Boolean, default: () => false },
@@ -34,7 +36,10 @@ const pageTitle = inject('pageTitle', ref(''))
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const groups = groupNavRoutes(filterNavRoutes(router.getRoutes(), api.auth.isLoggedIn(), s => api.auth.hasScope(s)))
+const navRoutes = filterNavRoutes(router.getRoutes(), api.auth.isLoggedIn(), s => api.auth.hasScope(s))
+// optional pages (meta.feature) appear once their flag is known to be on
+const groups = computed(() => groupNavRoutes(navRoutes.filter(r => isFeatureVisible(r.meta, featureFlags))))
+onMounted(() => refreshFeatureFlags(api))
 const brandName = computed(() => config.branding.isDefault ? undefined : config.branding.name)
 const content = ref(null)
 

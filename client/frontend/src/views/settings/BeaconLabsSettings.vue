@@ -11,6 +11,7 @@ import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import SecretField from '@/components/settings/SecretField.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
+import { refreshFeatureFlags } from '@/plugins/featureFlags'
 import { BL_TLS_MODES, applyImport, blChangeCount, blForm, blPayload, proxyCandidates, tableSummary, validateBlForm } from '@/utils/beaconlabsSettings.js'
 
 const { t, te } = useI18n()
@@ -97,6 +98,8 @@ async function save() {
   savedProxies.value = [...initial.value.proxyServers]
   passwordEdit.value = null
   showErrors.value = false
+  // the sidebar entry follows the enabled switch
+  refreshFeatureFlags(api)
 }
 
 function discard() {

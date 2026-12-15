@@ -408,3 +408,17 @@ pass the returned `epoch` as `since` on the next call to tail (poll every 2 to
 - **Errors**: 409 means setup is incomplete (link to settings), 404
   `ErrBeaconLabsTableMissing` means the plugin version or module does not
   have that feature (hide the tab), 502 means the proxy or database is down.
+
+## 5. The page as built
+
+- `client/frontend/src/views/BeaconLabs.vue` holds the header (proxy picker,
+  read-only chip and notice), the tab bar (`?tab=`) and the player drawer
+  (`?player=<uuid>`); punishment and report drawers use `?punishment=<id>` and
+  `?report=<id>`, config files `?file=<name>`. Tabs whose table is missing in
+  `/state` are hidden.
+- `client/frontend/src/components/beaconlabs/` has one component per tab, the
+  action dialog (every `POST /actions` action with field validation and the
+  console output) and `BeaconLabsSettings.vue` (Settings, Integrations).
+- `client/frontend/src/utils/beaconlabs.js` holds the logic (setup state, error
+  kinds, action payloads and validation, YAML lint, durations, log filters),
+  tested in `beaconlabs.test.js`.
