@@ -33,7 +33,7 @@ func OpenDatabase(l *Layout) (*gorm.DB, error) {
 			return nil, errors.New("sqlite database is not file based")
 		}
 		_, _, query := splitSQLiteURL(l.DBURL)
-		conn := "file:" + l.SQLitePath + query
+		conn := "file:" + escapeSQLitePath(l.SQLitePath) + query
 		for _, s := range []string{"_loc=auto", "_foreign_keys=1", "_journal_mode=WAL", "_busy_timeout=5000", "_tx_lock=immediate"} {
 			conn = addSetting(conn, s)
 		}

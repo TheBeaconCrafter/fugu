@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -336,14 +337,21 @@ func SQLiteFileFromURL(url string) (path string, ok bool) {
 	if url == "" {
 		url = "file:pufferpanel.db"
 	}
-	_, p, _ := splitSQLiteURL(url)
+	prefix, p, _ := splitSQLiteURL(url)
 	if p == "" || p == ":memory:" || strings.Contains(url, "mode=memory") {
 		return "", false
+	}
+	if prefix != "" {
+		// sqlite decodes %XX escapes in file: URIs
+		if dec, err := neturl.PathUnescape(p); err == nil {
+			p = dec
+		}
 	}
 	return p, true
 }
 
-// splitSQLiteURL splits into prefix ("file:" or "file://" or ""), path and query (including "?").
+// splitSQLiteURL splits into prefix ("file:" or "file://" or ""), path and query (including
+// "?"). For file: URIs a "#fragment" is dropped, as sqlite ignores it.
 func splitSQLiteURL(url string) (prefix, path, query string) {
 	rest := url
 	switch {
@@ -352,18 +360,32 @@ func splitSQLiteURL(url string) (prefix, path, query string) {
 	case strings.HasPrefix(rest, "file:"):
 		prefix, rest = "file:", rest[len("file:"):]
 	}
+	if prefix != "" {
+		if i := strings.IndexByte(rest, '#'); i >= 0 {
+			rest = rest[:i]
+		}
+	}
 	if i := strings.IndexByte(rest, '?'); i >= 0 {
 		return prefix, rest[:i], rest[i:]
 	}
 	return prefix, rest, ""
 }
 
+// escapeSQLitePath escapes the characters that would change the meaning of a path inside
+// a sqlite file: URI.
+func escapeSQLitePath(p string) string {
+	return strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(p)
+}
+
 // ReplaceSQLitePath replaces the file path in a sqlite url, keeping prefix and parameters.
 func ReplaceSQLitePath(url, newPath string) string {
 	if url == "" {
-		return "file:" + newPath
+		return "file:" + escapeSQLitePath(newPath)
 	}
 	prefix, _, query := splitSQLiteURL(url)
+	if prefix != "" {
+		newPath = escapeSQLitePath(newPath)
+	}
 	return prefix + newPath + query
 }
 
