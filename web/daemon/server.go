@@ -106,6 +106,9 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		l.DELETE("/:serverId/backup", middleware.ResolveServerNode, deleteBackup)
 		l.POST("/:serverId/backup/restore", middleware.ResolveServerNode, restoreBackup)
 		l.GET("/:serverId/backup/download", middleware.ResolveServerNode, downloadBackup)
+		// Fugu additions, advertised through the "fugu-backups" feature
+		l.GET("/:serverId/backup/status", middleware.ResolveServerNode, getBackupStatus)
+		l.PUT("/:serverId/backup/upload", middleware.ResolveServerNode, uploadBackup)
 
 		l.HEAD("/:serverId/query", middleware.ResolveServerNode, canQueryServer)
 		l.GET("/:serverId/query", middleware.ResolveServerNode, queryServer)
@@ -908,16 +911,22 @@ func extract(c *gin.Context) {
 
 func createBackup(c *gin.Context) {
 	server := getServerFromGin(c)
+	// Fugu: optional ?format= and ?live=true, ignored by upstream daemons
+	opts := servers.BackupOptions{Format: c.Query("format"), Live: utils.GetQueryBool(c, "live")}
+	if opts.Format != "" && !servers.ValidBackupFormat(opts.Format) {
+		response.HandleError(c, pufferpanel.ErrFieldNotValid("format"), http.StatusBadRequest)
+		return
+	}
 	isRunning, err := server.IsRunning()
 	if err != nil {
 		response.HandleError(c, err, http.StatusInternalServerError)
 		return
-	} else if isRunning {
+	} else if isRunning && !opts.Live {
 		response.HandleError(c, pufferpanel.ErrBackupServerRunning, http.StatusBadRequest)
 		return
 	}
 
-	id, err := server.StartBackup()
+	id, err := server.StartBackupWithOptions(opts)
 
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
