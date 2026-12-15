@@ -6,11 +6,11 @@ injects at runtime. Everything visual is expressed through CSS custom
 properties ("tokens"), so pages, components and third party themes stay
 consistent in light, dark and high contrast mode.
 
-The look takes cues from modern panels such as Pelican: dark-first neutral
-(zinc) palette, one accent colour, a collapsible grouped sidebar, a compact
-top bar with breadcrumbs and user menu, cards with soft 1px borders and
-rounded corners, pills for status, thin resource bars, and short, subtle
-transitions. No code, assets or logos were taken from other projects.
+**The visual direction and the rules every page follows (including the
+"don't" list) are in [`DESIGN.md`](./DESIGN.md). Read it first.** In short:
+a quiet, dense ops console on true neutral greys, one accent, flat bordered
+cards without shadows, 14px body text, and the per-game banner art as the
+only imagery. No code, assets or logos were taken from other projects.
 
 ## Files
 
@@ -20,6 +20,8 @@ transitions. No code, assets or logos were taken from other projects.
 | `default/_tokens.scss` | **All design tokens.** Mode independent tokens on `#app`; colour mixins `tokens-dark`, `tokens-light`, `tokens-dark-highcontrast` |
 | `default/settings/mode.scss` | Applies the colour mixins to `.mode-auto/-light/-dark/-dark-highcontrast` on `#root` and maps the legacy variables |
 | `default/_utilities.scss` | Reusable classes for pages: cards, page header, badges, meters, stack/cluster, skeleton, ... |
+| `default/_pages.scss` | Shared page scaffolding (toolbar, tables, forms) and the older page styles; `@use`s the per page files in `default/pages/` |
+| `default/pages/*.scss` | Styles of one page each (`server-list`, `nodes`, ...) |
 | `default/_mixins.scss` | Sass helpers: breakpoints, grid, `card`, `focus-ring`, `interactive-transition`, `sr-only`, `high-contrast-mode` |
 | `default/_fonts.scss` | Font stacks (`--standard-font`, `--headline-font`, `--monospace-font`) |
 | `default/components/*.scss` | Styles of the components in `src/components/ui` (button, text field, switch, tabs, overlay, sidebar, topbar, ...) |
@@ -89,7 +91,9 @@ can not be used inside it.
 | `--ring` | Focus ring colour |
 | `--success`, `--warning`, `--error`, `--info` | Status colours, legible as text on `--surface` |
 | `--success-soft`, ... | Matching tinted backgrounds for pills/alerts |
-| `--shadow-xs`, `--shadow-sm`, `--shadow-md`, `--shadow-lg` | Elevation; cards use xs, menus/dialogs lg |
+| `--shadow-xs`, `--shadow-sm`, `--shadow-md`, `--shadow-lg` | Elevation of floating things only (menus, popovers, dialogs lg). Cards have no shadow |
+| `--nav-active` | Neutral fill of the active sidebar item, also the meter track |
+| `--banner-fallback`, `--banner-fallback-fg`, `--banner-fallback-fg-muted`, `--banner-mark` | Game banner without artwork: tinted field, its text colours and the Fugu mark |
 
 ### Accent colour
 
@@ -105,14 +109,16 @@ it via `color-mix()`, so any colour works.
 
 | Group | Tokens |
 | --- | --- |
-| Radius | `--radius-xs` 4px, `--radius-sm` 6px, `--radius-md` 8px (buttons, inputs, nav items), `--radius-lg` 12px (cards), `--radius-xl` 16px (dialogs, popovers), `--radius-full` |
+| Radius | `--radius-xs` 4px (thumbnails, segments), `--radius-sm` 6px (buttons, inputs, nav items), `--radius-md` / `--radius-lg` 8px (cards, panels), `--radius-xl` 12px (dialogs, popovers), `--radius-full` (pills) |
 | Space (4px grid) | `--space-0` `--space-1` (4px) `--space-2` (8) `--space-3` (12) `--space-4` (16) `--space-5` (20) `--space-6` (24) `--space-8` (32) `--space-10` (40) `--space-12` (48) |
 | Font | `--font-sans`, `--font-headline`, `--font-mono` (alias the legacy `--standard-font` etc., which the "Font Face" setting overrides) |
-| Size | `--text-xs` 12px, `--text-sm` 14px, `--text-base` 15px (body), `--text-md` 16px, `--text-lg` 18px, `--text-xl` 22px, `--text-2xl` 28px |
+| Size | `--text-xs` 12px (meta, table headers), `--text-sm` 13px (secondary), `--text-base` 14px (body, cells), `--text-md` / `--text-lg` 16px, `--text-xl` / `--text-2xl` 20px (page title) |
 | Weight | `--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600, `--weight-bold` 700 |
 | Leading / tracking | `--leading-tight` 1.25, `--leading-normal` 1.5, `--tracking-tight` |
 | Motion | `--duration-fast` 120ms, `--duration-normal` 180ms, `--duration-slow` 280ms, `--ease-standard`, `--ease-out` |
-| Layout | `--sidebar-width` 16rem, `--sidebar-width-mini` 4.25rem, `--topbar-height` 3.75rem (3.5rem on phones), `--content-padding` 24px (16px on phones), `--content-max-width` 72rem |
+| Layout | `--sidebar-width` 15rem, `--sidebar-width-mini` 4rem, `--topbar-height` 3.25rem, `--content-padding` 24px (16px on phones), `--content-max-width` 88rem |
+| Controls | `--control-height` 36px (buttons, inputs, toolbars), `--control-height-sm` 28px (icon buttons in rows/tiles), `--text-field-base-size` 14px (floating label fields scale from it) |
+| Banner | `--banner-height` 100px, `--banner-fg`, `--banner-fg-muted`, `--banner-scrim` (the only gradient in the UI) |
 | Stacking | `--z-topbar` 15, `--z-scrim` 19, `--z-sidebar` 20, `--z-popover` 40, `--z-overlay` 50, `--z-toast` 60 |
 
 Breakpoints (Sass, `_mixins.scss`): `xs` < 768px, `md` 768 - 1199px,
@@ -144,8 +150,9 @@ DOM: `#root > header.topbar + nav.sidebar + .sidebar-scrim + main.main`.
 * State classes on `#root`: `shell-has-sidebar` / `shell-no-sidebar`,
   `shell-sidebar-mini` (collapsed to icons, persisted in
   `localStorage['sidebar.mini']`), `shell-sidebar-open` (drawer open below lg).
-* Sidebar: `.sidebar-header` (brand), `.sidebar-group` with
-  `.sidebar-group-title` and a `.list`, `.sidebar-content-bottom` (collapse,
+* Sidebar: `.sidebar-header` (brand), `.sidebar-group` with a sentence-case
+  `.sidebar-group-title` and a `.list` (32px rows, active item = neutral
+  `--nav-active` pill, no accent, no edge bar), `.sidebar-content-bottom` (collapse,
   logout). Nav entries come from routes with `meta.icon` + `meta.permission`
   (same rules as upstream); they are grouped by `utils/shell.js`:
   `meta.group: 'main' | 'admin'`, default `main` for `permission: true`,
@@ -189,10 +196,13 @@ DOM: `#root > header.topbar + nav.sidebar + .sidebar-scrim + main.main`.
 </div>
 ```
 
-* `.card` - surface with 1px border, `--radius-lg`, `--shadow-xs`;
-  `.card-interactive` adds hover elevation for clickable cards;
-  `.card-header > .card-title / .card-subtitle`.
-* `.section-title` - small uppercase label above a group of content.
+* `.card` - surface with 1px border, 8px radius, 16px padding, no shadow;
+  `.card-interactive` strengthens the border on hover;
+  `.card-header > .card-title / .card-subtitle` (14px/600 title).
+* `.section-title` - 13px sentence-case label above a group of content.
+* `.data-table` in a `.card.table-card` - 36px header row with 12px grey
+  sentence-case labels, 52px rows with hairline rules, `.num` for right
+  aligned tabular numbers, `.hide-sm` / `.hide-md` to drop columns.
 * `.stack` (vertical flex, gap `--stack-gap`), `.cluster` (wrapping row, gap
   `--cluster-gap`), `.divider`, `.empty-state` (icon + text, centered).
 * Text: `.text-muted`, `.text-subtle`, `.text-mono`, `.text-accent`, `.kbd`,
@@ -202,6 +212,10 @@ DOM: `#root > header.topbar + nav.sidebar + .sidebar-scrim + main.main`.
 
 * Badges / pills: `<span class="badge badge-success badge-dot">Online</span>`;
   variants `badge-success|warning|error|info|accent`, neutral without one.
+  20px tall, never shrink or wrap; keep the text to one or two words.
+* Game banner: `<game-banner :server="server" size="card|header|thumb">`
+  (`components/server/GameBanner.vue`), slot content sits on the scrim.
+  See DESIGN.md.
 * Status dot: `<span class="status-dot is-online" />`, also `is-installing`
   (pulses), `is-error`; neutral grey by default.
 * Resource bar:
@@ -214,13 +228,13 @@ DOM: `#root > header.topbar + nav.sidebar + .sidebar-scrim + main.main`.
   ```
 
   `meter-warning` / `meter-error` switch the colour.
-* `.skeleton` - shimmering placeholder block while data loads.
+* `.skeleton` - flat placeholder block that gently pulses while data loads.
 
 ### Controls (components in `src/components/ui`)
 
 | Component | Classes / notes |
 | --- | --- |
-| `Btn.vue` | `.button` + `primary` (accent filled), `neutral` (outlined surface), `error` (soft red, solid on hover), `text` (ghost), `icon` (2.5rem square ghost), `disabled`. Height 2.75rem, `--radius-md` |
+| `Btn.vue` | `.button` + `primary` (accent filled), `neutral` (outlined surface), `error` (soft red, solid on hover), `text` (ghost), `icon` (square ghost, `--control-height`), `disabled`. Height `--control-height`, `--radius-sm`, 14px/500 |
 | `TextField.vue` | `.input-field-wrapper > .input-field` with floating label, accent focus border + soft glow, `.error`, `.hint` |
 | `Toggle.vue` | `.switch` pill, accent when on, focus ring on keyboard focus |
 | `Tabs.vue` | `.tab-button` with 2px underline, active = accent underline + `--fg` text |
