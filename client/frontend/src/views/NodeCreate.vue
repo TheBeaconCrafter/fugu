@@ -54,7 +54,7 @@ async function create() {
 </script>
 
 <template>
-  <div class="page nodecreate">
+  <div class="page nodecreate node-create">
     <router-link class="page-back" :to="{ name: 'NodeList' }"><icon name="back" />{{ t('nodes.Nodes') }}</router-link>
     <div class="page-header">
       <div class="page-heading">

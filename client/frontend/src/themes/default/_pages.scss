@@ -1,6 +1,7 @@
 @use "./mixins" as *;
 @use "./icons" as *;
 @use "./pages/server-list";
+@use "./pages/nodes";
 
 // Styles of the redesigned pages (src/views, src/components/server). All
 // colours, radii and spacing come from the tokens in _tokens.scss.
@@ -1464,36 +1465,7 @@ button.item-row {
   }
 }
 
-// --- entity cards (nodes) and template tiles --------------------------------
-
-.entity-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  @include interactive-transition(border-color, box-shadow);
-  &:not(.is-skeleton):hover {
-    border-color: var(--border-strong);
-    box-shadow: var(--shadow-sm);
-  }
-  &:focus-within {
-    border-color: var(--accent);
-  }
-  &.is-skeleton {
-    min-height: 7rem;
-  }
-}
-
-.entity-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-width: 0;
-  .badge {
-    flex-shrink: 0;
-  }
-}
+// --- template tiles ---------------------------------------------------------
 
 .entity-icon {
   display: inline-flex;
@@ -1507,30 +1479,6 @@ button.item-row {
   font-size: 1.25rem;
   .icon::before {
     color: var(--accent-text);
-  }
-}
-
-.entity-title {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  .title {
-    font-weight: var(--weight-semibold);
-    font-size: var(--text-md);
-    color: var(--fg);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    &:focus-visible {
-      outline: none;
-      &::after {
-        @include focus-ring;
-      }
-    }
-  }
-  .entity-sub {
-    font-size: var(--text-xs);
   }
 }
 

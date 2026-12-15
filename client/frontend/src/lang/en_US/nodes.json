@@ -49,6 +49,11 @@
   "DeploymentInstruction": "To deploy the node, install PufferPanel on the new server and place the code below in `/etc/pufferpanel/config.json`  \nRestart PufferPanel on the new server afterwards.",
   "ListDescription": "Machines that run your servers",
   "SearchPlaceholder": "Search nodes",
+  "Status": "Status",
+  "System": "System",
+  "Address": "Address",
+  "Checking": "Checking",
+  "Local": "Local",
   "NoNodes": "No nodes yet",
   "SystemInfo": "System",
   "CreateDescription": "Register a machine that will run servers"

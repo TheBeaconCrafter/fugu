@@ -40,6 +40,15 @@ onMounted(async () => {
   })
 })
 
+// "Linux · ARM 64bit · Docker" once the node answered, '' otherwise
+function systemLine(node) {
+  const f = features[node.id]
+  if (!f || f.state !== 'online') return ''
+  const parts = [t('nodes.features.os.' + f.os), t('nodes.features.arch.' + f.arch)]
+  if (f.docker) parts.push(t('env.docker.name'))
+  return parts.join(' · ')
+}
+
 function address(node) {
   return node.publicHost + ':' + node.publicPort
 }
@@ -74,45 +83,59 @@ function focusList() {
       </label>
     </div>
 
-    <ul v-if="!nodesLoaded" class="server-collection" aria-busy="true">
-      <li v-for="i in 3" :key="i" class="card entity-card is-skeleton">
-        <span class="skeleton" style="width: 50%; height: 1.25rem" />
-        <span class="skeleton" style="width: 70%" />
-      </li>
-    </ul>
+    <div v-if="!nodesLoaded" class="card table-card" aria-busy="true">
+      <table class="data-table node-table">
+        <tbody>
+          <tr v-for="i in 3" :key="i">
+            <td><span class="skeleton" style="width: 40%" /></td>
+            <td><span class="skeleton" style="width: 4rem" /></td>
+            <td class="hide-sm"><span class="skeleton" style="width: 60%" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div v-else-if="nodes.length === 0" class="card empty-state">
       <icon name="node" />
       <h2 class="empty-title" v-text="t('nodes.NoNodes')" />
+      <btn v-if="$api.auth.hasScope('nodes.create')" color="primary" @click="router.push({ name: 'NodeCreate' })"><icon name="plus" />{{ t('nodes.Add') }}</btn>
     </div>
     <div v-else-if="filtered.length === 0" class="card empty-state">
       <icon name="no-results" />
       <h2 class="empty-title" v-text="t('common.NoResults')" />
     </div>
-    <ul v-else v-hotkey="'l'" class="server-collection" @hotkey="focusList()">
-      <li v-for="node in filtered" :key="node.id" class="card entity-card node">
-        <div class="entity-head">
-          <span class="entity-icon"><icon name="node" /></span>
-          <div class="entity-title">
-            <router-link :ref="setFirstEntry" class="stretched-link title" :to="{ name: 'NodeView', params: { id: node.id } }">{{ node.name }}</router-link>
-            <span v-if="features[node.id] && features[node.id].state === 'online'" class="text-subtle entity-sub">
-              {{ t('nodes.features.os.' + features[node.id].os) }} · {{ t('nodes.features.arch.' + features[node.id].arch) }}<template v-if="features[node.id].docker"> · {{ t('env.docker.name') }}</template>
-            </span>
-          </div>
-          <span v-if="!features[node.id] || features[node.id].state === 'loading'" class="badge badge-dot status-pill is-loading badge-unknown" v-text="t('common.Loading')" />
-          <span v-else-if="features[node.id].state === 'online'" class="badge badge-dot badge-success" v-text="t('nodes.Reachable')" />
-          <span v-else class="badge badge-dot badge-error" v-text="t('nodes.Unreachable')" />
-        </div>
-        <dl class="server-facts">
-          <div class="fact">
-            <dt><icon name="address" /><span class="sr-only" v-text="t('nodes.PublicHost')" /></dt>
-            <dd class="address text-mono"><span class="truncate">{{ address(node) }}</span><copy-button class="above-link" :text="address(node)" /></dd>
-          </div>
-          <div class="fact">
-            <dt><icon name="sftp" /><span class="sr-only" v-text="t('nodes.SftpPort')" /></dt>
-            <dd class="text-mono">{{ t('nodes.SftpPort') }}: {{ node.sftpPort }}</dd>
-          </div>
-        </dl>
-      </li>
-    </ul>
+    <div v-else class="card table-card">
+      <table v-hotkey="'l'" class="data-table node-table" @hotkey="focusList()">
+        <thead>
+          <tr>
+            <th scope="col" v-text="t('common.Name')" />
+            <th scope="col" v-text="t('nodes.Status')" />
+            <th scope="col" class="hide-sm" v-text="t('nodes.Address')" />
+            <th scope="col" class="hide-sm num" v-text="t('nodes.SftpPort')" />
+            <th scope="col" class="chevron-col"><span class="sr-only" v-text="t('nodes.Edit')" /></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="node in filtered" :key="node.id" class="node-row">
+            <td class="node-name-cell">
+              <div class="node-name-line">
+                <router-link :ref="setFirstEntry" class="node-name stretched-link" :to="{ name: 'NodeView', params: { id: node.id } }" :title="node.name">{{ node.name }}</router-link>
+                <span v-if="node.isLocal" class="badge" v-text="t('nodes.Local')" />
+              </div>
+              <span class="node-system" :title="systemLine(node)">{{ systemLine(node) || '-' }}</span>
+            </td>
+            <td class="status-cell">
+              <span v-if="!features[node.id] || features[node.id].state === 'loading'" class="badge badge-dot status-pill is-loading badge-unknown" v-text="t('nodes.Checking')" />
+              <span v-else-if="features[node.id].state === 'online'" class="badge badge-dot badge-success" :title="t('nodes.Reachable')" v-text="t('common.Online')" />
+              <span v-else class="badge badge-dot badge-error" :title="t('nodes.Unreachable')" v-text="t('common.Offline')" />
+            </td>
+            <td class="hide-sm">
+              <span class="address"><span class="truncate">{{ address(node) }}</span><copy-button class="above-link" :text="address(node)" /></span>
+            </td>
+            <td class="hide-sm num">{{ node.sftpPort }}</td>
+            <td class="chevron-col"><icon name="chevron-right" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </template>

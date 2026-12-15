@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import markdown from '@/utils/markdownLazy.js'
 import Btn from '@/components/ui/Btn.vue'
+import CopyButton from '@/components/server/CopyButton.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
 import TextField from '@/components/ui/TextField.vue'
@@ -150,40 +151,40 @@ function closeDeploy() {
 </script>
 
 <template>
-  <div class="page nodeview">
+  <div class="page nodeview node-page">
     <router-link class="page-back" :to="{ name: 'NodeList' }"><icon name="back" />{{ t('nodes.Nodes') }}</router-link>
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title">
           <span v-if="name" v-text="name" />
-          <span v-else class="skeleton" style="width: 12rem; height: 1.75rem; display: inline-block" />
+          <span v-else class="skeleton" style="width: 12rem; height: 1.5rem; display: inline-block" />
         </h1>
-        <p class="page-description cluster">
-          <span v-if="featuresFetched === null" class="badge badge-dot status-pill is-loading badge-unknown" v-text="t('common.Loading')" />
-          <span v-else-if="featuresFetched" class="badge badge-dot badge-success reachable" v-text="t('nodes.Reachable')" />
-          <span v-else class="badge badge-dot badge-error unreachable" v-text="t('nodes.Unreachable')" />
-          <span v-if="publicHost" class="text-mono text-subtle">{{ publicHost }}:{{ publicPort }}</span>
-        </p>
+        <div class="node-meta">
+          <span v-if="featuresFetched === null" class="badge badge-dot status-pill is-loading badge-unknown" v-text="t('nodes.Checking')" />
+          <span v-else-if="featuresFetched" class="badge badge-dot badge-success reachable" :title="t('nodes.Reachable')" v-text="t('common.Online')" />
+          <span v-else class="badge badge-dot badge-error unreachable" :title="t('nodes.Unreachable')" v-text="t('common.Offline')" />
+          <span v-if="publicHost" class="address"><span class="truncate">{{ publicHost }}:{{ publicPort }}</span><copy-button :text="publicHost + ':' + publicPort" /></span>
+        </div>
       </div>
       <div v-if="route.params.id > 0" class="page-actions">
-        <btn @click="deploymentOpen = true"><icon name="install" />{{ t('nodes.Deploy') }}</btn>
+        <btn color="neutral" @click="deploymentOpen = true"><icon name="install" />{{ t('nodes.Deploy') }}</btn>
       </div>
     </div>
 
-    <div class="page-columns">
+    <div class="node-columns">
       <section class="card features">
         <div class="card-header">
           <h2 class="card-title" v-text="t('nodes.SystemInfo')" />
         </div>
-        <div v-if="featuresFetched === null" class="stack" aria-busy="true">
-          <span v-for="i in 4" :key="i" class="skeleton" style="height: 1.5rem" />
+        <div v-if="featuresFetched === null" class="node-facts" aria-busy="true">
+          <div v-for="i in 4" :key="i" class="kv"><span class="skeleton" style="width: 40%" /><span class="skeleton" style="width: 25%" /></div>
         </div>
-        <div v-else-if="featuresFetched === false" class="empty-state">
+        <div v-else-if="featuresFetched === false" class="node-unreachable">
           <icon name="offline-alert" />
           <p v-text="t('nodes.Unreachable')" />
           <btn variant="text" @click="fetchFeatures()"><icon name="reload" />{{ t('files.Refresh') }}</btn>
         </div>
-        <dl v-else class="key-values">
+        <dl v-else class="node-facts">
           <div class="kv os">
             <dt v-text="t('nodes.features.os.label')" />
             <dd v-text="t('nodes.features.os.' + features.os)" />
@@ -194,15 +195,19 @@ function closeDeploy() {
           </div>
           <div class="kv env">
             <dt v-text="t('nodes.features.envs')" />
-            <dd class="cluster">
+            <dd>
               <span v-for="env in features.envs" :key="env" class="badge" v-text="env" />
             </dd>
           </div>
           <div class="kv docker">
             <dt v-text="t('env.docker.name')" />
             <dd>
-              <span :class="['badge', features.docker ? 'badge-success' : '']" v-text="t('nodes.features.docker.' + features.docker)" />
+              <span :class="['badge', 'badge-dot', features.docker ? 'badge-success' : '']" v-text="t('nodes.features.docker.' + features.docker)" />
             </dd>
+          </div>
+          <div class="kv sftp">
+            <dt v-text="t('nodes.SftpPort')" />
+            <dd v-text="sftpPort" />
           </div>
         </dl>
       </section>
@@ -211,7 +216,7 @@ function closeDeploy() {
         <div class="card-header">
           <h2 class="card-title" v-text="t('nodes.Edit')" />
         </div>
-        <form v-if="route.params.id > 0" class="edit" @submit.prevent="submit()">
+        <form v-if="route.params.id > 0" class="edit node-form" @submit.prevent="submit()">
           <text-field v-model="name" class="name" :label="t('common.Name')" />
           <div class="field-row">
             <text-field v-model="publicHost" class="public-host" :label="t('nodes.PublicHost')" />
