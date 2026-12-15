@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import makeRoutes from './routes'
 import defaultRoute from './defaultRoute'
+import { canOpenRoute } from '@/utils/shell'
 
 export default function(api) {
   const router = createRouter({
@@ -35,6 +36,10 @@ export default function(api) {
         query: to.query
       }))
       return { name: 'Login' }
+    }
+
+    if (!to.meta.noAuth && !canOpenRoute(to.meta, s => api.auth.hasScope(s))) {
+      return defaultRoute(api)
     }
 
     return true

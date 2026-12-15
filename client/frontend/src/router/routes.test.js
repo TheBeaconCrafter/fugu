@@ -14,4 +14,9 @@ describe('routes', () => {
       if (r.meta && r.meta.hotkey) expect(hotkeys.Global[r.meta.hotkey], r.meta.hotkey).toBeTruthy()
     }
   })
+
+  it('requires the beaconlabs.view scope for the BeaconLabs page', () => {
+    const bl = routes({}).find(r => r.name === 'BeaconLabs')
+    expect(bl.meta.permission).toBe('beaconlabs.view')
+  })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canOpenRoute,
   buildBreadcrumbs,
   filterNavRoutes,
   findNavSection,
@@ -119,5 +120,20 @@ describe('buildBreadcrumbs', () => {
   it('does not link to a section the user can not see', () => {
     const limited = filterNavRoutes(routes, true, () => false)
     expect(buildBreadcrumbs({ name: 'NodeView', path: '/nodes/view/1' }, limited, 'node1')).toEqual([{ label: 'node1' }])
+  })
+})
+
+describe('canOpenRoute', () => {
+  const has = (...scopes) => s => scopes.includes(s)
+  it('blocks a scoped route without the scope', () => {
+    expect(canOpenRoute({ permission: 'beaconlabs.view' }, has('servers.view'))).toBe(false)
+  })
+  it('allows a scoped route with the scope', () => {
+    expect(canOpenRoute({ permission: 'beaconlabs.view' }, has('beaconlabs.view'))).toBe(true)
+  })
+  it('allows routes without a scope or with permission: true', () => {
+    expect(canOpenRoute({}, has())).toBe(true)
+    expect(canOpenRoute(undefined, has())).toBe(true)
+    expect(canOpenRoute({ permission: true }, has())).toBe(true)
   })
 })

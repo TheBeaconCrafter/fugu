@@ -22,6 +22,15 @@ export function filterNavRoutes(routes, isLoggedIn, hasScope) {
   })
 }
 
+// Route guard check: a route whose meta.permission names a scope may only be
+// opened by users holding it (the sidebar hides it already, this also stops
+// direct URLs). `permission: true` and routes without one are always allowed.
+export function canOpenRoute(meta, hasScope) {
+  const permission = (meta || {}).permission
+  if (typeof permission !== 'string' || permission === '') return true
+  return !!hasScope(permission)
+}
+
 // -> [{ id: 'main', routes: [...] }, { id: 'admin', routes: [...] }]
 // empty groups are omitted, route order within a group is preserved
 export function groupNavRoutes(routes) {
