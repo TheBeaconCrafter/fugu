@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -504,31 +505,10 @@ func TestServers(t *testing.T) {
 					return
 				}
 
-				//now we wait for the install to finish
-				timeout := 60
-				counter := 0
-				for counter < timeout {
-					time.Sleep(time.Second)
-					response = CallAPI("GET", "/api/servers/"+ServerId+"/status", nil, session)
-					if !assert.Equal(t, http.StatusOK, response.Code) {
-						t.Logf("%v", response.Body)
-						counter = timeout
-						break
-					}
-					err = json.NewDecoder(response.Body).Decode(&msg)
-					if !assert.NoError(t, err) {
-						return
-					}
-
-					if msg.Installing {
-						counter++
-					} else {
-						break
-					}
-				}
-				if counter >= timeout {
-					assert.Fail(t, "Server took too long to install, assuming test failed")
-				}
+				//now we wait for the install to finish (it downloads java and the server jar)
+				waitForServerStatus(t, ServerId, session, installTimeout, "Server took too long to install, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
+					return !msg.Installing
+				})
 			})
 
 			t.Run("RunServer", func(t *testing.T) {
@@ -538,7 +518,11 @@ func TestServers(t *testing.T) {
 						t.Logf("%v", response.Body)
 					}
 
-					time.Sleep(5 * time.Second)
+					//let the server run for up to 5 seconds, there is no point in waiting longer if it already exited
+					waitFor(5*time.Second, 100*time.Millisecond, func() bool {
+						msg, ok := getServerStatus(t, ServerId, session)
+						return !ok || !msg.Running
+					})
 				}
 				var stopServer = func(t *testing.T) {
 					response := CallAPI("POST", "/api/servers/"+ServerId+"/stop", nil, session)
@@ -548,31 +532,9 @@ func TestServers(t *testing.T) {
 					}
 
 					//now we wait for the operation to finish
-					timeout := 60
-					counter := 0
-					for counter < timeout {
-						time.Sleep(time.Second)
-						response = CallAPI("GET", "/api/servers/"+ServerId+"/status", nil, session)
-						if !assert.Equal(t, http.StatusOK, response.Code) {
-							t.Logf("%v", response.Body)
-							counter = timeout
-						}
-						var msg pufferpanel.ServerRunning
-						err := json.NewDecoder(response.Body).Decode(&msg)
-						if !assert.NoError(t, err) {
-							t.Logf("%v", err)
-							return
-						}
-
-						if msg.Running {
-							counter++
-						} else {
-							break
-						}
-					}
-					if counter >= timeout {
-						assert.Fail(t, "Server took too long to stop, assuming test failed")
-					}
+					waitForServerStatus(t, ServerId, session, time.Minute, "Server took too long to stop, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
+						return !msg.Running
+					})
 				}
 
 				t.Run("StartServer", startServer)
@@ -841,8 +803,11 @@ func TestServers(t *testing.T) {
 						return
 					}
 
-					time.Sleep(5 * time.Second)
-
+					//the task runs in the background
+					waitFor(10*time.Second, 50*time.Millisecond, func() bool {
+						_, err := os.Stat(eulaFile)
+						return err == nil
+					})
 					assert.FileExists(t, eulaFile)
 				})
 
@@ -1105,30 +1070,9 @@ func TestServers_Restarts(t *testing.T) {
 	}
 
 	//now we wait for the install to finish
-	timeout := 60
-	counter := 0
-	var msg pufferpanel.ServerRunning
-	for counter < timeout {
-		time.Sleep(time.Second)
-		response = CallAPI("GET", "/api/servers/"+ServerId+"/status", nil, session)
-		if !assert.Equal(t, http.StatusOK, response.Code) {
-			t.Logf("%v", response.Body)
-			counter = timeout
-			return
-		}
-		err = json.NewDecoder(response.Body).Decode(&msg)
-		if !assert.NoError(t, err) {
-			return
-		}
-
-		if msg.Installing {
-			counter++
-		} else {
-			break
-		}
-	}
-	if counter >= timeout {
-		assert.Fail(t, "Server took too long to install, assuming test failed")
+	if !waitForServerStatus(t, ServerId, session, installTimeout, "Server took too long to install, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
+		return !msg.Installing
+	}) {
 		return
 	}
 
@@ -1147,6 +1091,8 @@ func TestServers_Restarts(t *testing.T) {
 	defer utils.Close(c)
 	restarted := make(chan bool, 5)
 	stopped := false
+	//set when the server reported that it is running / finished starting (minecraft logs "Done (...)!")
+	var sawRunning, booted atomic.Bool
 
 	go func(conn *websocket.Conn) {
 		for listening {
@@ -1169,6 +1115,11 @@ func TestServers_Restarts(t *testing.T) {
 			msgData := msg["data"]
 
 			switch msg["type"].(string) {
+			case pufferpanel.MessageTypeLog:
+				var ms pufferpanel.ServerLogs
+				if utils.UnmarshalTo(msgData, &ms) == nil && bytes.Contains(ms.Logs, []byte("Done (")) {
+					booted.Store(true)
+				}
 			case pufferpanel.MessageTypeStatus:
 				var ms pufferpanel.ServerRunning
 				err = utils.UnmarshalTo(msgData, &ms)
@@ -1176,7 +1127,9 @@ func TestServers_Restarts(t *testing.T) {
 					fmt.Printf("Failed to decode message: %s\n", err.Error())
 					continue
 				}
-				if !ms.Running {
+				if ms.Running {
+					sawRunning.Store(true)
+				} else {
 					stopped = true
 				}
 				if ms.Running && stopped {
@@ -1187,20 +1140,38 @@ func TestServers_Restarts(t *testing.T) {
 		}
 	}(c)
 
+	//waitUntilUp replaces letting the server run for a fixed 30 seconds: it waits until the server has been seen
+	//running, and then until it finished starting or is not running anymore (exited or crashed), for at most 30s
+	waitUntilUp := func() {
+		deadline := time.Now().Add(30 * time.Second)
+		waitFor(time.Until(deadline), 100*time.Millisecond, sawRunning.Load)
+		waitFor(time.Until(deadline), 100*time.Millisecond, func() bool {
+			if booted.Load() {
+				return true
+			}
+			msg, ok := getServerStatus(t, ServerId, session)
+			return !ok || !msg.Running
+		})
+	}
+
+	sawRunning.Store(false)
+	booted.Store(false)
 	response = CallAPI("POST", "/api/servers/"+ServerId+"/start", nil, session)
 	if !assert.Equal(t, http.StatusAccepted, response.Code) {
 		t.Logf("%v", response)
 		return
 	}
 
-	counter = 0
+	counter := 0
 	for counter < 5 {
 		counter++
 
-		//let server run for 30 seconds before we go in and boot it
-		time.Sleep(30 * time.Second)
+		//let server start before we go in and boot it
+		waitUntilUp()
 
 		emptyChannel(restarted)
+		sawRunning.Store(false)
+		booted.Store(false)
 
 		//t.Log("Restarting")
 		response = CallAPI("POST", "/api/servers/"+ServerId+"/restart", nil, session)
@@ -1220,14 +1191,18 @@ func TestServers_Restarts(t *testing.T) {
 		timer.Stop()
 	}
 
-	time.Sleep(30 * time.Second)
+	waitUntilUp()
 
 	response = CallAPIRaw("POST", "/api/servers/"+ServerId+"/stop", nil, session)
 	if !assert.Equal(t, http.StatusAccepted, response.Code) {
 		t.Logf("%v", response.Body)
 		return
 	}
-	time.Sleep(30 * time.Second)
+	if !waitForServerStatus(t, ServerId, session, time.Minute, "Server took too long to stop, assuming test failed", func(msg pufferpanel.ServerRunning) bool {
+		return !msg.Running
+	}) {
+		return
+	}
 
 	response = CallAPIRaw("DELETE", "/api/servers/"+ServerId, nil, session)
 	if !assert.Equal(t, http.StatusNoContent, response.Code) {
