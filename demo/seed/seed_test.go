@@ -11,7 +11,6 @@ import (
 
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
-	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/services"
@@ -35,14 +34,8 @@ func TestMain(m *testing.M) {
 	_ = config.PanelEnabled.Set(true, false)
 	_ = config.DaemonEnabled.Set(true, false)
 
-	for _, dir := range []string{config.ServersFolder.Value(), config.BinariesFolder.Value(), config.CacheFolder.Value()} {
-		if err = os.MkdirAll(dir, 0755); err != nil {
-			panic(err)
-		}
-	}
-	if err = files.InitSharedFileSystems(); err != nil {
-		panic(err)
-	}
+	// data folders are intentionally not created here: Run must create them,
+	// as it does on a fresh demo container before `fugu run` ever started.
 
 	code := m.Run()
 

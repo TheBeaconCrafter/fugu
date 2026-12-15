@@ -528,8 +528,11 @@ func seedClient(tx *gorm.DB, admin *models.User, res *Result) error {
 // daemon does when the panel asks it to create a server.
 func seedServerFiles(templates map[string]*models.Template, res *Result) error {
 	folder := config.ServersFolder.Value()
-	if err := os.MkdirAll(folder, 0755); err != nil {
-		return err
+	// same folders `fugu run` creates on startup; seeding usually runs before it
+	for _, dir := range []string{folder, config.BinariesFolder.Value(), config.CacheFolder.Value()} {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return err
+		}
 	}
 	if files.ServerFS == nil {
 		if err := files.InitSharedFileSystems(); err != nil {
