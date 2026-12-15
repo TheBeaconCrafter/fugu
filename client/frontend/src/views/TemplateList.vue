@@ -6,6 +6,7 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
 import TextField from '@/components/ui/TextField.vue'
+import TemplateGameIcon from '@/components/template/TemplateGameIcon.vue'
 import { normalizeQuery } from '@/utils/serverList'
 
 const { t } = useI18n()
@@ -38,6 +39,13 @@ async function loadTemplates() {
   const templates = await api.template.listAllTemplates()
   templatesByRepo.value = templates.sort((a, b) => a.id > b.id)
   templatesLoaded.value = true
+}
+
+// "github.com/pufferpanel/templates · v3" for a remote repository
+function repoSource(repo) {
+  if (repo.isLocal || !repo.url) return ''
+  const url = repo.url.replace(/^[a-z]+:\/\//i, '').replace(/\.git$/, '').replace(/\/$/, '')
+  return repo.branch ? url + ' · ' + repo.branch : url
 }
 
 function setFirstEntry(ref) {
@@ -106,36 +114,44 @@ function canAddRepo() {
       </label>
     </div>
 
-    <div v-if="!templatesLoaded" class="card" aria-busy="true">
-      <span class="skeleton" style="width: 30%; height: 1.25rem; margin-bottom: var(--space-4)" />
-      <div class="server-collection">
-        <span v-for="i in 6" :key="i" class="skeleton" style="height: 4rem" />
+    <div v-if="!templatesLoaded" class="card template-repo" aria-busy="true">
+      <div class="template-repo-header">
+        <span class="skeleton" style="width: 8rem; height: 1rem" />
       </div>
+      <ul class="template-rows">
+        <li v-for="i in 8" :key="i" class="template-row-skeleton"><span class="skeleton" /></li>
+      </ul>
     </div>
     <div v-else-if="filteredRepos.length === 0" class="card empty-state">
       <icon name="no-results" />
       <h2 class="empty-title" v-text="t('common.NoResults')" />
     </div>
-    <div v-else v-hotkey="'l'" class="stack" @hotkey="focusList()">
+    <div v-else v-hotkey="'l'" class="template-repos" @hotkey="focusList()">
       <section v-for="repo in filteredRepos" :key="repo.id" class="card template-repo">
-        <div class="card-header template-repo-header">
-          <span class="entity-icon"><icon :name="repo.isLocal ? 'template' : 'repo'" /></span>
-          <h2 class="card-title name">{{ repo.name }}</h2>
-          <span class="badge" v-text="(repo.templates || []).length" />
+        <div class="template-repo-header">
+          <div class="template-repo-heading">
+            <h2 class="template-repo-name">{{ repo.name }}</h2>
+            <span class="template-repo-meta">
+              <span class="template-repo-count" v-text="t('templates.Count', { n: (repo.templates || []).length }, (repo.templates || []).length)" />
+              <span v-if="repoSource(repo)" class="template-repo-source truncate" :title="repo.url">{{ repoSource(repo) }}</span>
+            </span>
+          </div>
           <btn v-if="!repo.isLocal && $api.auth.hasScope('templates.repo.delete')" class="remove" variant="icon" :tooltip="t('templates.DeleteRepo')" :aria-label="t('templates.DeleteRepo')" @click="removeRepo(repo)"><icon name="remove" /></btn>
         </div>
-        <div v-if="repo.error" class="template-repo-error alert error">
-          {{(repo.error.code === 'ErrGeneric' && repo.error.msg) ? t(repo.error.msg) : t('errors.' + repo.error.code)}}
-        </div>
-        <ul v-if="(repo.templates || []).length > 0" class="template-grid">
-          <li v-for="template in repo.templates" :key="template.name" class="template-tile">
-            <router-link :ref="setFirstEntry" class="template" :to="{ name: 'TemplateView', params: { repo: repo.id, id: template.name } }">
-              <span class="title truncate">{{ template.display }}</span>
-              <span class="subline text-subtle truncate">{{ template.type }}</span>
+        <p v-if="repo.error" class="template-repo-error">
+          <icon name="offline-alert" />
+          <span>{{(repo.error.code === 'ErrGeneric' && repo.error.msg) ? t(repo.error.msg) : t('errors.' + repo.error.code)}}</span>
+        </p>
+        <ul v-if="(repo.templates || []).length > 0" class="template-rows">
+          <li v-for="template in repo.templates" :key="template.name">
+            <router-link :ref="setFirstEntry" class="template-row" :to="{ name: 'TemplateView', params: { repo: repo.id, id: template.name } }" :title="template.display">
+              <template-game-icon :template="template" />
+              <span class="template-row-name">{{ template.display }}</span>
+              <span class="template-row-type">{{ template.type }}</span>
             </router-link>
           </li>
         </ul>
-        <p v-else-if="!repo.error" class="text-subtle" v-text="t('templates.NoTemplates')" />
+        <p v-else-if="!repo.error" class="template-repo-empty" v-text="t('templates.NoTemplates')" />
       </section>
     </div>
 

@@ -1,0 +1,417 @@
+@use '../mixins' as *;
+
+// Templates (views/TemplateList.vue, TemplateView.vue, TemplateCreate.vue,
+// components/template/**)
+//
+// The list is one card per repository holding a dense directory of its
+// templates: game icon, name, type. No card per template.
+
+.template-repos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.template-repo {
+  padding: 0;
+}
+
+.template-repo-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  .button.icon {
+    flex: none;
+    position: relative;
+    // the tooltip opens towards the page, not past its right edge
+    &[data-tooltip]::after {
+      right: 0;
+    }
+    &[data-tooltip]::before {
+      right: calc(50% - 5px);
+    }
+  }
+}
+
+.template-repo-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  flex: 1;
+  min-width: 0;
+}
+
+.template-repo-name {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  color: var(--fg);
+}
+
+.template-repo-meta {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.template-repo-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.template-repo-source {
+  min-width: 0;
+}
+
+.template-repo-error {
+  margin: var(--space-3) var(--space-4);
+}
+
+.template-repo-empty {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+// the directory: auto-fill columns of 40px rows
+.template-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: 0 var(--space-2);
+}
+
+.template-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 2.5rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  font-size: var(--text-base);
+  @include interactive-transition(background-color);
+  &:hover {
+    background-color: var(--surface-hover);
+    color: var(--fg);
+  }
+  &:focus-visible {
+    @include focus-ring(true);
+  }
+}
+
+.template-row-name {
+  // the name keeps its width; the type only gets what is left
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.template-row-type {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: end;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.template-row-skeleton {
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+  padding: 0 var(--space-2);
+  .skeleton {
+    width: 70%;
+    height: 0.75rem;
+  }
+}
+
+// small game icon, also used when picking a template for a new server
+.template-game-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  img {
+    width: 100%;
+    height: 100%;
+    border-radius: var(--radius-xs);
+    object-fit: cover;
+  }
+  .icon::before {
+    font-size: 1.125rem;
+    color: var(--fg-subtle);
+  }
+}
+
+// --- template page ---------------------------------------------------------
+
+.template-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  .page-title {
+    overflow-wrap: anywhere;
+  }
+}
+
+.template-heading-text {
+  min-width: 0;
+}
+
+.template-heading-icon.template-game-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-inset);
+  img {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .icon::before {
+    font-size: 1.25rem;
+  }
+}
+
+// one line: icon, sentence, action; a tone step, no coloured edge
+.template-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  > .icon::before {
+    font-size: 1rem;
+    color: var(--info);
+  }
+  .template-notice-text {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  .button {
+    width: auto;
+    margin: 0;
+  }
+}
+
+.template-repo-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  .icon::before {
+    color: var(--error);
+  }
+}
+
+// the editor card and the lists inside its tabs (variables, install steps,
+// commands, hooks, environments): one bordered list, 44px rows with
+// hairlines, text that truncates, 28px row actions
+.template-editor.templateview, .template-editor.templatecreate {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+}
+
+// .template-page raises these over the legacy list styles in theme.scss
+.template-page {
+  .template-editor {
+    .tab > div > .hint, .variables > .hint, .install > .hint, .hooks .hint {
+      display: block;
+      max-width: 60rem;
+      margin: 0 0 var(--space-3);
+      font-size: var(--text-sm);
+      line-height: var(--leading-normal);
+      color: var(--fg-muted);
+    }
+
+    .list {
+      display: block;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      &:empty {
+        display: none;
+      }
+    }
+
+    .list .list-item {
+      display: block;
+      margin: 0;
+      padding: 0;
+      border-radius: 0;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      @include interactive-transition(background-color);
+      &:last-child {
+        border-bottom: 0;
+        border-radius: 0 0 var(--radius-md) var(--radius-md);
+      }
+      &:first-child {
+        border-top-left-radius: var(--radius-md);
+        border-top-right-radius: var(--radius-md);
+      }
+      &:only-child {
+        border-radius: var(--radius-md);
+      }
+      &.clickable:hover {
+        background-color: var(--surface-hover);
+      }
+    }
+
+    .list-item-content {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      width: 100%;
+      min-height: 2.75rem;
+      padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+      cursor: pointer;
+      > span:first-child, > .text {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: var(--text-base);
+        color: var(--fg);
+      }
+      .title, .subline {
+        display: block;
+        width: auto;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .subline {
+        font-size: var(--text-xs);
+        color: var(--fg-subtle);
+      }
+      > .button.icon {
+        flex: none;
+        width: var(--control-height-sm);
+        min-width: var(--control-height-sm);
+        height: var(--control-height-sm);
+        margin: 0;
+        font-size: 1rem;
+      }
+    }
+
+    // variable groups: a small heading row with its actions
+    .variables .group-header {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin: var(--space-5) 0 var(--space-2);
+      padding: 0;
+      .title {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+      }
+      h3, h3.title {
+        margin: 0;
+        font-size: var(--text-base);
+        font-weight: var(--weight-semibold);
+        color: var(--fg);
+      }
+      .hint {
+        margin: 0;
+        font-size: var(--text-xs);
+        color: var(--fg-subtle);
+      }
+      .button.icon {
+        flex: none;
+        width: var(--control-height-sm);
+        min-width: var(--control-height-sm);
+        height: var(--control-height-sm);
+        margin: 0;
+        font-size: 1rem;
+      }
+    }
+
+    .variables > .hint + div > div:first-child .group-header {
+      margin-top: 0;
+    }
+
+    .variables hr {
+      display: none;
+    }
+
+    // "Add ..." actions under a list
+    .button.text {
+      width: auto;
+      margin: var(--space-2) 0 0;
+      padding: 0 var(--space-2);
+      height: 2rem;
+    }
+
+    .hooks h2 {
+      margin: 0 0 var(--space-1);
+      font-size: var(--text-base);
+      font-weight: var(--weight-semibold);
+    }
+
+    .hooks .post-run {
+      margin-top: var(--space-6);
+    }
+
+    // forms in the general and run tabs keep a readable width
+    .tab .input-field-wrapper, .tab .dropdown-wrapper, .tab .suggestion, .tab .key-value-input {
+      max-width: 48rem;
+    }
+
+    #run > div > .list {
+      margin-bottom: 0;
+    }
+
+    // run commands and their conditions are code
+    #run .list-item-content {
+      .title, .subline {
+        font-family: var(--font-mono);
+      }
+      .title {
+        font-size: var(--text-sm);
+      }
+    }
+
+    #run > div > .list + .button.text {
+      margin-bottom: var(--space-4);
+    }
+  }
+}
+
+#template-json {
+  min-height: 24rem;
+}

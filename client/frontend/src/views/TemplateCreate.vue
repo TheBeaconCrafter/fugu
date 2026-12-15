@@ -122,7 +122,7 @@ function canSave() {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page template-page">
     <router-link class="page-back" :to="{ name: 'TemplateList' }"><icon name="back" />{{ t('templates.Templates') }}</router-link>
     <div class="page-header">
       <div class="page-heading">
@@ -132,7 +132,7 @@ function canSave() {
         <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('common.Save') }}</btn>
       </div>
     </div>
-    <div class="templatecreate">
+    <div class="templatecreate template-editor">
       <tabs anchors>
         <tab id="general" :title="t('templates.General')" icon="general" hotkey="t g">
           <general v-model="template" id-editable @valid="valid.general = $event" />

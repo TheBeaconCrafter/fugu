@@ -279,6 +279,13 @@ const types = [
   { value: 'options', label: t('templates.variables.types.Options') }
 ]
 
+// "memory · Number" under a variable's display name
+function varMeta(name) {
+  const v = (template.value.data || {})[name] || {}
+  const type = types.find(e => e.value === v.type)
+  return type ? name + ' · ' + type.label : name
+}
+
 const supportsOptions = {
   string: true,
   options: true
@@ -304,7 +311,7 @@ const supportsOptions = {
         <ul class="list">
           <li v-for="name in group.variables" :key="name" class="list-item clickable" @click="startEdit(name)">
             <div class="list-item-content">
-              <span v-text="template.data[name].display" />
+              <span class="text"><span class="title" v-text="template.data[name].display" /><span class="subline" v-text="varMeta(name)" /></span>
               <btn variant="icon" :tooltip="t('templates.variables.MoveToGroup')" @click.stop="changeGroup(name, group)"><icon name="select-group" /></btn>
               <btn variant="icon" :tooltip="t('templates.variables.Remove')" @click.stop="remove(name)"><icon name="remove" /></btn>
             </div>
@@ -320,7 +327,7 @@ const supportsOptions = {
         <ul class="list">
           <li v-for="name in grouplessVars" :key="name" class="list-item clickable" @click="startEdit(name)">
             <div class="list-item-content">
-              <span v-text="template.data[name].display" />
+              <span class="text"><span class="title" v-text="template.data[name].display" /><span class="subline" v-text="varMeta(name)" /></span>
               <btn variant="icon" @click.stop="changeGroup(name)"><icon name="select-group" /></btn>
               <btn variant="icon" @click.stop="remove(name)"><icon name="remove" /></btn>
             </div>
@@ -332,7 +339,7 @@ const supportsOptions = {
       <ul class="list">
         <li v-for="(item, name) in template.data" :key="name" class="list-item clickable" @click="startEdit(name)">
           <div class="list-item-content">
-            <span v-text="item.display" />
+            <span class="text"><span class="title" v-text="item.display" /><span class="subline" v-text="varMeta(name)" /></span>
             <btn variant="icon" @click.stop="remove(name)"><icon name="remove" /></btn>
           </div>
         </li>

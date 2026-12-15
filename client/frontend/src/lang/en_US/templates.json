@@ -1,5 +1,6 @@
 {
   "Templates": "Templates",
+  "Count": "no templates | 1 template | {n} templates",
   "Save": "Save Template",
   "Saved": "Template saved",
   "Delete": "Delete Template",
