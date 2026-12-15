@@ -160,7 +160,10 @@ export function policyForm(policy) {
     timezone: p.timezone || '',
     keepLast: Number.isFinite(p.keepLast) ? p.keepLast : 7,
     maxAgeDays: Number.isFinite(p.maxAgeDays) ? p.maxAgeDays : 0,
-    targetId: p.targetId === undefined || p.targetId === null ? null : p.targetId
+    targetId: p.targetId === undefined || p.targetId === null ? null : p.targetId,
+    // a stored policy without schedule shows the daily preset, which must
+    // then be sent even though the form did not change it
+    hasSchedule: !!((p.schedule || '').trim() || p.intervalMinutes > 0)
   }
 }
 
@@ -185,7 +188,7 @@ export function policyPayload(initialForm, form) {
     if (a[k] !== b[k]) out[k] = b[k]
   }
   // schedule and interval go together: one of them is always empty
-  if ('schedule' in out || 'intervalMinutes' in out) {
+  if ('schedule' in out || 'intervalMinutes' in out || initialForm.hasSchedule === false) {
     out.schedule = b.schedule
     out.intervalMinutes = b.intervalMinutes
   }
@@ -207,7 +210,7 @@ export function formatDuration(ms) {
 
 // Number of changed policy fields (schedule and interval count as one).
 export function policyChangeCount(initialForm, form) {
-  const keys = Object.keys(policyPayload(initialForm, form))
+  const keys = Object.keys(policyPayload({ ...initialForm, hasSchedule: true }, form))
   const sched = keys.includes('schedule') || keys.includes('intervalMinutes') ? 1 : 0
   return keys.filter(k => k !== 'schedule' && k !== 'intervalMinutes').length + sched
 }

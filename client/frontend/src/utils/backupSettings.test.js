@@ -182,3 +182,13 @@ describe('hasRunningJob', () => {
     expect(hasRunningJob()).toBe(false)
   })
 })
+
+describe('policyPayload without a stored schedule', () => {
+  it('sends the shown daily preset with the first change', () => {
+    const a = policyForm({ enabled: false, schedule: '', intervalMinutes: 0, keepLast: 0 })
+    expect(a.hasSchedule).toBe(false)
+    expect(policyPayload(a, { ...a, enabled: true })).toEqual({ enabled: true, schedule: '0 4 * * *', intervalMinutes: 0 })
+    // the preset alone is not an unsaved change
+    expect(policyChangeCount(a, { ...a })).toBe(0)
+  })
+})
