@@ -1206,17 +1206,18 @@
   align-items: start;
 }
 
-.run-target {
-  .banner-status.badge-error {
+// the banner chip only knows success/warning; runs also fail and run
+.run-target.run-target {
+  .banner-status.status-pill.badge-error {
     --badge-color: #f87171;
   }
-  .banner-status.badge-accent {
+  .banner-status.status-pill.badge-accent {
     --badge-color: #5eead4;
   }
-  .game-banner.no-art .banner-status.badge-error {
+  .game-banner.no-art .banner-status.status-pill.badge-error {
     --badge-color: var(--error);
   }
-  .game-banner.no-art .banner-status.badge-accent {
+  .game-banner.no-art .banner-status.status-pill.badge-accent {
     --badge-color: var(--accent-text);
   }
 }
