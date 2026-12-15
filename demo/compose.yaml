@@ -14,10 +14,13 @@ services:
     environment:
       FUGU_DEMO: "1"
       FUGU_DEMO_SEED: "${FUGU_DEMO_SEED:-1}"
+      FUGU_DEMO_WARMUP: "${FUGU_DEMO_WARMUP:-1}"
       FUGU_DEMO_PASSWORD: "${FUGU_DEMO_PASSWORD:-fugudemo}"
     volumes:
       - fugu-demo-data:/var/lib/fugu
     mem_limit: 256m
+    # tini as PID 1: reaps the detached warm-up process and orphaned children
+    init: true
     restart: "no"
     stop_grace_period: 20s
 

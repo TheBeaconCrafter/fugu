@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/pterm/pterm"
 	"github.com/pufferpanel/pufferpanel/v3/config"
@@ -25,16 +26,52 @@ var demoSeedCmd = &cobra.Command{
 	Run:  executeDemoSeed,
 }
 
+var demoWarmupCmd = &cobra.Command{
+	Use:   "warmup",
+	Short: "Give the demo servers some console history through the API of a running panel",
+	Long: "Waits for the panel, logs in with the demo OAuth2 client and starts, commands and stops a few demo servers,\n" +
+		"so their consoles are not empty after a fresh start. Refuses to run unless --i-know-this-is-demo is passed or " + seed.EnvVar + "=1 is set.",
+	Args: cobra.NoArgs,
+	Run:  executeDemoWarmup,
+}
+
+var demoWarmupURL string
+var demoWarmupTimeout time.Duration
+
 var demoSeedConfirmed bool
 var demoSeedPassword string
 var demoSeedNoFiles bool
 
 func init() {
-	demoCmd.AddCommand(demoSeedCmd)
+	demoCmd.AddCommand(demoSeedCmd, demoWarmupCmd)
 
 	demoSeedCmd.Flags().BoolVar(&demoSeedConfirmed, "i-know-this-is-demo", false, "confirm that this instance is a throwaway demo")
 	demoSeedCmd.Flags().StringVar(&demoSeedPassword, "password", seed.DefaultPassword, "password for all demo accounts")
 	demoSeedCmd.Flags().BoolVar(&demoSeedNoFiles, "no-server-files", false, "only seed the database, do not write daemon server definitions")
+
+	demoWarmupCmd.Flags().BoolVar(&demoSeedConfirmed, "i-know-this-is-demo", false, "confirm that this instance is a throwaway demo")
+	demoWarmupCmd.Flags().StringVar(&demoWarmupURL, "url", "http://127.0.0.1:8080", "base URL of the running panel")
+	demoWarmupCmd.Flags().DurationVar(&demoWarmupTimeout, "timeout", 2*time.Minute, "how long to wait for the panel and autostarted servers")
+}
+
+func executeDemoWarmup(cmd *cobra.Command, args []string) {
+	if err := seed.Allowed(demoSeedConfirmed, os.Getenv); err != nil {
+		pterm.Error.Println(err.Error())
+		os.Exit(1)
+	}
+
+	err := seed.Warmup(cmd.Context(), seed.WarmupOptions{
+		BaseURL:      demoWarmupURL,
+		ClientID:     seed.DemoClientID,
+		ClientSecret: seed.DemoClientSecret,
+		ReadyTimeout: demoWarmupTimeout,
+		Logf:         func(format string, a ...interface{}) { pterm.Info.Printfln(format, a...) },
+	})
+	if err != nil {
+		pterm.Error.Printfln("Demo warm-up incomplete: %s", err.Error())
+		os.Exit(1)
+	}
+	pterm.Success.Println("Demo warm-up done")
 }
 
 func executeDemoSeed(cmd *cobra.Command, args []string) {
