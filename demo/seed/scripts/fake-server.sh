@@ -11,6 +11,7 @@
 # (writefile operation) with the server's variables before this file is
 # written to disk.
 
+# shellcheck disable=SC2154 # motd, maxplayers and world are template tokens, see above
 MOTD="${motd}"
 MAX_PLAYERS="${maxplayers}"
 WORLD="${world}"
