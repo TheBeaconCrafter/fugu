@@ -94,6 +94,15 @@ add a note saying so.
   backed by the profile API above. Frontend only. See
   `docs/features/account-preferences.md`. Merged into `v3` on 2026-12-15.
 
+- Panel icon and palettes: admins can upload a panel icon (PNG, JPEG or WebP,
+  scaled to a 96x96 PNG) on the Appearance tab. It is stored as `panelIcon`
+  inside the existing `panel.settings.themeSettings` JSON, served through the
+  public `GET /api/config`, and replaces the Fugu mark and the favicon; reset
+  removes the key. The built-in theme gained a `palette` class setting whose
+  presets also set the accent colour. Personal appearance settings now store
+  only what differs from the panel defaults and are applied on top of them,
+  so admin changes reach users who did not override a setting. No backend or
+  schema change (`client/frontend/src/utils/panelAppearance.js`).
 - Grouped the sidebar by Overview, Operations and Administration. Desktop
   collapse is in the sidebar header and logout is in the account menu. Compact
   server tiles show usage when available. Panel search supports keyboard
@@ -126,6 +135,17 @@ add a note saying so.
 - `make test-migration` (`test/e2e/migration/`): end-to-end Debian/Ubuntu
   migration test with real systemd, the real upstream PufferPanel package,
   forced failures and rollback.
+- `fugu migrate` now does the systemd handoff by default: it runs the migration
+  script embedded in the binary (`scripts/migration.go`, same file as the
+  packaged script), which stops PufferPanel, requires a clean stop
+  (`Result=success`), copies with `fugu migrate --copy-only`, verifies the
+  backup, switches the services and checks health, rolling back on any
+  failure or signal. `--copy-only` keeps the previous offline copy behaviour
+  (and is required for custom target paths, `--owner` and
+  `--skip-db-upgrade`). The script holds `/run/fugu-migrate.lock` for the whole
+  switch, accepts `--service`, `--from-base-dir` and `--include-cache`, and
+  refuses to run without a PufferPanel systemd unit. The copied config keeps
+  PufferPanel's `web.host`, so Fugu answers on the same address and port.
 
 ### Scheduled backups
 
