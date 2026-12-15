@@ -31,6 +31,25 @@ export function gravatarUrl(email, size = 80) {
   return `https://www.gravatar.com/avatar/${md5(e)}?d=404&s=${size}`
 }
 
+// The picture a list shows for another user. `avatar` is the AvatarRef the
+// API includes in user lists ({ source: 'upload' | 'gravatar' | 'initials',
+// url }); without one (an older panel) it is their Gravatar. '' means
+// initials. Only panel picture URLs and Gravatar are used.
+export function listAvatarSrc(avatar, email, size = 32) {
+  const px = Math.min(256, Math.round(size * 2))
+  if (avatar && typeof avatar === 'object') {
+    const url = typeof avatar.url === 'string' ? avatar.url : ''
+    if (avatar.source === 'initials' || !url) return ''
+    if (avatar.source === 'upload') return url.startsWith('/api/users/') ? url : ''
+    if (avatar.source === 'gravatar' && url.startsWith('https://www.gravatar.com/avatar/')) {
+      return url + (url.includes('?') ? '&' : '?') + 's=' + px
+    }
+    return ''
+  }
+  const mail = typeof email === 'string' ? email.trim() : ''
+  return mail ? gravatarUrl(mail, px) : ''
+}
+
 // scale at which the picture just covers a square viewport
 export function coverScale(width, height, view) {
   if (!(width > 0) || !(height > 0) || !(view > 0)) return 1

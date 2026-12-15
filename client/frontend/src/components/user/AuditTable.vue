@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Pager from '@/components/ui/Pager.vue'
+import UserAvatar from '@/components/user/UserAvatar.vue'
 import { auditActor, auditDetailRows, auditTarget, auditTargetRoute, describeUserAgent } from '@/utils/users'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
@@ -25,6 +26,8 @@ const props = defineProps({
 const emit = defineEmits(['update:page', 'update:limit', 'retry', 'filter'])
 const { t, te, locale } = useI18n()
 
+// actors without a picture (deleted users, clients, the system) get their initial
+const NO_PICTURE = Object.freeze({ source: 'initials' })
 const selected = ref(null)
 const now = ref(Date.now())
 const ticker = setInterval(() => { now.value = Date.now() }, 30000)
@@ -105,7 +108,10 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
               <span class="value" :title="formatDateTime(entry.createdAt, locale)" v-text="relative(entry.createdAt)" />
             </td>
             <td v-if="showActor" class="audit-actor">
-              <span class="truncate audit-strong" :title="actorName(entry)" v-text="actorName(entry)" />
+              <span class="audit-actor-line">
+                <user-avatar :name="actorName(entry)" :avatar="entry.actorAvatar || NO_PICTURE" :size="20" />
+                <span class="truncate audit-strong" :title="actorName(entry)" v-text="actorName(entry)" />
+              </span>
             </td>
             <td class="audit-action">
               <span class="audit-action-line">

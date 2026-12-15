@@ -297,7 +297,7 @@ onUnmounted(() => {
             </td>
             <td class="user-name-cell">
               <div class="user-ident">
-                <user-avatar :name="user.username" :email="user.email" :size="32" />
+                <user-avatar :name="user.username" :email="user.email" :avatar="user.avatar" :size="32" />
                 <div class="user-ident-text">
                   <span class="user-name-line">
                     <router-link class="user-name stretched-link" :to="{ name: 'UserView', params: { id: user.id } }" :title="user.username">{{ user.username }}</router-link>

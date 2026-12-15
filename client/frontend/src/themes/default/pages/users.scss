@@ -1486,6 +1486,12 @@ html[dir="rtl"] .drawer {
     column-count: 1;
   }
   @include breakpoint(lg) {
+  .audit-actor-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
     column-count: 2;
   }
 }

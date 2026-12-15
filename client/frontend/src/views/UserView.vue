@@ -120,7 +120,7 @@ onMounted(() => {
     <template v-else>
       <div class="page-header">
         <div class="user-header page-heading">
-          <user-avatar v-if="user" :name="user.username" :email="user.email" :size="40" />
+          <user-avatar v-if="user" :name="user.username" :email="user.email" :avatar="user.avatar" :size="40" />
           <span v-else class="skeleton" style="width: 2.5rem; height: 2.5rem; border-radius: 50%; flex: none" />
           <div class="page-heading">
             <h1 class="page-title user-title">
