@@ -855,3 +855,14 @@
   justify-content: flex-start;
   min-width: 5.25rem;
 }
+
+// a failed test explains itself: let the reason wrap instead of cutting it
+.bl-result, .bk-test {
+  flex-wrap: wrap;
+  .bl-result-text, .bk-test-error {
+    flex: 1 1 12rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+  }
+}

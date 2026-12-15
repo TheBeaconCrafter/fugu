@@ -409,7 +409,7 @@ onMounted(() => {
         <template v-if="tTest">
           <span v-if="tTest.ok" class="badge badge-dot badge-success" v-text="t('settings.backups.TestOk')" />
           <span v-else class="badge badge-dot badge-error" v-text="t('settings.backups.TestBad')" />
-          <span v-if="!tTest.ok && tTest.error" class="bk-test-error truncate" :title="tTest.error" v-text="tTest.error" />
+          <span v-if="!tTest.ok && tTest.error" class="bk-test-error" :title="tTest.error" v-text="tTest.error" />
         </template>
       </div>
       <p v-if="tServerError" class="bk-server-error" v-text="tServerError" />
