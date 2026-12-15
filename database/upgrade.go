@@ -54,9 +54,9 @@ func Upgrade(dbConn *gorm.DB, prettyPrint bool) error {
 		for _, z := range v {
 			if printer != nil {
 				printer.UpdateTitle("Upgrading " + z.ID)
+				//give the progress bar a moment to render, there is no reason to slow down headless upgrades
+				time.Sleep(time.Millisecond * 100)
 			}
-
-			time.Sleep(time.Millisecond * 100)
 
 			if err := gormigrate.New(session, options, []*gormigrate.Migration{z}).Migrate(); err != nil {
 				return err
@@ -89,9 +89,9 @@ func Upgrade(dbConn *gorm.DB, prettyPrint bool) error {
 	if printer != nil {
 		_, _ = printer.Stop()
 		pterm.Success.Println("Database upgrade complete")
+		time.Sleep(time.Millisecond * 100)
 	}
 
-	time.Sleep(time.Millisecond * 100)
 	return nil
 }
 
