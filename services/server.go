@@ -52,7 +52,8 @@ func (ss *Server) Search(searchCriteria ServerSearch) (records []*models.Server,
 		return nil, 0, err
 	}
 
-	err = query.Preload(clause.Associations).Offset(int((searchCriteria.Page - 1) * searchCriteria.PageSize)).Limit(int(searchCriteria.PageSize)).Order("servers.name").Find(&records).Error
+	//the server list does not show the timestamps, and parsing them was the most expensive part of scanning the rows
+	err = query.Omit("created_at", "updated_at").Preload(clause.Associations).Offset(int((searchCriteria.Page - 1) * searchCriteria.PageSize)).Limit(int(searchCriteria.PageSize)).Order("servers.name").Find(&records).Error
 
 	return
 }
@@ -97,6 +98,16 @@ func (ss *Server) Delete(id string) error {
 	}
 
 	err = ss.DB.Delete(models.Backup{}, "server_id = ?", id).Error
+	if err != nil {
+		return err
+	}
+
+	// Fugu: drop the backup schedule; the job history (and archives on remote targets) is kept
+	err = ss.DB.Delete(&models.BackupPolicy{}, "scope = ? AND server_id = ?", models.BackupPolicyScopeServer, id).Error
+	if err != nil {
+		return err
+	}
+	err = ss.DB.Model(&models.BackupJob{}).Where("server_id = ?", id).Update("local_backup_id", nil).Error
 	if err != nil {
 		return err
 	}

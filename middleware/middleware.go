@@ -3,6 +3,7 @@ package middleware
 import (
 	"errors"
 	"github.com/gin-gonic/gin"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
@@ -96,31 +97,10 @@ func requiresPermission(c *gin.Context, required ...*scopes.Scope) {
 	db := GetDatabase(c)
 	ps := &services.Permission{DB: db}
 
-	var perms []*models.Permissions
-
-	p, err := ps.GetForUserAndServer(user.ID, serverId)
+	//the global permission set applies to every server, so for server routes both sets are checked, in one query
+	allowed, global, err := ps.HasAnyPermission(user.ID, serverId, required...)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
-	}
-
-	perms = append(perms, p)
-	if serverId != "" {
-		//if we had a server, also grab global scopes
-		p, err = ps.GetForUserAndServer(user.ID, "")
-		if response.HandleError(c, err, http.StatusInternalServerError) {
-			return
-		}
-		perms = append(perms, p)
-	}
-
-	allowed := false
-	allScopes := make([]*scopes.Scope, 0)
-	for _, p := range perms {
-		for _, perm := range required {
-			if scopes.ContainsScope(p.Scopes, perm) {
-				allowed = true
-			}
-		}
 	}
 
 	if !allowed {
@@ -128,7 +108,15 @@ func requiresPermission(c *gin.Context, required ...*scopes.Scope) {
 		return
 	}
 
-	c.Set("scopes", allScopes)
+	if needsTwoFactor, err := adminMustEnrollTwoFactor(db, user, global, required...); response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	} else if needsTwoFactor {
+		response.HandleError(c, pufferpanel.ErrTwoFactorRequired, http.StatusForbidden)
+		return
+	}
+
+	//upstream always stored an empty list here; kept for handlers that read it
+	c.Set("scopes", make([]*scopes.Scope, 0))
 	actuallyFinished = true
 }
 

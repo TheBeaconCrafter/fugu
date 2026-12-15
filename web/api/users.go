@@ -3,6 +3,8 @@ package api
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
@@ -26,6 +28,9 @@ func registerUsers(g *gin.RouterGroup) {
 	g.Handle("GET", "/:id/perms", middleware.RequiresPermission(scopes.ScopeUserPermsView), getUserPerms)
 	g.Handle("PUT", "/:id/perms", middleware.RequiresPermission(scopes.ScopeUserPermsEdit), setUserPerms)
 	g.Handle("OPTIONS", "/:id/perms", response.CreateOptions("PUT", "GET"))
+
+	registerUsersAdmin(g)
+	registerUserProfile(g)
 }
 
 // @Summary Get users
@@ -104,6 +109,7 @@ func createUser(c *gin.Context) {
 	if err = us.Create(user); response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+	audit.Record(c, userEntry("user.create", user, map[string]interface{}{"email": user.Email}))
 
 	resultModel := models.FromUser(user)
 
@@ -173,11 +179,17 @@ func updateUser(c *gin.Context) {
 		return
 	}
 
+	changed := map[string]interface{}{
+		"username": viewModel.Username != "" && viewModel.Username != user.Username,
+		"email":    viewModel.Email != "" && viewModel.Email != user.Email,
+		"password": viewModel.Password != "",
+	}
 	viewModel.CopyToModel(user)
 
 	if err = us.Update(user); response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+	audit.Record(c, userEntry("user.update", user, changed))
 
 	c.Status(http.StatusNoContent)
 }
@@ -207,9 +219,18 @@ func deleteUser(c *gin.Context) {
 		return
 	}
 
+	//Fugu: never delete the last active administrator
+	if handleDoError(c, services.CheckAdminRemoval(db, user.ID)) {
+		return
+	}
+
 	if err = us.Delete(user); response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+	if err = services.DeleteUserData(db, user.ID); err != nil {
+		logging.Error.Printf("deleting user data: %s", err)
+	}
+	audit.Record(c, userEntry("user.delete", user, map[string]interface{}{"email": user.Email}))
 
 	c.Status(http.StatusNoContent)
 }
@@ -293,6 +314,9 @@ func setUserPerms(c *gin.Context) {
 		return
 	}
 
+	before := scopeNames(perms.Scopes)
+	wasAdmin := hasExactScope(perms.Scopes, scopes.ScopeAdmin)
+
 	//admins can override, so skip our comparers
 	if scopes.ContainsScope(editorPerms.Scopes, scopes.ScopeAdmin) {
 		perms.Scopes = viewModel.Scopes
@@ -303,10 +327,18 @@ func setUserPerms(c *gin.Context) {
 		perms.Scopes = replacement
 	}
 
+	//Fugu: never demote the last active administrator
+	if wasAdmin && !hasExactScope(perms.Scopes, scopes.ScopeAdmin) {
+		if handleDoError(c, services.CheckAdminRemoval(db, user.ID)) {
+			return
+		}
+	}
+
 	err = ps.UpdatePermissions(perms)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+	audit.Record(c, userEntry("user.perms.change", user, map[string]interface{}{"from": before, "to": scopeNames(perms.Scopes)}))
 
 	c.Status(http.StatusNoContent)
 }

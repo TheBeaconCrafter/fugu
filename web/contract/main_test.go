@@ -21,6 +21,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/web"
+	"github.com/spf13/viper"
 	"gorm.io/gorm"
 )
 
@@ -44,6 +45,8 @@ var (
 	noScopeUser = &fixture{User: &models.User{Username: "contractnoscope", Email: "noscope@contract.test"}, Password: "contract-noscope-pw"}
 	// serverUser may log in and has view/status access to ownedServer only.
 	serverUser = &fixture{User: &models.User{Username: "contractserver", Email: "server@contract.test"}, Password: "contract-server-pw"}
+	// profileUser may log in and edit their own account (Fugu profile tests).
+	profileUser = &fixture{User: &models.User{Username: "contractprofile", Email: "profile@contract.test"}, Password: "contract-profile-pw"}
 )
 
 const (
@@ -91,6 +94,9 @@ func run(m *testing.M) int {
 		return 1
 	}
 
+	// settings saved through the API (save=true) are written to this file
+	viper.SetConfigFile(filepath.Join(dir, "config.json"))
+
 	_ = config.PanelEnabled.Set(true, false)
 	_ = config.DaemonEnabled.Set(false, false)
 	_ = config.DatabaseDialect.Set("sqlite3", false)
@@ -129,6 +135,7 @@ func seed(db *gorm.DB) error {
 		{loginOnlyUser, []*scopes.Scope{scopes.ScopeLogin}},
 		{noScopeUser, nil},
 		{serverUser, []*scopes.Scope{scopes.ScopeLogin}},
+		{profileUser, []*scopes.Scope{scopes.ScopeLogin, scopes.ScopeSelfEdit}},
 	}
 
 	ss := &services.Session{DB: db}

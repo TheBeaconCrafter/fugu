@@ -51,6 +51,24 @@ var AutomationsMaxConcurrentRuns = asInt("panel.automations.maxConcurrentRuns", 
 var AutomationsRunRetention = asInt("panel.automations.runRetention", 50)
 var AutomationsStatusPollSeconds = asInt("panel.automations.statusPollSeconds", 30)
 
+// Fugu: scheduled server and panel backups (docs/features/backups.md).
+// BackupSecretKey encrypts backup target secrets (e.g. WebDAV passwords) in the database; it is
+// generated on first panel start. PanelBackupsFolder is the default target of panel backups.
+var BackupSecretKey = asString("panel.backups.secretKey", "")
+var PanelBackupsFolder = asDataFolder("panel.backups.folder", "panel-backups")
+var BackupSchedulerEnabled = asBool("panel.backups.scheduler", true)
+// Fugu panel settings. They are additive config keys with defaults that keep upstream behaviour; the
+// settings schema (settings.go) describes them for the settings UI.
+var DefaultLocale = asString("panel.settings.defaultLocale", "")
+var PasswordMinLength = asInt("panel.security.passwordMinLength", 8)
+var PasswordComplexity = asString("panel.security.passwordComplexity", PasswordComplexityNone)
+var SessionLifetimeMinutes = asInt("panel.security.sessionLifetime", 60)
+var EnforceAdminTwoFactor = asBool("panel.security.enforceAdminTwoFactor", false)
+var LoginRateLimit = asInt("panel.security.loginRateLimit", 0)
+var AllowedServerTypes = asStringArray("panel.servers.allowedTypes", []string{})
+var MaxBackupsPerServer = asInt("panel.backups.maxPerServer", 0)
+var AllowUserAvatars = asBool("panel.appearance.allowUserAvatars", true)
+
 var DaemonEnabled = asBool("daemon.enable", true)
 var ConsoleBuffer = asInt("daemon.console.buffer", 50)
 var ConsoleForward = asBool("daemon.console.forward", false)

@@ -59,6 +59,26 @@ add a note saying so.
 
 - _Pending:_ modern UI refresh inspired by Pelican Panel.
 
+### Profile and panel settings
+
+- Personal profile (`/api/self/profile`, `/api/users/{id}/profile`): display
+  name, timezone, locale, date/time format, theme, sidebar mode, console and
+  notification preferences, stored as `fugu.*` user settings. Profile
+  pictures (`/api/self/avatar`, `/api/users/{id}/avatar`) are validated by
+  magic bytes, re-encoded to at most 256x256 and stored in the new
+  `fugu_user_avatars` table; Gravatar stays the default. Optional email on
+  login from a new IP. See `docs/features/profile-settings.md`.
+- `GET /api/settings` returns a grouped settings schema with metadata
+  (secrets write-only). New enforced settings: default locale, password
+  length/complexity, session lifetime, admin two-factor enforcement, login
+  rate limit, allowed server types, backups per server, allow user avatars.
+  Setting writes are validated and applied all or nothing
+  (`config/settings.go`).
+- The schema also lists the user management settings (lockout attempts and
+  minutes, audit log retention); the configured session lifetime applies to
+  sessions that record their origin, and admin two-factor enforcement works
+  with routes accepting several scopes. Merged into `v3` on 2026-12-15.
+
 ### Backup and migration tooling
 
 - `fugu backup create|verify|restore`: full installation archives with a
@@ -87,6 +107,28 @@ add a note saying so.
   migration test with real systemd, the real upstream PufferPanel package,
   forced failures and rollback.
 
+### Scheduled backups
+
+- Scheduled and manual server backups with cron or interval schedules,
+  retention (keep last N / max age), optional pre/post console commands,
+  stop-during-backup, archive formats and restores, plus scheduled panel
+  database + config backups and a job history API (`backup/jobs`,
+  `backup/target`, `web/api/backups.go`, `docs/features/backups.md`).
+- Backup targets: a local folder or WebDAV (streamed uploads, size/sha256
+  verification, retries, retention on the target); passwords are write-only
+  and encrypted with `panel.backups.secretKey`.
+- New tables `fugu_backup_targets`, `fugu_backup_policies`, `fugu_backup_jobs`
+  (migration `fugu-backups-20261215-tables`), new scopes
+  `backups.targets.view|edit`, `backups.panel`, `server.backup.schedule`, new
+  optional config keys `panel.backups.*`.
+- Daemon: backups are written to the server's backup folder even before the
+  first restore, restores refuse a missing archive instead of wiping the
+  server, optional `?format=`/`?live=true` on backup creation and new
+  `backup/status` and `backup/upload` endpoints advertised as the
+  `fugu-backups` feature. Upstream nodes keep working with reduced features.
+- The JS API client gains `client/api/src/backups.js`. Merged into `v3` on
+  2026-12-15.
+
 ### Compatibility tests
 
 - Golden files pin the route table with required scopes
@@ -105,11 +147,43 @@ add a note saying so.
   `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
   Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
   package.
+- `scripts/install.sh` (`curl | sudo bash`) installs and upgrades the package
+  from a signed apt/dnf repository (`packaging/repo/build-repo.sh`, published
+  to GitHub Pages by `build.yml` on stable tags when `FUGU_GPG_PRIVATE_KEY` is
+  set) or from the GitHub release with `SHA256SUMS` verification;
+  `fugu version --check` (`updatecheck/`) asks GitHub for a newer release on
+  request only. `make test-install`; see `docs/install.md`. Merged into
+  `v3` on 2026-12-15.
 - CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
   builds binaries, both package formats and the image and publishes releases
   to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
   frontend packages. Upstream-only workflows run only in the upstream
   repository.
+
+### User management and audit log
+
+- Accounts can be suspended or locked (with a reason); blocked accounts cannot
+  log in (web, SFTP, OAuth2 client credentials) and their sessions and tokens
+  are rejected at once. Optional automatic lockout after failed logins
+  (`panel.security.lockoutAttempts`, off by default). Last login time and IP
+  are tracked. New data lives in new tables, upstream tables are untouched.
+- Admin actions: force a password change on next login, reset OTP/passkeys,
+  send invite and password reset emails (new `/auth/password-reset`
+  endpoints), list and revoke a user's sessions and OAuth2 clients, bulk
+  actions, a server access overview, an extended searchable user list
+  (`/api/users/details`) and permission roles (named scope sets that expand
+  into the existing global permissions). Users can list and revoke their own
+  sessions (`/api/self/sessions`).
+- Nobody can suspend, lock or delete themselves, and no action (including the
+  upstream user delete and permission edit) may remove the last active admin.
+- Audit log of security-relevant and admin actions (`audit` package,
+  `/api/audit`, retention `panel.audit.retentionDays`). New scopes
+  `users.status.edit`, `users.security.edit`, `users.sessions.view|edit`,
+  `users.roles.view|edit`, `audit.view`. See `docs/features/users.md`.
+  New tables come from the additive migrations
+  `fugu-users-20261215-security-tables` and `fugu-audit-20261215-audit-log`;
+  the JS API client gains `client/api/src/roles.js` and `client/api/src/audit.js`.
+  Merged into `v3` on 2026-12-15.
 
 ### Performance and cleanup
 
@@ -128,6 +202,18 @@ add a note saying so.
   `Lstat` reports the correct file mode.
 - Fixes: console buffer panic on oversized writes, failure to reopen a cached
   download. Linux build constraints on kernel feature detection.
+- Sessions are validated without association preloads, sqlite connections
+  cache prepared statements, `RequiresPermission` checks the server and the
+  global permission set with one query, scopes are looked up in a map and the
+  server list does not load timestamps. Load test, benchmarks and profiles
+  against upstream are in [docs/performance.md](docs/performance.md), the
+  tools in `tools/loadtest/`; `go build -tags pprof ./cmd` adds a pprof
+  endpoint.
+- `web/tests` waits for conditions instead of sleeping, finds downloaded JDKs
+  on `PATH` and restarts a real server in the restart test.
+- The one-query permission check also covers routes that accept several
+  scopes and feeds the global set to the admin two-factor check
+  (`services.Permission.HasAnyPermission`). Merged into `v3` on 2026-12-15.
 
 ### Server and node identity
 
@@ -179,3 +265,20 @@ add a note saying so.
   daemon endpoints, so upstream nodes keep working; the daemon's per-server
   schedules are unchanged. The JS API client gains `client/api/src/automations.js`.
   Merged into `v3` on 2026-12-15.
+
+### BeaconLabs integration
+
+- Optional, disabled-by-default integration with the BeaconLabsVelocity proxy
+  plugin under `/api/beaconlabs` (`beaconlabs/`, `web/api/beaconlabs.go`):
+  reads and writes the plugin's MariaDB database with parameterized queries,
+  runs validated plugin commands on the proxy console, reads/edits the
+  plugin's YAML files (secrets redacted) and filters its log lines. Everything
+  goes through the upstream daemon API, so upstream daemons keep working.
+- New table `fugu_beaconlabs_settings` (additive migration
+  `fugu-beaconlabs-20261215-settings`); the database password is stored
+  AES-GCM sealed and never returned. Read-only safety mode is on by default.
+- New global scopes `beaconlabs.view`, `beaconlabs.ips.view`,
+  `beaconlabs.manage`, `beaconlabs.settings`. See
+  `docs/features/beaconlabs.md`.
+  The JS API client gains `client/api/src/beaconlabs.js`. Merged into `v3`
+  on 2026-12-15.

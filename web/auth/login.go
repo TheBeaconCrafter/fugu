@@ -7,11 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/services"
+	"github.com/spf13/cast"
 	"net/http"
 	"time"
 )
@@ -29,7 +32,13 @@ func LoginPost(c *gin.Context) {
 
 	result, err := us.ValidatePasswordLogin(request.Email, request.Password)
 	if errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+		recordFailedLogin(c, request.Email, "password")
 		response.HandleError(c, err, http.StatusBadRequest)
+		return
+	}
+	if errors.Is(err, pufferpanel.ErrAccountSuspended) || errors.Is(err, pufferpanel.ErrAccountLocked) {
+		recordBlockedLogin(c, result.User, err)
+		response.HandleError(c, err, http.StatusForbidden)
 		return
 	}
 	if response.HandleError(c, err, http.StatusInternalServerError) {
@@ -54,7 +63,7 @@ func LoginPost(c *gin.Context) {
 		return
 	}
 
-	createSession(c, result.User)
+	createLoginSession(c, result.User)
 }
 
 func OtpPost(c *gin.Context) {
@@ -85,11 +94,14 @@ func OtpPost(c *gin.Context) {
 	}
 
 	user, err := us.ValidOtp(email, request.Token)
+	if err != nil {
+		recordFailedLogin(c, email, "otp")
+	}
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
 
-	createSession(c, user)
+	createLoginSession(c, user)
 }
 
 func PasskeyStart(c *gin.Context) {
@@ -144,20 +156,35 @@ func PasskeyFinish(c *gin.Context) {
 
 	user, err := us.ValidatePasskeyLogin(email, c.Request, sessionData)
 	if errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+		recordFailedLogin(c, email, "passkey")
 		response.HandleError(c, err, http.StatusBadRequest)
 		return
+	}
+	if err != nil {
+		recordFailedLogin(c, email, "passkey")
 	}
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
 
-	createSession(c, user)
+	createLoginSession(c, user)
 }
 
+// createLoginSession finishes an interactive login: it creates the session and records the login.
+func createLoginSession(c *gin.Context, user *models.User) {
+	createSessionFor(c, user, true)
+}
+
+// createSession creates a session without counting it as a login (used by reauth).
 func createSession(c *gin.Context, user *models.User) {
+	createSessionFor(c, user, false)
+}
+
+func createSessionFor(c *gin.Context, user *models.User, isLogin bool) {
 	db := middleware.GetDatabase(c)
 	ps := &services.Permission{DB: db}
 	ss := &services.Session{DB: db}
+	secs := &services.UserSecurity{DB: db}
 
 	perms, err := ps.GetForUserAndServer(user.ID, "")
 	if response.HandleError(c, err, http.StatusInternalServerError) {
@@ -165,24 +192,48 @@ func createSession(c *gin.Context, user *models.User) {
 	}
 
 	if !scopes.ContainsScope(perms.Scopes, scopes.ScopeLogin) {
+		if isLogin {
+			recordBlockedLogin(c, user, pufferpanel.ErrLoginNotPermitted)
+		}
 		response.HandleError(c, pufferpanel.ErrLoginNotPermitted, http.StatusForbidden)
 		return
 	}
 
-	session, err := ss.CreateForUser(user)
+	sec, err := secs.Get(user.ID)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	if err = services.LoginError(sec, time.Now()); err != nil {
+		if isLogin {
+			recordBlockedLogin(c, user, err)
+		}
+		response.HandleError(c, err, http.StatusForbidden)
+		return
+	}
+
+	session, err := ss.CreateForUserWithOrigin(user, services.SessionOrigin{Ip: c.ClientIP(), UserAgent: c.Request.UserAgent()})
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
 
+	if isLogin {
+		if err = secs.RecordLoginSuccess(user.ID, c.ClientIP()); err != nil {
+			logging.Error.Printf("recording login: %s", err)
+		}
+		audit.Record(c, audit.Entry{Action: "auth.login", TargetType: audit.TargetUser, TargetId: cast.ToString(user.ID), TargetName: user.Username, Actor: user})
+		services.NotifyLoginFromNewIp(&services.Profile{DB: db}, user, c.ClientIP())
+	}
+
 	data := &LoginResponse{}
 	data.Scopes = perms.Scopes
+	data.PasswordChangeRequired = sec.PasswordResetRequired
 
 	secure := false
 	if c.Request.TLS != nil {
 		secure = true
 	}
 
-	maxAge := int(time.Hour / time.Second)
+	maxAge := int(services.UserSessionLifetime() / time.Second)
 
 	c.SetCookie("puffer_auth", session, maxAge, "/", "", secure, true)
 	c.SetCookie("puffer_auth_expires", "", maxAge, "/", "", secure, false)
@@ -197,7 +248,10 @@ type LoginRequestData struct {
 
 type LoginResponse struct {
 	Scopes            []*scopes.Scope `json:"scopes,omitempty"`
-	NeedsSecondFactor bool `json:"needsSecondFactor"`
+	NeedsSecondFactor bool            `json:"needsSecondFactor"`
+	// PasswordChangeRequired (Fugu) is set when an administrator requires a new password; until it is changed
+	// through PUT /api/self, other API calls answer 403 ErrPasswordChangeRequired.
+	PasswordChangeRequired bool `json:"passwordChangeRequired,omitempty"`
 }
 
 type OtpRequestData struct {
@@ -206,4 +260,56 @@ type OtpRequestData struct {
 
 type PasskeyLoginRequest struct {
 	Email string `json:"email"`
+}
+
+// recordFailedLogin counts a failed attempt against the account of email (if it exists), locks it when the
+// lockout threshold is reached, and records the attempt in the audit log.
+func recordFailedLogin(c *gin.Context, email, method string) {
+	db := middleware.GetDatabase(c)
+	us := &services.User{DB: db}
+
+	if len(email) > 255 {
+		email = email[:255]
+	}
+	entry := audit.Entry{
+		Action:     "auth.login.failed",
+		TargetType: audit.TargetUser,
+		Failed:     true,
+		Details:    map[string]interface{}{"email": email, "method": method},
+	}
+
+	user, err := us.GetByEmail(email)
+	if err == nil && user != nil && user.ID != 0 {
+		entry.TargetId = cast.ToString(user.ID)
+		entry.TargetName = user.Username
+		locked, err := (&services.UserSecurity{DB: db}).RecordLoginFailure(user.ID)
+		if err != nil {
+			logging.Error.Printf("recording failed login: %s", err)
+		}
+		if locked {
+			audit.Record(c, audit.Entry{
+				Action:     "user.lock.auto",
+				TargetType: audit.TargetUser,
+				TargetId:   cast.ToString(user.ID),
+				TargetName: user.Username,
+				Details:    map[string]interface{}{"reason": "too many failed login attempts"},
+			})
+		}
+	}
+	audit.Record(c, entry)
+}
+
+// recordBlockedLogin records a login with valid credentials that was refused (suspended, locked, no login scope).
+func recordBlockedLogin(c *gin.Context, user *models.User, reason error) {
+	entry := audit.Entry{
+		Action:     "auth.login.failed",
+		TargetType: audit.TargetUser,
+		Failed:     true,
+		Details:    map[string]interface{}{"reason": pufferpanel.FromError(reason).Code},
+	}
+	if user != nil {
+		entry.TargetId = cast.ToString(user.ID)
+		entry.TargetName = user.Username
+	}
+	audit.Record(c, entry)
 }

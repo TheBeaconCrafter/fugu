@@ -81,6 +81,11 @@ func (us *User) ValidatePasswordLogin(email string, password string) (result Pas
 		return
 	}
 
+	//suspended and locked accounts may not log in (checked after the password, so the status is not revealed to guessers)
+	if err = (&UserSecurity{DB: us.DB}).CheckLogin(result.User.ID); err != nil {
+		return
+	}
+
 	if result.User.OtpActive {
 		result.NeedsSecondFactor = true
 		result.OtpEnabled = true
@@ -172,6 +177,7 @@ func (us *User) Delete(model *models.User) (err error) {
 		tx.Delete(models.Permissions{}, "user_id = ?", model.ID)
 		tx.Delete(models.Client{}, "user_id = ?", model.ID)
 		tx.Delete(models.Session{}, "user_id = ?", model.ID)
+		tx.Delete(models.UserAvatar{}, "user_id = ?", model.ID)
 		tx.Delete(models.User{}, "id = ?", model.ID)
 		return nil
 	})
@@ -585,10 +591,18 @@ func (us *User) Search(usernameFilter, emailFilter string, pageSize, page uint) 
 	return users, count, res.Error
 }
 
+// IsSecurePassword checks a new password against the panel's password policy
+// (panel.security.passwordMinLength and panel.security.passwordComplexity).
 func (us *User) IsSecurePassword(password string) error {
-	//TODO: Change to use validator
-	if len(password) < 8 {
-		return pufferpanel.ErrFieldLength("password", 8, 72)
+	return CheckPasswordPolicy(password, config.PasswordMinLength.Value(), config.PasswordComplexity.Value())
+}
+
+// HasSecondFactor reports whether the user has OTP enabled or at least one passkey registered.
+func (us *User) HasSecondFactor(user *models.User) (bool, error) {
+	if user.OtpActive {
+		return true, nil
 	}
-	return nil
+	var count int64
+	err := us.DB.Model(&models.WebauthnCredential{}).Where("user_id = ?", user.ID).Count(&count).Error
+	return count > 0, err
 }

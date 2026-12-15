@@ -98,6 +98,46 @@ func (ps *Permission) HasPermission(userId uint, serverId string, permission *sc
 	return false, nil
 }
 
+// HasAnyPermission loads the user's permission set for serverId and the global set in one query and reports
+// whether either holds at least one of the required scopes. It also returns the global set (nil if the user
+// has none), which callers such as the admin two-factor check need.
+func (ps *Permission) HasAnyPermission(userId uint, serverId string, required ...*scopes.Scope) (bool, *models.Permissions, error) {
+	var query *gorm.DB
+	if serverId != "" {
+		query = ps.DB.Where(map[string]interface{}{
+			"user_id":           userId,
+			"server_identifier": serverId,
+		}).Or(map[string]interface{}{
+			"user_id":           userId,
+			"server_identifier": nil,
+		})
+	} else {
+		query = ps.DB.Where(map[string]interface{}{
+			"user_id":           userId,
+			"server_identifier": nil,
+		})
+	}
+
+	var perms []*models.Permissions
+	if err := query.Find(&perms).Error; err != nil {
+		return false, nil, err
+	}
+
+	allowed := false
+	var global *models.Permissions
+	for _, perm := range perms {
+		if perm.ServerIdentifier == nil {
+			global = perm
+		}
+		for _, s := range required {
+			if scopes.ContainsScope(perm.Scopes, s) {
+				allowed = true
+			}
+		}
+	}
+	return allowed, global, nil
+}
+
 func (ps *Permission) GetForClient(id uint) ([]*models.Permissions, error) {
 	var allPerms []*models.Permissions
 	permissions := &models.Permissions{

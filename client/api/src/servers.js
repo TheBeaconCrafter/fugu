@@ -263,6 +263,52 @@ export class ServerApi {
     return `/api/servers/${id}/backup/download/${backupId}`
   }
 
+  // Fugu: scheduled backups (docs/features/backups.md)
+  async getBackupPolicy(id) {
+    const res = await this._api.get(`/api/servers/${id}/backups/policy`)
+    return res.data
+  }
+
+  // omitted fields keep their value
+  async updateBackupPolicy(id, policy) {
+    const res = await this._api.put(`/api/servers/${id}/backups/policy`, policy)
+    return res.data
+  }
+
+  // [{ id, name, type }]
+  async getBackupTargets(id) {
+    const res = await this._api.get(`/api/servers/${id}/backups/targets`)
+    return res.data
+  }
+
+  async getBackupCapabilities(id) {
+    const res = await this._api.get(`/api/servers/${id}/backups/capabilities`)
+    return res.data
+  }
+
+  // filters: { kind, status, page, limit }; returns { jobs, paging }
+  async getBackupJobs(id, filters = {}) {
+    const res = await this._api.get(`/api/servers/${id}/backups/jobs`, filters)
+    return res.data
+  }
+
+  async getBackupJob(id, jobId) {
+    const res = await this._api.get(`/api/servers/${id}/backups/jobs/${jobId}`)
+    return res.data
+  }
+
+  // runs a backup with the server's policy settings, returns the (running) job
+  async runBackupJob(id) {
+    const res = await this._api.post(`/api/servers/${id}/backups/jobs`)
+    return res.data
+  }
+
+  // options: { stopServer }; returns the (running) restore job
+  async restoreBackupJob(id, jobId, options = {}) {
+    const res = await this._api.post(`/api/servers/${id}/backups/jobs/${jobId}/restore`, options)
+    return res.data
+  }
+
   async deleteFile(id, path) {
     if (path.indexOf('/') === 0) path = path.substring(1)
     await this._api.delete(this.getFileUrl(id, path))
@@ -631,6 +677,38 @@ class Server {
 
    getBackupUrl(backupId){
     return this._api.server.getBackupUrl(this.id, backupId)
+  }
+
+  async getBackupPolicy() {
+    return await this._api.server.getBackupPolicy(this.id)
+  }
+
+  async updateBackupPolicy(policy) {
+    return await this._api.server.updateBackupPolicy(this.id, policy)
+  }
+
+  async getBackupTargets() {
+    return await this._api.server.getBackupTargets(this.id)
+  }
+
+  async getBackupCapabilities() {
+    return await this._api.server.getBackupCapabilities(this.id)
+  }
+
+  async getBackupJobs(filters = {}) {
+    return await this._api.server.getBackupJobs(this.id, filters)
+  }
+
+  async getBackupJob(jobId) {
+    return await this._api.server.getBackupJob(this.id, jobId)
+  }
+
+  async runBackupJob() {
+    return await this._api.server.runBackupJob(this.id)
+  }
+
+  async restoreBackupJob(jobId, options = {}) {
+    return await this._api.server.restoreBackupJob(this.id, jobId, options)
   }
 
   async deleteFile(path) {

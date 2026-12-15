@@ -192,6 +192,52 @@ func (ns *Node) CallNodeContext(ctx context.Context, node *models.Node, method s
 	return response, err
 }
 
+// CallNodeStream is CallNode for large or slow transfers (Fugu): the request honours ctx, uses
+// client instead of the shared 30 second client, and announces contentLength (-1 if unknown).
+// Callers must close the response body.
+func (ns *Node) CallNodeStream(ctx context.Context, client *http.Client, node *models.Node, method string, path string, body io.Reader, contentLength int64, headers http.Header) (*http.Response, error) {
+	var fullUrl string
+	var err error
+
+	if node.IsLocal() {
+		fullUrl = "http://localhost" + path
+	} else {
+		fullUrl, err = createNodeURL(node, path)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	request, err := http.NewRequestWithContext(ctx, method, fullUrl, body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil && contentLength >= 0 {
+		request.ContentLength = contentLength
+	}
+	for k, v := range headers {
+		request.Header[k] = v
+	}
+
+	ts, err := NewTokenService()
+	if err != nil {
+		return nil, err
+	}
+	token, err := ts.GenerateRequest()
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+
+	if node.IsLocal() {
+		w := httptest.NewRecorder()
+		pufferpanel.Engine.ServeHTTP(w, request)
+		return w.Result(), nil
+	}
+
+	return client.Do(request)
+}
+
 func (ns *Node) OpenSocket(node *models.Node, path string, writer http.ResponseWriter, request *http.Request) error {
 	conn, err := wsupgrader.Upgrade(writer, request, nil)
 	if err != nil {

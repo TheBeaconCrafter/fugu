@@ -15,6 +15,8 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/gorilla/websocket"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
@@ -32,62 +34,62 @@ func registerServers(g *gin.RouterGroup) {
 	g.Handle("OPTIONS", "", response.CreateOptions("GET"))
 
 	g.Handle("GET", "/:serverId", middleware.RequiresPermission(scopes.ScopeServerView), middleware.ResolveServerPanel, getServer)
-	g.Handle("PUT", "/:serverId", middleware.RequiresPermission(scopes.ScopeServerCreate), middleware.HasTransaction, createServer)
-	g.Handle("DELETE", "/:serverId", middleware.RequiresPermission(scopes.ScopeServerDelete), middleware.ResolveServerPanel, middleware.HasTransaction, deleteServer)
+	g.Handle("PUT", "/:serverId", middleware.RequiresPermission(scopes.ScopeServerCreate), audit.OnSuccess("server.create", audit.TargetServer, "serverId"), middleware.HasTransaction, createServer)
+	g.Handle("DELETE", "/:serverId", middleware.RequiresPermission(scopes.ScopeServerDelete), audit.OnSuccess("server.delete", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, middleware.HasTransaction, deleteServer)
 	g.Handle("OPTIONS", "/:serverId", response.CreateOptions("PUT", "GET", "POST", "DELETE"))
 
-	g.Handle("PUT", "/:serverId/name/:name", middleware.RequiresPermission(scopes.ScopeServerEditName), middleware.ResolveServerPanel, middleware.HasTransaction, renameServer)
+	g.Handle("PUT", "/:serverId/name/:name", middleware.RequiresPermission(scopes.ScopeServerEditName), audit.OnSuccess("server.rename", audit.TargetServer, "serverId", "name"), middleware.ResolveServerPanel, middleware.HasTransaction, renameServer)
 	g.Handle("OPTIONS", "/:serverId/name", response.CreateOptions("PUT"))
 	g.Handle("OPTIONS", "/:serverId/name/:name", response.CreateOptions("PUT"))
 
 	g.Handle("GET", "/:serverId/definition", middleware.RequiresPermission(scopes.ScopeServerViewDefinition), middleware.ResolveServerPanel, proxyServerRequest)
-	g.Handle("PUT", "/:serverId/definition", middleware.RequiresPermission(scopes.ScopeServerEditDefinition), middleware.ResolveServerPanel, middleware.HasTransaction, editServer)
+	g.Handle("PUT", "/:serverId/definition", middleware.RequiresPermission(scopes.ScopeServerEditDefinition), audit.OnSuccess("server.definition.edit", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, middleware.HasTransaction, editServer)
 	g.Handle("OPTIONS", "/:serverId/definition", response.CreateOptions("PUT", "GET"))
 
 	g.Handle("GET", "/:serverId/user", middleware.RequiresPermission(scopes.ScopeServerUserView), middleware.ResolveServerPanel, getServerUsers)
 	g.Handle("OPTIONS", "/:serverId/user", response.CreateOptions("GET"))
 
 	g.Handle("GET", "/:serverId/user/:email", middleware.RequiresPermission(scopes.ScopeServerUserView), middleware.ResolveServerPanel, getServerUsers)
-	g.Handle("PUT", "/:serverId/user/:email", middleware.RequiresPermission(scopes.ScopeServerUserEdit), middleware.ResolveServerPanel, middleware.HasTransaction, editServerUser)
-	g.Handle("DELETE", "/:serverId/user/:email", middleware.RequiresPermission(scopes.ScopeServerUserDelete), middleware.ResolveServerPanel, middleware.HasTransaction, removeServerUser)
+	g.Handle("PUT", "/:serverId/user/:email", middleware.RequiresPermission(scopes.ScopeServerUserEdit), audit.OnSuccess("server.user.edit", audit.TargetServer, "serverId", "email"), middleware.ResolveServerPanel, middleware.HasTransaction, editServerUser)
+	g.Handle("DELETE", "/:serverId/user/:email", middleware.RequiresPermission(scopes.ScopeServerUserDelete), audit.OnSuccess("server.user.remove", audit.TargetServer, "serverId", "email"), middleware.ResolveServerPanel, middleware.HasTransaction, removeServerUser)
 	g.Handle("OPTIONS", "/:serverId/user/:email", response.CreateOptions("GET", "PUT", "DELETE"))
 
 	g.GET("/:serverId/data", middleware.RequiresPermission(scopes.ScopeServerViewData), middleware.ResolveServerPanel, proxyServerRequest)
-	g.POST("/:serverId/data", middleware.RequiresPermission(scopes.ScopeServerEditData), middleware.ResolveServerPanel, editServerData)
-	g.PUT("/:serverId/data", middleware.RequiresPermission(scopes.ScopeServerEditDataAdmin), middleware.ResolveServerPanel, editServerDataAdmin)
+	g.POST("/:serverId/data", middleware.RequiresPermission(scopes.ScopeServerEditData), audit.OnSuccess("server.data.edit", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, editServerData)
+	g.PUT("/:serverId/data", middleware.RequiresPermission(scopes.ScopeServerEditDataAdmin), audit.OnSuccess("server.data.edit", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, editServerDataAdmin)
 	g.OPTIONS("/:serverId/data", response.CreateOptions("GET", "POST", "PUT"))
 
 	g.GET("/:serverId/flags", middleware.RequiresPermission(scopes.ScopeServerViewFlags), middleware.ResolveServerPanel, proxyServerRequest)
-	g.POST("/:serverId/flags", middleware.RequiresPermission(scopes.ScopeServerEditFlags), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/flags", middleware.RequiresPermission(scopes.ScopeServerEditFlags), audit.OnSuccess("server.flags.edit", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/flags", response.CreateOptions("GET", "POST"))
 
 	g.GET("/:serverId/tasks", middleware.RequiresPermission(scopes.ScopeServerTaskView), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/tasks", response.CreateOptions("GET"))
 
 	g.GET("/:serverId/tasks/:taskId", middleware.RequiresPermission(scopes.ScopeServerTaskRun), middleware.ResolveServerPanel, proxyServerRequest)
-	g.PUT("/:serverId/tasks/:taskId", middleware.RequiresPermission(scopes.ScopeServerTaskEdit), middleware.ResolveServerPanel, proxyServerRequest)
-	g.DELETE("/:serverId/tasks/:taskId", middleware.RequiresPermission(scopes.ScopeServerTaskDelete), middleware.ResolveServerPanel, proxyServerRequest)
+	g.PUT("/:serverId/tasks/:taskId", middleware.RequiresPermission(scopes.ScopeServerTaskEdit), audit.OnSuccess("automation.task.edit", audit.TargetServer, "serverId", "taskId"), middleware.ResolveServerPanel, proxyServerRequest)
+	g.DELETE("/:serverId/tasks/:taskId", middleware.RequiresPermission(scopes.ScopeServerTaskDelete), audit.OnSuccess("automation.task.delete", audit.TargetServer, "serverId", "taskId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/tasks/:taskId", response.CreateOptions("GET", "PUT", "DELETE"))
 
-	g.POST("/:serverId/tasks/:taskId/run", middleware.RequiresPermission(scopes.ScopeServerTaskRun), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/tasks/:taskId/run", middleware.RequiresPermission(scopes.ScopeServerTaskRun), audit.OnSuccess("automation.task.run", audit.TargetServer, "serverId", "taskId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/tasks/:taskId/run", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/reload", middleware.RequiresPermission(scopes.ScopeServerReload), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/reload", middleware.RequiresPermission(scopes.ScopeServerReload), audit.OnSuccess("server.reload", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/reload", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/start", middleware.RequiresPermission(scopes.ScopeServerStart), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/start", middleware.RequiresPermission(scopes.ScopeServerStart), audit.OnSuccess("server.start", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/start", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/restart", middleware.RequiresPermission(scopes.ScopeServerStart), middleware.RequiresPermission(scopes.ScopeServerStop), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/restart", middleware.RequiresPermission(scopes.ScopeServerStart), audit.OnSuccess("server.restart", audit.TargetServer, "serverId"), middleware.RequiresPermission(scopes.ScopeServerStop), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/restart", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/stop", middleware.RequiresPermission(scopes.ScopeServerStop), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/stop", middleware.RequiresPermission(scopes.ScopeServerStop), audit.OnSuccess("server.stop", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/stop", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/kill", middleware.RequiresPermission(scopes.ScopeServerKill), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/kill", middleware.RequiresPermission(scopes.ScopeServerKill), audit.OnSuccess("server.kill", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/kill", response.CreateOptions("POST"))
 
-	g.POST("/:serverId/install", middleware.RequiresPermission(scopes.ScopeServerInstall), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/install", middleware.RequiresPermission(scopes.ScopeServerInstall), audit.OnSuccess("server.install", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/install", response.CreateOptions("POST"))
 
 	g.GET("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileView), middleware.ResolveServerPanel, proxyServerRequest)
@@ -120,14 +122,15 @@ func registerServers(g *gin.RouterGroup) {
 	g.GET("/:serverId/backup", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getBackups)
 	g.OPTIONS("/:serverId/backup", response.CreateOptions("GET"))
 	g.GET("/:serverId/backup/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getBackup)
-	g.DELETE("/:serverId/backup/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupDelete), middleware.ResolveServerPanel, deleteBackup)
+	g.DELETE("/:serverId/backup/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupDelete), audit.OnSuccess("backup.delete", audit.TargetServer, "serverId", "backupId"), middleware.ResolveServerPanel, deleteBackup)
 	g.OPTIONS("/:serverId/backup/:backupId", response.CreateOptions("GET", "DELETE"))
-	g.POST("/:serverId/backup/create", middleware.RequiresPermission(scopes.ScopeServerBackupCreate), middleware.ResolveServerPanel, createBackup)
+	g.POST("/:serverId/backup/create", middleware.RequiresPermission(scopes.ScopeServerBackupCreate), audit.OnSuccess("backup.create", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, createBackup)
 	g.OPTIONS("/:serverId/backup/create", response.CreateOptions("POST"))
-	g.POST("/:serverId/backup/restore/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), middleware.ResolveServerPanel, restoreBackup)
+	g.POST("/:serverId/backup/restore/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), audit.OnSuccess("backup.restore", audit.TargetServer, "serverId", "backupId"), middleware.ResolveServerPanel, restoreBackup)
 	g.OPTIONS("/:serverId/backup/restore/:backupId", response.CreateOptions("POST"))
 	g.GET("/:serverId/backup/download/:backupId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, downloadBackup)
 	g.OPTIONS("/:serverId/backup/download/:backupId", response.CreateOptions("GET"))
+	registerServerBackups(g) // Fugu: scheduled backups
 
 	registerServerIdentity(g)
 
@@ -337,6 +340,11 @@ func createServer(c *gin.Context) {
 	err = c.ShouldBindJSON(&postBody)
 	postBody.Identifier = serverId
 	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+
+	if !serverTypeAllowed(postBody.Type.Type, config.AllowedServerTypes.Value()) {
+		response.HandleError(c, pufferpanel.ErrServerTypeNotAllowed(postBody.Type.Type), http.StatusBadRequest)
 		return
 	}
 
@@ -1053,6 +1061,17 @@ func createBackup(c *gin.Context) {
 		return
 	}
 
+	if max := config.MaxBackupsPerServer.Value(); max > 0 {
+		count, err := bs.CountForServer(server.Identifier)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		if count >= int64(max) {
+			response.HandleError(c, pufferpanel.ErrBackupLimitReached(max), http.StatusBadRequest)
+			return
+		}
+	}
+
 	resolvedPath := "/daemon/server/" + strings.TrimPrefix(c.Request.URL.Path, "/api/servers/")
 	if c.Request.URL.RawQuery != "" {
 		resolvedPath += "?" + c.Request.URL.RawQuery
@@ -1134,6 +1153,10 @@ func deleteBackup(c *gin.Context) {
 	err = bs.Delete(backupId)
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
+	}
+	// Fugu: scheduled backup jobs no longer have this archive on the node
+	if err = (&services.BackupJobs{DB: db}).ForgetLocalBackup(backupId); err != nil {
+		logging.Error.Printf("unlinking backup jobs from backup %d: %s", backupId, err)
 	}
 
 	c.Status(http.StatusNoContent)
@@ -1378,4 +1401,18 @@ func getServerFromGin(c *gin.Context) *models.Server {
 func stripQuery(c *gin.Context) {
 	c.Params = make(gin.Params, 0)
 	c.Request.URL.RawQuery = ""
+}
+
+// serverTypeAllowed reports whether a server of the given type may be created under
+// panel.servers.allowedTypes. An empty list allows every type.
+func serverTypeAllowed(serverType string, allowed []string) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	for _, v := range allowed {
+		if v == serverType {
+			return true
+		}
+	}
+	return false
 }

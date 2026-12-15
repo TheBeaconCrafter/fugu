@@ -30,9 +30,25 @@ var dbObjects = []interface{}{
 	&models.WebauthnCredential{},
 }
 
+// fuguObjects are models of tables added by Fugu migrations rather than AutoMigrate, so a database only
+// gets them through a recorded, named migration.
+var fuguObjects = []interface{}{
+	&models.UserAvatar{},
+}
+
 // Models returns the models whose tables Upgrade creates, in declaration order.
 func Models() []interface{} {
-	return append([]interface{}{}, dbObjects...)
+	result := append([]interface{}{}, dbObjects...)
+	return append(result, fuguObjects...)
+}
+
+// createUserAvatars creates the table of uploaded profile pictures.
+func createUserAvatars(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasTable(&models.UserAvatar{}) {
+		return nil
+	}
+	return m.CreateTable(&models.UserAvatar{})
 }
 
 func Upgrade(dbConn *gorm.DB, prettyPrint bool) error {
@@ -525,6 +541,24 @@ var migrations = [][]*gormigrate.Migration{
 		{
 			ID:      "fugu-automations-20261215-tables",
 			Migrate: addAutomationTables,
+		},
+		{
+			ID:      "fugu-beaconlabs-20261215-settings",
+			Migrate: createBeaconLabsSettings,
+		},
+		{
+			// Fugu: scheduled backups (backup targets, policies and job history)
+			ID: "fugu-backups-20261215-tables",
+			Migrate: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.BackupTarget{}, &models.BackupPolicy{}, &models.BackupJob{})
+			},
+		},
+		{
+			ID:      "fugu-profile-avatars-20261215",
+			Migrate: createUserAvatars,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.UserAvatar{})
+			},
 		},
 	},
 }
