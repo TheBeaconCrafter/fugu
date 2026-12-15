@@ -174,6 +174,7 @@ echo 'new=after rollback' >/var/lib/pufferpanel/servers/abc12345/added-later.txt
 chown pufferpanel:pufferpanel /var/lib/pufferpanel/servers/abc12345/added-later.txt
 pp_digest >/tmp/pp-before
 touch "$STATE/fail-start-fugu"
+: >"$STATE/calls.log"
 if "$MIGRATE" --yes >/tmp/fail.out 2>&1; then
 	cat /tmp/fail.out
 	bad "migration reported success although fugu could not start"
@@ -186,6 +187,7 @@ check "pufferpanel enabled" enabled pufferpanel
 check "fugu stopped" inactive fugu
 check "fugu disabled" disabled fugu
 check "migration marked rolled back" state_is rolled-back
+check "failed state of fugu cleared" contains "$STATE/calls.log" "systemctl reset-failed fugu"
 check "pufferpanel answers" wait_http
 pp_digest >/tmp/pp-after
 check "PufferPanel files untouched" cmp -s /tmp/pp-before /tmp/pp-after

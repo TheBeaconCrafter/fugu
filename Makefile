@@ -77,6 +77,16 @@ test: test-go ## Run all tests
 test-go: client/frontend/dist/index.html ## Run Go vet and tests inside Docker (golang image)
 	$(GO_DOCKER) sh -c 'go vet ./... && go test ./...'
 
+.PHONY: test-migration
+test-migration: client/frontend/dist/index.html ## End-to-end Debian migration test: upstream PufferPanel .deb -> Fugu .deb -> rollback, real systemd (E2E_DISTROS="debian:bookworm ubuntu:24.04")
+	docker run --rm -v "$(CURDIR)":/mnt:ro -w /mnt koalaman/shellcheck:stable -x \
+		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl packaging/*.sh packaging/scripts/*.sh test/e2e/migration/*.sh
+	test/e2e/migration/run.sh
+
+.PHONY: test-upstream-compat
+test-upstream-compat: client/frontend/dist/index.html ## Mix fugu with upstream PufferPanel (UPSTREAM_REF, WITH_POSTGRES=1) inside Docker
+	scripts/test/run-upstream-compat.sh
+
 ## ---- packages ------------------------------------------------------------
 
 PKG_GO_IMAGE ?= golang:1.27-bookworm

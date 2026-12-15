@@ -88,7 +88,7 @@ function remove(i) {
     <overlay v-model="editOpen">
       <operator v-model="edit" />
       <div class="actions">
-        <btn color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" @click="confirmEdit()"><icon name="save" />{{ t('common.Save') }}</btn>
       </div>
     </overlay>

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+import { ref, computed, inject, onMounted, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -16,6 +16,7 @@ import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 import Tab from '@/components/ui/Tab.vue'
+import TemplateGameIcon from '@/components/template/TemplateGameIcon.vue'
 
 const api = inject('api')
 const toast = inject('toast')
@@ -31,6 +32,23 @@ const valid = ref({
   run: true
 })
 const ace = ref(null)
+const pageTitle = inject('pageTitle', null)
+// name and type of the template for the header and its game icon
+const parsed = computed(() => {
+  try {
+    return JSON.parse(template.value) || {}
+  } catch {
+    return {}
+  }
+})
+
+const displayName = computed(() => {
+  try {
+    return JSON.parse(template.value).display || route.params.id
+  } catch {
+    return route.params.id
+  }
+})
 
 onBeforeRouteLeave(() => {
   if (unmodified === template.value) {
@@ -65,6 +83,8 @@ onMounted(async () => {
     unmodified = template.value
   }, 50)
 })
+
+watch(displayName, name => { if (pageTitle && template.value) pageTitle.value = name })
 
 async function deleteTemplate() {
   if (!canDelete()) return
@@ -119,14 +139,35 @@ function tabChanged(newTab) {
 </script>
 
 <template>
-  <div class="templateview">
-    <loader v-if="!template" />
-    <div v-else>
-      <div v-if="route.params.repo !== '0'" class="alert info">
-        <span v-text="t('templates.EditLocalOnly')" />
-        <btn color="primary" @click="createLocalCopy()"><icon name="copy" />{{ t('templates.CreateLocalCopy') }}</btn>
+  <div class="page template-page">
+    <router-link class="page-back" :to="{ name: 'TemplateList' }"><icon name="back" />{{ t('templates.Templates') }}</router-link>
+    <div class="page-header">
+      <div class="page-heading template-heading">
+        <template-game-icon class="template-heading-icon" :template="{ name: route.params.id, type: parsed.type }" />
+        <div class="template-heading-text">
+          <h1 class="page-title">
+            <span v-if="template" v-text="displayName" />
+            <span v-else class="skeleton" style="width: 14rem; height: 1.25rem; display: inline-block" />
+          </h1>
+          <p class="page-description">
+            <span v-text="route.params.id" />
+            <template v-if="parsed.type"> · {{ parsed.type }}</template>
+          </p>
+        </div>
       </div>
-      <tabs anchors @tabChanged="tabChanged">
+      <div v-if="template && route.params.repo === '0'" class="page-actions">
+        <btn color="error" :disabled="!canDelete()" @click="deleteTemplate()"><icon name="remove" />{{ t('templates.Delete') }}</btn>
+        <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('templates.Save') }}</btn>
+      </div>
+    </div>
+    <div v-if="template && route.params.repo !== '0'" class="template-notice">
+      <icon name="general" />
+      <span class="template-notice-text" v-text="t('templates.EditLocalOnly')" />
+      <btn @click="createLocalCopy()"><icon name="copy" />{{ t('templates.CreateLocalCopy') }}</btn>
+    </div>
+    <div class="templateview template-editor">
+      <loader v-if="!template" />
+      <tabs v-else anchors @tabChanged="tabChanged">
         <tab id="general" :title="t('templates.General')" icon="general" hotkey="t g">
           <general v-model="template" @valid="valid.general = $event" />
         </tab>
@@ -149,10 +190,6 @@ function tabChanged(newTab) {
           <Ace id="template-json" ref="ace" v-model="template" class="template-json-editor" mode="json" />
         </tab>
       </tabs>
-      <div v-if="route.params.repo === '0'" class="actions">
-        <btn color="error" :disabled="!canDelete()" @click="deleteTemplate()"><icon name="remove" />{{ t('templates.Delete') }}</btn>
-        <btn color="primary" :disabled="!canSave()" @click="save()"><icon name="save" />{{ t('templates.Save') }}</btn>
-      </div>
     </div>
   </div>
 </template>

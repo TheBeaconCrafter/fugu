@@ -1,0 +1,7 @@
+{
+  "name": "deep-reef",
+  "seed": -4815162342,
+  "spawn": { "x": 128, "y": 52, "z": -96 },
+  "hardcore": true,
+  "dayTime": 13000
+}

@@ -47,8 +47,10 @@
 }
 
 :root {
-  --standard-font: 'Quicksand', sans-serif;
-  --headline-font: 'Comfortaa', sans-serif;
-  --monospace-font: 'Ubuntu Mono', monospace;
-  --title-font: 'Ubuntu Bold';
+  // Inter-like system stack: no webfont download, crisp on every platform.
+  // Quicksand/Comfortaa/Ubuntu are still declared above for third party themes.
+  --standard-font: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --headline-font: var(--standard-font);
+  --monospace-font: "JetBrains Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Ubuntu Mono", monospace;
+  --title-font: var(--standard-font);
 }

@@ -279,6 +279,13 @@ const types = [
   { value: 'options', label: t('templates.variables.types.Options') }
 ]
 
+// "memory · Number" under a variable's display name
+function varMeta(name) {
+  const v = (template.value.data || {})[name] || {}
+  const type = types.find(e => e.value === v.type)
+  return type ? name + ' · ' + type.label : name
+}
+
 const supportsOptions = {
   string: true,
   options: true
@@ -304,7 +311,7 @@ const supportsOptions = {
         <ul class="list">
           <li v-for="name in group.variables" :key="name" class="list-item clickable" @click="startEdit(name)">
             <div class="list-item-content">
-              <span v-text="template.data[name].display" />
+              <span class="text"><span class="title" v-text="template.data[name].display" /><span class="subline" v-text="varMeta(name)" /></span>
               <btn variant="icon" :tooltip="t('templates.variables.MoveToGroup')" @click.stop="changeGroup(name, group)"><icon name="select-group" /></btn>
               <btn variant="icon" :tooltip="t('templates.variables.Remove')" @click.stop="remove(name)"><icon name="remove" /></btn>
             </div>
@@ -320,7 +327,7 @@ const supportsOptions = {
         <ul class="list">
           <li v-for="name in grouplessVars" :key="name" class="list-item clickable" @click="startEdit(name)">
             <div class="list-item-content">
-              <span v-text="template.data[name].display" />
+              <span class="text"><span class="title" v-text="template.data[name].display" /><span class="subline" v-text="varMeta(name)" /></span>
               <btn variant="icon" @click.stop="changeGroup(name)"><icon name="select-group" /></btn>
               <btn variant="icon" @click.stop="remove(name)"><icon name="remove" /></btn>
             </div>
@@ -332,7 +339,7 @@ const supportsOptions = {
       <ul class="list">
         <li v-for="(item, name) in template.data" :key="name" class="list-item clickable" @click="startEdit(name)">
           <div class="list-item-content">
-            <span v-text="item.display" />
+            <span class="text"><span class="title" v-text="item.display" /><span class="subline" v-text="varMeta(name)" /></span>
             <btn variant="icon" @click.stop="remove(name)"><icon name="remove" /></btn>
           </div>
         </li>
@@ -353,7 +360,7 @@ const supportsOptions = {
       <key-value-input v-if="supportsOptions[edit.type]" v-model="edit.options" :label="t('templates.variables.Options')" />
 
       <div class="actions">
-        <btn color="error" @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEdit()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="!nameValid()" @click="confirmEdit()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -363,7 +370,7 @@ const supportsOptions = {
       <text-field v-model="newGroup.description" :label="t('templates.variables.Description')" />
       <text-field v-model="newGroup.if" :label="t('common.Condition')" :hint="t('templates.variables.ConditionHint')" />
       <div class="actions">
-        <btn color="error" @click="resetGroupAdd()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="resetGroupAdd()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="newGroup.display.trim() === ''" @click="addGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -373,7 +380,7 @@ const supportsOptions = {
       <text-field v-model="editGroup.description" :label="t('templates.variables.Description')" />
       <text-field v-model="editGroup.if" :label="t('common.Condition')" :hint="t('templates.variables.ConditionHint')" />
       <div class="actions">
-        <btn color="error" @click="cancelEditGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="cancelEditGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" :disabled="editGroup.display.trim() === ''" @click="confirmEditGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>
@@ -382,7 +389,7 @@ const supportsOptions = {
       <dropdown v-model="changeVarGroup.selected" :options="groupSelectOptions" :object="true" />
 
       <div class="actions">
-        <btn color="error" @click="resetChangeVarGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
+        <btn @click="resetChangeVarGroup()"><icon name="close" />{{ t('common.Cancel') }}</btn>
         <btn color="primary" @click="confirmChangeVarGroup()"><icon name="check" />{{ t('common.Apply') }}</btn>
       </div>
     </overlay>

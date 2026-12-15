@@ -1,0 +1,6 @@
+# ReefGuard (imaginary plugin) - protects the lobby spawn
+protect-spawn: true
+spawn-radius: 32
+messages:
+  denied: "&cThe reef is protected here."
+  welcome: "&bWelcome, %player%! Mind the spines."

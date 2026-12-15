@@ -15,6 +15,13 @@ if [ "${FUGU_DEMO_SEED:-1}" = "1" ]; then
   fugu demo seed --password "${FUGU_DEMO_PASSWORD:-fugudemo}"
 fi
 
+if [ "${FUGU_DEMO_WARMUP:-1}" = "1" ]; then
+  # Console output only lives in memory: once the panel is up, start, command
+  # and stop a few servers through the API so their consoles have history.
+  # The subshell detaches it from fugu, so the container's init reaps it.
+  ( fugu demo warmup --url http://127.0.0.1:8080 --password "${FUGU_DEMO_PASSWORD:-fugudemo}" & )
+fi
+
 cat <<BANNER
 
   Fugu demo is starting on http://localhost:8080

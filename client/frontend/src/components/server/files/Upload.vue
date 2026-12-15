@@ -1,18 +1,22 @@
 <script setup>
-import { ref, inject } from 'vue'
+import { ref, inject, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
+import { foldersFor } from '@/utils/files'
+import { formatBytes } from '@/utils/format'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const toast = inject('toast')
 
 const props = defineProps({
   server: { type: Object, required: true },
   folder: { type: Boolean, default: () => false },
   hotkey: { type: String, default: () => undefined },
-  path: { type: String, required: true }
+  path: { type: String, required: true },
+  // render without the trigger button (drag & drop only)
+  headless: { type: Boolean, default: () => false }
 })
 
 const emit = defineEmits(['uploaded'])
@@ -21,115 +25,104 @@ const input = ref(null)
 const uploading = ref(false)
 const uploadState = ref(null)
 
+const currentFile = computed(() => uploadState.value && uploadState.value.files ? uploadState.value.files[uploadState.value.current] : null)
+const totals = computed(() => {
+  if (!uploadState.value || !uploadState.value.files) return { size: 0, progress: 0 }
+  return uploadState.value.files.reduce((a, f) => ({ size: a.size + f.size, progress: a.progress + f.progress }), { size: 0, progress: 0 })
+})
+
 function trigger() {
   input.value.click()
 }
 
-async function prepareFolders(files) {
+function base(rel) {
+  return [props.path, rel].filter(p => p !== '').join('/')
+}
+
+async function prepareFolders(relPaths) {
   uploadState.value = { state: 'create folders' }
-  const toCreate = new Set()
-  const exist = new Set()
-  for (let i = 0; i < files.length; i++) {
-    let filePath = files[i].webkitRelativePath.split('/')
-    filePath.pop()
-    filePath = [props.path, ...filePath].join('/')
-    if (toCreate.has(filePath) || exist.has(filePath)) continue
-    const type = await props.server.fileExists(filePath)
-
-    if (!type) toCreate.add(filePath)
-    if (type === 'folder') exist.add(filePath)
-    if (type === 'file') throw `${filePath} exists as file`
-  }
-
-  for (let path of toCreate) {
-    await props.server.createFolder(path)
+  for (const folder of foldersFor(relPaths)) {
+    const full = base(folder)
+    const type = await props.server.fileExists(full)
+    if (type === 'file') throw `${full} exists as file`
+    if (!type) await props.server.createFolder(full)
   }
 }
 
 function onUploadProgress(event) {
-  const i = uploadState.value.current
-  const file = uploadState.value.files[i]
-  file.progress = Math.min(event.loaded, file.size)
+  const file = currentFile.value
+  if (file) file.progress = Math.min(event.loaded, file.size)
 }
 
-async function uploadFiles(event) {
+// entries: [{ file: File, path: 'relative/path/name.ext' }]
+async function uploadEntries(entries) {
+  if (!entries || entries.length === 0) return
   uploadState.value = { state: 'preparing' }
   uploading.value = true
+  let failed = false
   try {
-    if (event.target.webkitdirectory) await prepareFolders(event.target.files)
+    if (entries.some(e => e.path.indexOf('/') !== -1)) await prepareFolders(entries.map(e => e.path))
     uploadState.value = {
       state: 'upload files',
       current: 0,
-      total: event.target.files.length,
-      files: []
+      total: entries.length,
+      files: entries.map(e => ({ name: e.path, size: e.file.size, progress: 0 }))
     }
-    for (let i = 0; i < event.target.files.length; i++) {
-      const file = event.target.files[i]
-      uploadState.value.files[i + 1] = {
-        name: file.webkitRelativePath || file.name,
-        size: file.size,
-        progress: 0
-      }
+    for (let i = 0; i < entries.length; i++) {
+      uploadState.value.current = i
+      await props.server.uploadFile(base(entries[i].path), entries[i].file, onUploadProgress)
+      uploadState.value.files[i].progress = entries[i].file.size
     }
-    for (let i = 0; i < event.target.files.length; i++) {
-      uploadState.value.current = i + 1
-      const file = event.target.files[i]
-      let path = props.path + '/'
-      if (file.webkitRelativePath) {
-        path = path + file.webkitRelativePath
-      } else {
-        path = path + file.name
-      }
-      await props.server.uploadFile(path, file, onUploadProgress)
-    }
-  } catch(e) {
+  } catch (e) {
+    failed = true
     console.error('file upload failed', e)
     toast.error(t('files.UploadFailed'))
   } finally {
-    toast.success(t('files.UploadSuccess'))
+    if (!failed) toast.success(t('files.UploadSuccess'))
     emit('uploaded')
     uploading.value = false
     uploadState.value = null
   }
 }
+
+async function onInputChange(event) {
+  const files = [...event.target.files]
+  const entries = files.map(file => ({ file, path: file.webkitRelativePath || file.name }))
+  // allow selecting the same file again
+  event.target.value = ''
+  await uploadEntries(entries)
+}
+
+defineExpose({ uploadEntries, trigger })
 </script>
 
 <template>
-  <div>
-    <btn v-hotkey="hotkey" variant="icon" :tooltip="t(folder ? 'files.UploadFolder' : 'files.UploadFile')" @click="trigger()">
+  <div class="file-upload">
+    <btn v-if="!headless" v-hotkey="hotkey" variant="icon" :tooltip="t(folder ? 'files.UploadFolder' : 'files.UploadFile')" :aria-label="t(folder ? 'files.UploadFolder' : 'files.UploadFile')" @click="trigger()">
       <icon :name="folder ? 'folder-upload' : 'file-upload'" />
     </btn>
-    <input ref="input" type="file" multiple :webkitdirectory="folder" @change="uploadFiles" />
+    <input ref="input" type="file" multiple hidden :webkitdirectory="folder" @change="onInputChange" />
     <overlay v-model="uploading" class="file-upload-progress" :title="t('files.UploadProgress')">
-      <div v-if="uploadState.state === 'preparing'">
-        <div class="progress">
-          <span v-text="t('files.PreparingUpload')" />
-          <progress />
-        </div>
+      <div v-if="uploadState && uploadState.state === 'preparing'" class="progress">
+        <span v-text="t('files.PreparingUpload')" />
+        <progress />
       </div>
-      <div v-if="uploadState.state === 'create folders'">
-        <div class="progress">
-          <span v-text="t('files.CreatingFolders')" />
-          <progress />
-        </div>
+      <div v-if="uploadState && uploadState.state === 'create folders'" class="progress">
+        <span v-text="t('files.CreatingFolders')" />
+        <progress />
       </div>
-      <div v-if="uploadState.state === 'upload files'">
-        <div class="upload-file-count" v-text="t('files.CurrentlyUploading', { current: uploadState.current, total: uploadState.total })" />
-        <div class="upload-file-name" v-text="uploadState.files[uploadState.current].name" />
+      <div v-if="uploadState && uploadState.state === 'upload files' && currentFile" class="stack">
+        <div class="upload-file-count" v-text="t('files.CurrentlyUploading', { current: uploadState.current + 1, total: uploadState.total })" />
+        <div class="upload-file-name text-mono truncate" v-text="currentFile.name" />
         <div class="progress">
           <span v-text="t('files.Current')" />
-          <progress
-            :max="uploadState.files[uploadState.current].size"
-            :value="uploadState.files[uploadState.current].progress"
-          />
+          <progress :max="currentFile.size || 1" :value="currentFile.progress" />
         </div>
         <div class="progress">
           <span v-text="t('files.Total')" />
-          <progress
-            :max="uploadState.files.reduce((a, b) => a + b.size, 0)"
-            :value="uploadState.files.reduce((a, b) => a + b.progress, 0)"
-          />
+          <progress :max="totals.size || 1" :value="totals.progress" />
         </div>
+        <div class="text-subtle upload-bytes">{{ formatBytes(totals.progress, locale, 1) }} / {{ formatBytes(totals.size, locale, 1) }}</div>
       </div>
     </overlay>
   </div>

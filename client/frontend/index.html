@@ -2,9 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/favicon.png" />
+    <title>Fugu</title>
+    <link rel="icon" href="/img/brand/fugu-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="512x512" />
+    <link rel="alternate icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="apple-touch-icon" href="/img/appicons/192.png" />
     <link rel="manifest" href="/manifest.json">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="application-name" content="Fugu" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0c0c0f" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f7f8" media="(prefers-color-scheme: light)" />
+    <style>
+      /* paint the canvas before the theme is applied to avoid a white flash in dark mode */
+      html { background: #f6f7f8; }
+      @media (prefers-color-scheme: dark) { html { background: #0c0c0f; } }
+    </style>
     <style id="hideApp">
       #app {
         transition: opacity 0.2s ease-in-out;

@@ -3,6 +3,7 @@ import { ref, inject, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import TextField from '@/components/ui/TextField.vue'
+import Icon from '@/components/ui/Icon.vue'
 import Loader from '@/components/ui/Loader.vue'
 
 const { t } = useI18n()
@@ -46,14 +47,19 @@ async function submit() {
 </script>
 
 <template>
-  <div v-if="loading" class="accountdetails loading"><loader /></div>
-  <div v-else class="accountdetails">
-    <h1 v-text="t('users.ChangeInfo')" />
-    <form>
-      <text-field v-model="username" icon="account" :label="t('users.Username')" />
-      <text-field v-model="email" icon="email" type="email" :label="t('users.Email')" />
-      <text-field v-model="password" icon="lock" type="password" :label="t('users.ConfirmPassword')" />
-      <btn :disabled="!canSubmit()" color="primary" @click="submit()"><icon name="save" />{{ t('users.ChangeInfo') }} </btn>
+  <section class="card self-section accountdetails">
+    <header class="self-section-header">
+      <h2 class="self-section-title" v-text="t('users.Profile')" />
+      <p class="self-section-description" v-text="t('users.ProfileDescription')" />
+    </header>
+    <div v-if="loading" class="self-section-loading"><loader small /></div>
+    <form v-else class="self-form" @submit.prevent="submit()">
+      <text-field v-model="username" icon="account" name="username" :label="t('users.Username')" :hint="t('users.UsernameRule')" :error="username && !isValidUsername(username) ? t('users.UsernameRule') : undefined" />
+      <text-field v-model="email" icon="email" type="email" name="email" :label="t('users.Email')" />
+      <text-field v-model="password" icon="lock" type="password" name="password" :label="t('users.CurrentPassword')" />
+      <footer class="self-section-actions">
+        <btn :disabled="!canSubmit()" color="primary" @click="submit()"><icon name="save" />{{ t('common.Save') }}</btn>
+      </footer>
     </form>
-  </div>
+  </section>
 </template>

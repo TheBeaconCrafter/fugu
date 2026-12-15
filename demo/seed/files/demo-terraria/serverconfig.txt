@@ -1,0 +1,9 @@
+# Terraria dedicated server config (seeded for the demo, server not installed)
+world=/var/lib/fugu/servers/demo-terraria/worlds/Night.wld
+worldname=Night
+autocreate=2
+difficulty=1
+maxplayers=8
+port=7777
+secure=1
+motd=Bring torches.

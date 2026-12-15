@@ -1,0 +1,339 @@
+@use '../mixins' as *;
+
+// Server list (views/ServerList.vue)
+//
+// Grid: compact tiles, the game banner on top carrying the name and the
+// status, one dense row of facts and usage underneath. Table: one 52px row
+// per server with a banner thumbnail. No coloured card edges: status lives
+// in the status chip only.
+
+.server-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+}
+
+.server-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  @include interactive-transition(border-color);
+
+  &:not(.is-skeleton):hover {
+    border-color: var(--border-strong);
+  }
+
+  &:focus-within {
+    border-color: var(--accent);
+  }
+
+  .game-banner {
+    // the banner shares the tile's top corners
+    border-radius: 0;
+    @include interactive-transition(filter);
+  }
+
+  &:not(.is-skeleton):hover .game-banner.has-art {
+    filter: brightness(1.08);
+  }
+
+  .game-banner.has-art .server-tile-name {
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+// name and type sit on the scrim, status chip in the top corner
+.server-tile-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-right: var(--space-1);
+
+  .server-tile-name {
+    font-size: var(--text-md);
+    font-weight: var(--weight-semibold);
+    line-height: 1.3;
+    letter-spacing: var(--tracking-tight);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    &:focus-visible {
+      outline: none;
+      &::after {
+        @include focus-ring(true);
+      }
+    }
+  }
+
+  .server-tile-type {
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--banner-fg-muted);
+  }
+}
+
+// status chip on artwork: dark, opaque enough to read on any image
+.banner-status {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
+  &.status-pill {
+    --badge-bg: rgba(10, 11, 13, 0.72);
+    color: #fff;
+    box-shadow: none;
+    &.badge-success {
+      --badge-color: #4ade80;
+    }
+    &.badge-warning {
+      --badge-color: #fbbf24;
+    }
+    &:not(.badge-success):not(.badge-warning) {
+      --badge-color: #a1a1aa;
+    }
+  }
+  // on the flat fallback field a surface chip reads better than a dark one
+  .game-banner.no-art &, .server-type-nobackground .game-banner &, .server-type-none .game-banner & {
+    &.status-pill {
+      --badge-bg: var(--surface);
+      color: var(--fg);
+      &.badge-success {
+        --badge-color: var(--success);
+      }
+      &.badge-warning {
+        --badge-color: var(--warning);
+      }
+      &:not(.badge-success):not(.badge-warning) {
+        --badge-color: var(--fg-subtle);
+      }
+    }
+  }
+  // with the small game icon in the corner the chip moves to the other side
+  .server-type-nobackground .game-banner.has-art & {
+    right: auto;
+    left: var(--space-2);
+  }
+}
+
+html[dir="rtl"] .banner-status {
+  right: auto;
+  left: var(--space-2);
+}
+
+.server-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2);
+  min-width: 0;
+}
+
+.server-tile-facts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+
+  .address {
+    flex: 0 1 auto;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    .copy-button {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+  }
+
+  // the address wins the space; the node name gives way first
+  .server-tile-node {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 0;
+    max-width: 40%;
+    margin-left: auto;
+    color: var(--fg-muted);
+    .icon::before {
+      color: var(--fg-subtle);
+    }
+  }
+}
+
+.server-tile-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height-sm);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+// "CPU 3.2%  Memory 1.8 GiB" as one quiet line, value in ink
+.usage-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  dt {
+    color: var(--fg-subtle);
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+
+  .is-empty dd {
+    color: var(--fg-subtle);
+  }
+
+  .meter {
+    width: 2.5rem;
+    align-self: center;
+  }
+}
+
+.server-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+
+  .button.icon {
+    width: var(--control-height-sm);
+    min-width: var(--control-height-sm);
+    height: var(--control-height-sm);
+    font-size: 1rem;
+  }
+
+  .quick-start .icon::before {
+    color: var(--success);
+  }
+
+  .quick-stop .icon::before {
+    color: var(--error);
+  }
+}
+
+html[dir="rtl"] {
+  .server-tile-facts .server-tile-node, .server-row-actions {
+    margin-left: 0;
+    margin-right: auto;
+  }
+}
+
+// skeleton tile keeps the real geometry
+.server-tile.is-skeleton {
+  .skeleton-banner {
+    height: var(--banner-height);
+    border-radius: 0;
+  }
+  .server-tile-body {
+    padding-block: var(--space-3);
+  }
+}
+
+// --- table ------------------------------------------------------------------
+
+.server-table {
+  .name-cell {
+    min-width: 14rem;
+  }
+  .server-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .server-name-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    a {
+      font-weight: var(--weight-medium);
+      color: var(--fg);
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .text-subtle {
+      font-size: var(--text-xs);
+    }
+  }
+  .status-cell {
+    white-space: nowrap;
+  }
+  .address {
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+  }
+  .num {
+    text-align: end;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-cell {
+    min-width: 7rem;
+    .usage-cell-inner {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-2);
+    }
+    .meter {
+      width: 3rem;
+      margin: 0;
+    }
+  }
+  .server-row-actions {
+    justify-content: flex-end;
+  }
+}
+
+// --- phone -----------------------------------------------------------------
+
+@include breakpoint-only(xs) {
+  .server-grid {
+    gap: var(--space-2);
+  }
+  .server-tile .game-banner-card {
+    height: 4.75rem;
+  }
+}
+
+@include high-contrast-mode {
+  .server-tile {
+    border: 2px solid var(--fg);
+  }
+}

@@ -26,6 +26,9 @@ if [ "${SKIP_SHELLCHECK:-0}" != 1 ]; then
 	echo "shellcheck clean"
 fi
 
+echo "### health check helper tests (debian:bookworm)"
+docker run --rm -v "$repo":/src:ro debian:bookworm bash /src/scripts/test/health-check-test.sh
+
 echo "### building fugu (golang:1.27-bookworm)"
 docker run --rm -v "$repo":/src:ro -v "$work":/out \
 	-v pp-gomod:/go/pkg/mod -v pp-gocache:/root/.cache/go-build \

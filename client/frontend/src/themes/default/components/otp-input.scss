@@ -1,35 +1,49 @@
+// OtpInput.vue: one 40x44 box per digit, tabular figures, 8px apart
 .otp-input {
+  position: relative;
   display: flex;
   flex-direction: row;
-  justify-content: space-evenly;
-  max-width: calc(3.5em * 8);
-  margin-left: auto;
-  margin-right: auto;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-2) auto;
   input {
-    text-align: center;
-    background-color: transparent;
     box-sizing: border-box;
-    padding: var(--text-field-base-size, 1rem) var(--text-field-base-size, 1rem);
-    font-size: var(--text-field-base-size, 1rem);
-    position: relative;
-    margin: 12px 0;
-    display: inline-flex;
-    flex-direction: row;
-    border: 1px solid;
-    border-radius: var(--border-radius);
-    outline: 2px solid transparent;
-    width: 3.5em;
-    transition: all 0.1s ease-in-out;
+    width: 2.5rem;
+    height: 2.75rem;
+    padding: 0;
+    text-align: center;
+    font-size: var(--text-md);
+    font-weight: var(--weight-medium);
+    font-variant-numeric: tabular-nums;
+    color: var(--fg);
+    background-color: var(--field-bg, var(--surface));
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    outline: none;
+    transition: border-color var(--duration-fast) var(--ease-standard), box-shadow var(--duration-fast) var(--ease-standard);
     -moz-appearance: textfield;
     appearance: textfield;
     &::-webkit-outer-spin-button, &::-webkit-inner-spin-button {
       -webkit-appearance: none;
       margin: 0;
     }
+    &:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--fg) 35%, transparent);
+    }
+    &:disabled {
+      background-color: var(--surface-inset);
+      color: var(--fg-muted);
+    }
   }
   input:focus {
-    caret-color: var(--primary);
-    outline-color: var(--primary);
-    border-color: var(--primary);
+    caret-color: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft-strong);
+  }
+  @media (max-width: 360px) {
+    gap: var(--space-1);
+    input {
+      width: 2.25rem;
+    }
   }
 }

@@ -6783,6 +6783,9 @@ $mdi-icons: (
 .icon-path-separator {
   @include icon-name(chevron-right);
 }
+.icon-keyboard {
+  @include icon-name(keyboard-outline);
+}
 html[dir="ltr"] {
   .icon-back {
     @include icon-name(chevron-left);
@@ -6828,6 +6831,33 @@ $fileIcons: (
 
 @each $type, $icon in $fileIcons {
   .icon-file-#{$type} {
+    @include icon-name($icon);
+  }
+}
+
+// icons used by the redesigned pages (views, server components)
+$fugu-page-icons: (
+  "folder-parent": arrow-up-bold-box-outline,
+  "view-grid": view-grid-outline,
+  "view-list": view-list-outline,
+  "cpu": chip,
+  "memory": memory,
+  "upload-drop": cloud-upload-outline,
+  "address": lan,
+  "scroll-bottom": arrow-collapse-down,
+  "filter": filter-variant,
+  "no-results": magnify-close,
+  "empty-servers": server-network-off,
+  "user-add": account-plus,
+  "disk": harddisk,
+  "online": check-circle,
+  "offline-alert": alert-circle-outline,
+  "folder-open": folder-open-outline,
+  "repo": package-variant-closed
+);
+
+@each $name, $icon in $fugu-page-icons {
+  .icon-#{$name} {
     @include icon-name($icon);
   }
 }

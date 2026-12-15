@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import TextField from '@/components/ui/TextField.vue'
 import Btn from '@/components/ui/Btn.vue'
 import defaultRoute from '@/router/defaultRoute'
+import AuthLayout from './AuthLayout.vue'
 
 const { t } = useI18n()
 const api = inject('api')
@@ -62,46 +63,50 @@ async function register() {
 </script>
 
 <template>
-  <div class="register">
-    <h1 v-text="t('users.Register')" />
-    <text-field
-      v-model="username"
-      autofocus
-      :label="t('users.Username')"
-      icon="account"
-      :error="errorUsername"
-      @change="errorUsername = ''"
-      @blur="checkUsername()"
-    />
-    <text-field
-      v-model="email"
-      disabled
-      type="email"
-      :label="t('users.Email')"
-      icon="email"
-      :error="errorEmail"
-      @change="errorEmail = ''"
-      @blur="checkEmail()"
-    />
-    <text-field
-      v-model="password"
-      type="password"
-      :label="t('users.Password')"
-      icon="lock"
-      :error="errorPassword"
-      @change="errorPassword = ''"
-      @blur="checkPassword()"
-    />
-    <text-field
-      v-model="confirmPassword"
-      type="password"
-      :label="t('users.ConfirmPassword')"
-      icon="lock"
-      :error="errorConfirmPassword"
-      @change="errorConfirmPassword = ''"
-      @blur="checkConfirmPassword()"
-    />
-    <btn color="primary" :disabled="!canSubmit()" @click="register()" v-text="t('users.Register')" />
-    <btn variant="text" @click="$router.push({ name: 'Login' })" v-text="t('users.LoginLink')" />
-  </div>
+  <auth-layout class="register" :title="t('users.Register')" :subtitle="t('users.InviteSubtitle')">
+    <form class="auth-form" @submit.prevent="register()">
+      <text-field
+        v-model="username"
+        autofocus
+        :label="t('users.Username')"
+        icon="account"
+        :error="errorUsername"
+        @change="errorUsername = ''"
+        @blur="checkUsername()"
+      />
+      <text-field
+        v-model="email"
+        disabled
+        type="email"
+        :label="t('users.Email')"
+        icon="email"
+        :error="errorEmail"
+        @change="errorEmail = ''"
+        @blur="checkEmail()"
+      />
+      <text-field
+        v-model="password"
+        type="password"
+        :label="t('users.Password')"
+        icon="lock"
+        :error="errorPassword"
+        @change="errorPassword = ''"
+        @blur="checkPassword()"
+      />
+      <text-field
+        v-model="confirmPassword"
+        type="password"
+        :label="t('users.ConfirmPassword')"
+        icon="lock"
+        :error="errorConfirmPassword"
+        @change="errorConfirmPassword = ''"
+        @blur="checkConfirmPassword()"
+      />
+      <btn color="primary" class="auth-submit" :disabled="!canSubmit()" @click="register()" v-text="t('users.Register')" />
+    </form>
+    <template #footer>
+      <span v-text="t('users.HaveAccount')" />
+      <router-link :to="{ name: 'Login' }" v-text="t('users.LoginAction')" />
+    </template>
+  </auth-layout>
 </template>

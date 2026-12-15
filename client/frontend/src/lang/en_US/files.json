@@ -28,5 +28,13 @@
   "ArchiveSelectedName": "Archive Name",
   "DeselectAll": "Deselect all",
   "DeleteSelected": "Delete 1 file | Delete {n} files",
-  "ConfirmDeleteSelected": "Do you really want to delete this file? | Do you really want to delete these {n} files?"
+  "ConfirmDeleteSelected": "Do you really want to delete this file? | Do you really want to delete these {n} files?",
+  "Path": "Current folder",
+  "Root": "Server root",
+  "SelectAll": "Select all",
+  "Size": "Size",
+  "Modified": "Modified",
+  "EmptyFolder": "This folder is empty",
+  "DropHint": "Drag files or folders here to upload them.",
+  "DropToUpload": "Drop to upload to {path}"
 }

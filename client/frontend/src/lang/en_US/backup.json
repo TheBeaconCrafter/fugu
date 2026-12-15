@@ -12,5 +12,7 @@
     "Delete": "Delete",
     "Deleted":"Backup deleted successfully",
     "DeletePrompt":"Permanently delete backup",
-    "DeletePromptBody":"Do you really want to delete the backup permanently?"
+    "DeletePromptBody":"Do you really want to delete the backup permanently?",
+    "Description": "Snapshots of the server files you can download or restore.",
+    "NoBackups": "No backups yet"
 }

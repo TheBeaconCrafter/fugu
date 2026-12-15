@@ -28,12 +28,12 @@
     "color": {
       "type": "color",
       "var": "--primary",
-      "default": "#07a7e3",
+      "default": "#0f9a8e",
       "derive": [
         {
           "type": "contrast",
           "foreground": true,
-          "options": ["#eee", "#333"],
+          "options": ["#ffffff", "#0c0c0f"],
           "var": "--text-primary"
         },
         {

@@ -68,22 +68,53 @@ add a note saying so.
   `/var/lib/fugu`, `/var/log/fugu` and `/var/www/fugu` after a mandatory
   backup, without modifying the PufferPanel files (`backup/migrate.go`,
   `cmd/migrate.go`).
+- `database.Models()` (additive) exposes the model list so JSON lines imports
+  into MySQL/PostgreSQL follow the foreign key order.
 - `scripts/migrate-from-pufferpanel.sh` and `scripts/rollback-to-pufferpanel.sh`
   for Debian hosts, with automatic rollback, and an end-to-end test in
   `scripts/test/`.
-- A separate `fugu` package (`systemd/servicefiles/fugu.service`), see
-  Packaging below.
+- A separate `fugu` package (`packaging/`, `systemd/fugu/`,
+  `systemd/servicefiles/fugu.service`), see Packaging below.
+- Hardening: `fugu migrate` refuses an unrelated target before recording any
+  state, takes a lock against concurrent runs and writes its state file
+  through a random `O_EXCL` temp file; restores back up a replaced database,
+  check free space first, keep archived file owners, fsync what they write and
+  never clear what a link to a system folder points at; backups never follow
+  symlinks or block on fifos and export JSON lines from a single database
+  snapshot. The migration scripts never execute `web.host` values and clear
+  fugu's failed state on rollback (`systemctl reset-failed fugu`).
+- `make test-migration` (`test/e2e/migration/`): end-to-end Debian/Ubuntu
+  migration test with real systemd, the real upstream PufferPanel package,
+  forced failures and rollback.
+
+### Compatibility tests
+
+- Golden files pin the route table with required scopes
+  (`web/testdata/routes.golden`) and the JSON/gorm field names of API, node
+  and database structs (`testdata/contract.golden`);
+  `database/compat_test.go` keeps upstream migrations first.
+- `make test-upstream-compat` (`scripts/test/run-upstream-compat.sh`) mixes
+  Fugu with upstream PufferPanel binaries in Docker: shared database upgrades
+  and rollbacks, panel and node of different kinds.
 
 ### Packaging
 
 - `.deb` and `.rpm` packages named `fugu` (amd64, arm64) from a single nfpm
   definition (`packaging/nfpm.yaml`) replace upstream's separate deb/rpm build
   actions. Install paths, user and unit are `fugu`; the packages coexist with
-  `pufferpanel` (no Conflicts). `make packages`, `make test-packages`.
+  `pufferpanel` (no Conflicts). `make packages`, `make test-packages`; the
+  Debian migration end-to-end test (`test/e2e/migration/`) installs the nfpm
+  package.
+- CI: `ci.yml` runs Go and frontend checks on pull requests, `build.yml`
+  builds binaries, both package formats and the image and publishes releases
+  to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
+  frontend packages. Upstream-only workflows run only in the upstream
+  repository.
 
 ### Performance and cleanup
 
-- Static frontend assets are cached and served precompressed (`web/static.go`).
+- Static frontend assets are cached and served precompressed (`web/static.go`),
+  with `X-Content-Type-Options: nosniff` and without content sniffing to HTML.
 - Fewer database queries: no N+1 permission lookups in the server list, no
   association preloads in permission checks, cached template repository
   lists, new indexes on `server_id` for backups and clients on SQLite and
@@ -102,8 +133,13 @@ add a note saying so.
 
 - `make demo` starts a single-container demo (`demo/`) seeded by
   `fugu demo seed` (`demo/seed/`) with demo users, templates, servers (a fake
-  game server script, no downloads), an offline node and an OAuth2 client.
-  The seeder refuses to run without `--i-know-this-is-demo` or `FUGU_DEMO=1`.
+  game server script, no downloads), example files in the server folders, an
+  offline node and an OAuth2 client. `fugu demo warmup` then starts, commands
+  and stops a few servers through the API so their consoles have history.
+  Both refuse to run without `--i-know-this-is-demo` or `FUGU_DEMO=1`, and the
+  seeder always refuses a database with accounts or servers it did not create
+  (unless that database was seeded before). With a custom password the demo
+  OAuth2 client secret is that password, and the offline node secret is random.
 - `make demo-dev` runs the vite dev server against the demo backend
   (`client/frontend/vite.config.js` proxies backend routes).
 - `Makefile` with `help`, `demo*`, `build-frontend`, `test` and `test-go`

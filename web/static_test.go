@@ -118,6 +118,47 @@ func TestStaticHandler_ContentTypeByExtension(t *testing.T) {
 	assert.Equal(t, "", w.Header().Get("Vary"))
 }
 
+func TestStaticHandler_NoSniff(t *testing.T) {
+	fsys := fstest.MapFS{
+		"plain.js":          {Data: testJs},
+		"index-Ab3dEfGh.js": {Data: testJs},
+		"tiny.js":           {Data: []byte("var a=1;")},
+	}
+	r := newTestStaticRouter(fsys, "application/javascript")
+
+	for _, tt := range []struct{ path, encoding string }{
+		{"/js/plain.js", ""},
+		{"/js/plain.js", "gzip"},
+		{"/js/index-Ab3dEfGh.js", "br"},
+		{"/js/tiny.js", "gzip, br"},
+	} {
+		w := doRequest(r, http.MethodGet, tt.path, map[string]string{"Accept-Encoding": tt.encoding})
+		assert.Equal(t, http.StatusOK, w.Code, tt.path)
+		assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"), tt.path+" "+tt.encoding)
+	}
+}
+
+func TestStaticHandler_SniffedHtmlIsNotServedAsHtml(t *testing.T) {
+	fsys := fstest.MapFS{
+		//no extension, so the type has to be sniffed from the content
+		"evil":   {Data: []byte("<!DOCTYPE html><html><script>alert(document.cookie)</script></html>")},
+		"pixel":  {Data: []byte("\x89PNG\r\n\x1a\n" + strings.Repeat("x", 64))},
+		"readme": {Data: []byte("just some text")},
+	}
+	r := newTestStaticRouter(fsys, "")
+
+	w := doRequest(r, http.MethodGet, "/js/evil", nil)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "application/octet-stream", w.Header().Get("Content-Type"))
+	assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
+
+	w = doRequest(r, http.MethodGet, "/js/pixel", nil)
+	assert.Equal(t, "image/png", w.Header().Get("Content-Type"))
+
+	w = doRequest(r, http.MethodGet, "/js/readme", nil)
+	assert.Equal(t, "text/plain; charset=utf-8", w.Header().Get("Content-Type"))
+}
+
 func TestStaticHandler_ConditionalRequests(t *testing.T) {
 	fsys := fstest.MapFS{"plain.js": {Data: testJs}}
 	r := newTestStaticRouter(fsys, "application/javascript")

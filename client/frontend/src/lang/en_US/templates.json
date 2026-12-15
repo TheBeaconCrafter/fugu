@@ -1,5 +1,6 @@
 {
   "Templates": "Templates",
+  "Count": "no templates | 1 template | {n} templates",
   "Save": "Save Template",
   "Saved": "Template saved",
   "Delete": "Delete Template",
@@ -95,5 +96,8 @@
   "Import": "Import template",
   "import": {
     "CommunityWarning": "These templates are made by the community and provided without any warranties"
-  }
+  },
+  "ListDescription": "Blueprints used to create servers",
+  "SearchPlaceholder": "Search templates",
+  "NoTemplates": "This repository has no templates"
 }
