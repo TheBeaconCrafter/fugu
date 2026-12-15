@@ -23,11 +23,12 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | Path | What lives there |
 | --- | --- |
 | `*.go` (repo root) | Core shared types: server definition (`server.go`, JSON `ServerDefinition`), `Variable`, `Environment` / `EnvironmentImpl`, `Operation` / `OperationFactory`, conditions, errors, version (`version.go`: `Version`, `Hash`, `Display`). |
-| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub), and the Fugu additions `backup create/verify/restore`, `migrate` and `demo seed`. Commands that read config files themselves set the `skipConfigLoadAnnotation`. |
+| `cmd/` | Cobra CLI entry point (`main.go`). Commands: `run`, `runService` (systemd notify), `version`, `user add/edit`, `db upgrade` (`db migrate` is a stub), and the Fugu additions `backup create/verify/restore`, `migrate`, `demo seed` and `demo warmup`. Commands that read config files themselves set the `skipConfigLoadAnnotation`. |
 | `config/` | Config entries on top of viper (`entries.go`: every `config.json` key and its default). Env vars use the `PUFFER_` prefix with `.` → `_` (e.g. `PUFFER_PANEL_DATABASE_URL`); `FUGU_*` aliases are mirrored onto `PUFFER_*` and win (`env.go`, use `config.LookupEnv` / `config.IsPanelEnvVar`). Config file lookup: `--config` → `$FUGU_CONFIG` → `$PUFFER_CONFIG` → `/etc/fugu/config.json` → `/etc/pufferpanel/config.json` → `./config.json` (`LocateConfigFile`). |
 | `backup/` | Backup archive format, `fugu backup create/verify/restore`, and the PufferPanel → Fugu migration (`migrate.go`). |
-| `demo/` | Demo instance: `Dockerfile.demo`, `compose.yaml`, `entrypoint.sh`, and the seeder (`demo/seed`, `fugu demo seed`) with its templates and fake game server script. |
-| `scripts/` | Debian migration and rollback scripts and their end-to-end test (`scripts/test/run-migration-test.sh`). See `scripts/README.md`. |
+| `demo/` | Demo instance: `Dockerfile.demo`, `compose.yaml`, `entrypoint.sh`, and the seeder (`demo/seed`, `fugu demo seed` and `fugu demo warmup`) with its templates, example server files and fake game server script. |
+| `scripts/` | Debian migration and rollback scripts and their quick test with a fake systemctl (`scripts/test/run-migration-test.sh`). See `scripts/README.md`. |
+| `test/e2e/migration/` | Full migration end-to-end test (`make test-migration`): upstream PufferPanel and Fugu `.deb`s, real systemd in debian/ubuntu containers, forced failures, rollback. |
 | `web/` | Gin HTTP layer. `loader.go` registers all routes and embeds the built frontend (`client/frontend/dist`). Swagger annotations live here. |
 | `web/api/` | Panel REST API under `/api` (`/nodes`, `/servers`, `/users`, `/templates`, `/self`, `/settings`, `/userSettings`, `/config`). |
 | `web/auth/` | `/auth` login, logout, reauth, register, JWKS. |
@@ -110,7 +111,9 @@ regenerates Swagger docs with `swag` and injects the version through
 - Shell scripts: add a test script (bats-style or plain `set -e` runner) that
   can run in a container, and keep them clean under shellcheck
   (`docker run --rm -v "$PWD":/mnt -w /mnt koalaman/shellcheck:stable <files>`).
-  `scripts/test/run-migration-test.sh` is the example.
+  `scripts/test/run-migration-test.sh` is the example. Changes to the
+  migration scripts, the fugu unit or the package scripts must also pass
+  `make test-migration` (about five minutes, one heavy container at a time).
 - `web/tests` takes several minutes; while iterating, run only the packages
   you touched.
 - Every behaviour change or new feature needs tests where it makes sense.
@@ -137,6 +140,13 @@ must stay compatible with upstream:
 You **may add** (new endpoints, new optional JSON fields, new config keys with
 safe defaults, `FUGU_*` env vars as aliases next to `PUFFER_*`, new CLI
 commands). You **may not remove or rename** anything in the list above.
+
+Golden tests guard this: `web/testdata/routes.golden` (routes, handler chains,
+required scopes) and `testdata/contract.golden` (JSON/gorm/yaml field names).
+An intentional, additive change regenerates them (`go test ./web -run
+TestRouteTableGolden -update-routes`, `go test . -run TestWireContractGolden
+-update-contract`); any other diff is a break.
+`make test-upstream-compat` mixes Fugu with real upstream binaries in Docker.
 
 ## 4. Commit messages
 

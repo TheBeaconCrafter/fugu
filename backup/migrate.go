@@ -183,11 +183,31 @@ func writeMigrationState(p string, s *MigrationState) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0750); err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0600); err != nil {
+	// The config folder belongs to the service user after a migration while this runs as
+	// root: a fixed temp name (state.json.tmp) could be pre-created as a symlink and make
+	// root overwrite any file. CreateTemp uses O_EXCL with a random name instead.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".migration-state-*.json")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	defer os.Remove(tmp.Name())
+	err = tmp.Chmod(0600)
+	if err == nil {
+		_, err = tmp.Write(append(data, '\n'))
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), p); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(p))
 }
 
 // sourcePaths lists every path of the source installation that must stay untouched.
@@ -248,6 +268,14 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		"target logs": o.ToLogs, "target web folder": o.ToWeb, "backup folder": o.BackupDir,
 	}); err != nil {
 		return nil, err
+	}
+
+	if !o.DryRun {
+		unlock, err := lockMigration(o.BackupDir)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
 	}
 
 	rep.StatePath = MigrationStatePath(o.ToConfig)
@@ -356,6 +384,14 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 			warn("target is not empty: %s (would need --force; a safety backup would be taken)", strings.Join(preview.Conflicts, ", "))
 		}
 		return rep, nil
+	}
+
+	// Refuse an unrelated, non-empty target before anything is written. The in-progress
+	// state below turns the next run into a resume that replaces the target without a
+	// safety backup, so it must never exist for a target that was not cleared for use.
+	if len(preview.Conflicts) > 0 && !restoreOpts.Force {
+		return rep, fmt.Errorf("%w: %s\nThe Fugu target already contains data that does not come from an earlier run of this migration. Re-run with --force to replace it (a safety backup is written to %s first)",
+			ErrTargetNotEmpty, strings.Join(preview.Conflicts, ", "), o.BackupDir)
 	}
 
 	// always back up first
@@ -587,7 +623,7 @@ func pristineSQLite(p string) bool {
 	if _, err := os.Stat(p); os.IsNotExist(err) {
 		return true
 	}
-	db, err := OpenDatabase(&Layout{DBDialect: "sqlite3", SQLitePath: p})
+	db, err := openDatabaseForInspection(&Layout{DBDialect: "sqlite3", SQLitePath: p})
 	if err != nil {
 		return false
 	}

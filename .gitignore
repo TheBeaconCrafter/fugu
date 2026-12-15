@@ -8,6 +8,8 @@
 __*
 
 logs/
+# example server logs embedded by the demo seeder
+!demo/seed/files/*/logs/
 config.json
 vendor/
 client/dist/

@@ -30,6 +30,11 @@ var dbObjects = []interface{}{
 	&models.WebauthnCredential{},
 }
 
+// Models returns the models whose tables Upgrade creates, in declaration order.
+func Models() []interface{} {
+	return append([]interface{}{}, dbObjects...)
+}
+
 func Upgrade(dbConn *gorm.DB, prettyPrint bool) error {
 	session := dbConn.Session(&gorm.Session{})
 	migrator := session.Migrator()
