@@ -1,0 +1,12 @@
+# Build context rules for demo/Dockerfile.demo (BuildKit picks this file up
+# instead of the root .dockerignore, which excludes files this build needs).
+.git
+.claude
+.idea
+.vscode
+**/node_modules
+client/frontend/dist
+client/api/dist
+web/tests
+**/*.test
+out
