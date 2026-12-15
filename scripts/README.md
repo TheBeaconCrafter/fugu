@@ -19,9 +19,9 @@ An archive is a `.tar.gz` holding:
 | `manifest.json` | format version, source product/version, config path, every entry with mode, mtime and sha256 |
 
 Archives are written with mode 0600 (they contain secrets) and never overwrite an existing
-file without `--force`. Restores verify the whole archive first, reject absolute paths, `..`
-segments, hard links, device files and symlinks that leave their folder, and never restore
-setuid bits.
+file without `--force`. Every entry records its owner (uid/gid and names). Restores verify
+the whole archive first, reject absolute paths, `..` segments, hard links, device files,
+sparse entries and symlinks that leave their folder, and never restore setuid bits.
 
 `fugu backup restore` puts everything back where it came from. `--target-config` and
 `--data-root` (plus `--logs-dir`, `--web-dir`) restore into another location and rewrite
