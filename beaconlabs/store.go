@@ -37,6 +37,7 @@ type Store struct {
 	tables   map[string]bool
 	columns  map[string]map[string]bool
 	cachedAt time.Time
+	activity *activityCache
 }
 
 // NewStore wraps an open database handle.
@@ -196,6 +197,25 @@ func str(v sql.NullString) string {
 func likePattern(v string) string {
 	r := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 	return "%" + strings.ToLower(r.Replace(v)) + "%"
+}
+
+// nameExpr resolves a player UUID column to the current name: the profile
+// name (written on every join by newer plugin versions), else the stats name.
+// Both lookups are primary-key joins. It returns the expression and the joins
+// to append to the FROM clause; alias must be unique within the query.
+func nameExpr(tables map[string]bool, uuidCol, alias string) (string, string) {
+	var parts []string
+	joins := ""
+	if tables["player_profiles"] {
+		joins += " LEFT JOIN player_profiles " + alias + "p ON " + alias + "p.uuid = " + uuidCol
+		parts = append(parts, "NULLIF("+alias+"p.username, '')")
+	}
+	if tables["player_stats"] {
+		joins += " LEFT JOIN player_stats " + alias + "s ON " + alias + "s.player_uuid = " + uuidCol
+		parts = append(parts, "NULLIF("+alias+"s.player_name, '')")
+	}
+	parts = append(parts, "''")
+	return "COALESCE(" + strings.Join(parts, ", ") + ")", joins
 }
 
 // Page is a limit/offset pair, already clamped.
@@ -728,6 +748,17 @@ type IPEntry struct {
 	IP        string `json:"ip"`
 	Timestamp *int64 `json:"timestamp"`
 	WasKicked bool   `json:"wasKicked"`
+	// Cached is the anti-abuse cache entry of the IP (nil when never checked).
+	Cached *IPCacheSummary `json:"cached,omitempty"`
+}
+
+// IPCacheSummary is what the anti-abuse cache knows about an IP.
+type IPCacheSummary struct {
+	ConfidenceScore int64  `json:"confidenceScore"`
+	Whitelisted     bool   `json:"whitelisted"`
+	Blacklisted     bool   `json:"blacklisted"`
+	Info            IPInfo `json:"info"`
+	LastChecked     *int64 `json:"lastChecked"`
 }
 
 // PlayerIPs returns a player's IP history, newest first.
@@ -745,20 +776,30 @@ func (s *Store) PlayerIPs(ctx context.Context, uuid string, page Page) (List[IPE
 		return out, err
 	}
 	out.Total = total
-	rows, err := s.db.QueryContext(ctx, "SELECT id, ip_address, timestamp, "+kicked+" FROM ip_history WHERE player_uuid = ? ORDER BY timestamp DESC LIMIT ? OFFSET ?", uuid, page.Limit, page.Offset)
+	tables, _ := s.Tables(ctx)
+	cacheCols, cacheJoin := "NULL, NULL, NULL, NULL, NULL", ""
+	if tables["antibot_ip_cache"] {
+		// primary-key lookup per row
+		cacheCols, cacheJoin = "aic.confidence_score, aic.is_whitelisted, aic.is_blacklisted, aic.data_json, aic.last_checked", " LEFT JOIN antibot_ip_cache aic ON aic.ip_address = ih.ip_address"
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT ih.id, ih.ip_address, ih.timestamp, "+strings.ReplaceAll(kicked, "was_kicked", "ih.was_kicked")+", "+cacheCols+" FROM ip_history ih"+cacheJoin+" WHERE ih.player_uuid = ? ORDER BY ih.timestamp DESC LIMIT ? OFFSET ?", uuid, page.Limit, page.Offset)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var e IPEntry
-		var t sql.NullInt64
-		var k sql.NullBool
-		if err = rows.Scan(&e.ID, &e.IP, &t, &k); err != nil {
+		var t, score, checked sql.NullInt64
+		var k, wl, bl sql.NullBool
+		var data sql.NullString
+		if err = rows.Scan(&e.ID, &e.IP, &t, &k, &score, &wl, &bl, &data, &checked); err != nil {
 			return out, err
 		}
 		e.Timestamp = s.ts(t)
 		e.WasKicked = k.Bool
+		if score.Valid {
+			e.Cached = &IPCacheSummary{ConfidenceScore: score.Int64, Whitelisted: wl.Bool, Blacklisted: bl.Bool, Info: ParseIPInfo(str(data)), LastChecked: s.ts(checked)}
+		}
 		out.Items = append(out.Items, e)
 	}
 	return out, rows.Err()
@@ -839,23 +880,12 @@ func (s *Store) PlayerFriends(ctx context.Context, uuid string) ([]Friend, error
 		return out, err
 	}
 	tables, _ := s.Tables(ctx)
-	nameExpr := "''"
-	join := ""
-	if tables["player_profiles"] {
-		nameExpr = "COALESCE(pp.username, '')"
-		join = " LEFT JOIN player_profiles pp ON pp.uuid = f.%s"
-	}
-	q := func(col string) string {
-		j := ""
-		if join != "" {
-			j = strings.Replace(join, "%s", col, 1)
-		}
-		return j
-	}
+	outName, outJoin := nameExpr(tables, "f.friend_uuid", "nfo")
+	inName, inJoin := nameExpr(tables, "f.player_uuid", "nfi")
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT f.friend_uuid, "+nameExpr+", f.status, f.created_at, 'out' FROM friends f"+q("friend_uuid")+" WHERE f.player_uuid = ?"+
+		"SELECT f.friend_uuid, "+outName+", f.status, f.created_at, 'out' FROM friends f"+outJoin+" WHERE f.player_uuid = ?"+
 			" UNION ALL "+
-			"SELECT f.player_uuid, "+nameExpr+", f.status, f.created_at, 'in' FROM friends f"+q("player_uuid")+" WHERE f.friend_uuid = ? AND f.status = ?",
+			"SELECT f.player_uuid, "+inName+", f.status, f.created_at, 'in' FROM friends f"+inJoin+" WHERE f.friend_uuid = ? AND f.status = ?",
 		uuid, uuid, "pending")
 	if err != nil {
 		return out, err
@@ -936,11 +966,8 @@ func (s *Store) LegalAcceptances(ctx context.Context, uuid string, page Page) (L
 		return out, err
 	}
 	out.Total = total
-	nameExpr, join := "''", ""
-	if tables["player_profiles"] {
-		nameExpr, join = "COALESCE(pp.username, '')", " LEFT JOIN player_profiles pp ON pp.uuid = la.player_uuid"
-	}
-	rows, err := s.db.QueryContext(ctx, "SELECT la.player_uuid, "+nameExpr+", la.accepted_at FROM legal_acceptance la"+join+where+" ORDER BY la.accepted_at DESC LIMIT ? OFFSET ?", append(args, page.Limit, page.Offset)...)
+	name, join := nameExpr(tables, "la.player_uuid", "nla")
+	rows, err := s.db.QueryContext(ctx, "SELECT la.player_uuid, "+name+", la.accepted_at FROM legal_acceptance la"+join+where+" ORDER BY la.accepted_at DESC LIMIT ? OFFSET ?", append(args, page.Limit, page.Offset)...)
 	if err != nil {
 		return out, err
 	}
@@ -987,7 +1014,9 @@ type AbuseIP struct {
 	Whitelisted     bool            `json:"whitelisted"`
 	Blacklisted     bool            `json:"blacklisted"`
 	Data            json.RawMessage `json:"data" swaggertype:"object"`
-	LastChecked     *int64          `json:"lastChecked"`
+	// Info is Data parsed (the plugin stores the whole AbuseIPDB response).
+	Info        IPInfo `json:"info"`
+	LastChecked *int64 `json:"lastChecked"`
 }
 
 // AbuseIPFilter narrows ListAbuseIPs: "", "whitelisted", "blacklisted" or "flagged".
@@ -1046,6 +1075,7 @@ func (s *Store) ListAbuseIPs(ctx context.Context, f AbuseIPFilter, page Page) (L
 		if d := str(data); d != "" && json.Valid([]byte(d)) {
 			a.Data = json.RawMessage(d)
 		}
+		a.Info = ParseIPInfo(str(data))
 		out.Items = append(out.Items, a)
 	}
 	return out, rows.Err()

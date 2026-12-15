@@ -24,6 +24,12 @@ var fixedNow = time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
 //	BEACONLABS_TEST_MYSQL_DSN='root:pw@tcp(bl-mariadb:3306)/bl'
 func stores(t *testing.T) map[string]*beaconlabs.Store {
 	t.Helper()
+	return storesWith(t, nil)
+}
+
+// storesWith is stores with extra rows inserted after the seed.
+func storesWith(t *testing.T, extra func(db *sql.DB, now int64) error) map[string]*beaconlabs.Store {
+	t.Helper()
 	out := map[string]*beaconlabs.Store{}
 
 	db, err := sql.Open("sqlite3", "file:"+filepath.Join(t.TempDir(), "bl.db"))
@@ -32,6 +38,11 @@ func stores(t *testing.T) map[string]*beaconlabs.Store {
 	}
 	if err = beaconlabstest.Setup(db, "sqlite3", fixedNow.UnixMilli()); err != nil {
 		t.Fatal(err)
+	}
+	if extra != nil {
+		if err = extra(db, fixedNow.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	out["sqlite"] = beaconlabs.NewStore(db, beaconlabs.DialectSQLite).WithClock(func() time.Time { return fixedNow }, time.UTC)
 
@@ -47,6 +58,11 @@ func stores(t *testing.T) map[string]*beaconlabs.Store {
 		}
 		if err = beaconlabstest.Setup(mdb, "mysql", fixedNow.UnixMilli()); err != nil {
 			t.Fatal(err)
+		}
+		if extra != nil {
+			if err = extra(mdb, fixedNow.UnixMilli()); err != nil {
+				t.Fatal(err)
+			}
 		}
 		out["mariadb"] = beaconlabs.NewStore(mdb, beaconlabs.DialectMySQL).WithClock(func() time.Time { return fixedNow }, time.UTC)
 	}
