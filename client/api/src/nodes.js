@@ -49,6 +49,19 @@ export class NodeApi {
     return true
   }
 
+  // Fugu: sets the node's nickname ('' clears it). Nodes carry nickname and
+  // displayName (nickname, else name, else public host) in every response.
+  async setNickname(id, nickname) {
+    await this._api.put(`/api/nodes/${id}`, { nickname: nickname || '' })
+    return true
+  }
+
+  // The label to show for a node view, for servers that predate displayName.
+  getDisplayName(node) {
+    if (!node) return undefined
+    return node.displayName || node.nickname || node.name || node.publicHost
+  }
+
   async delete(id) {
     await this._api.delete(`/api/nodes/${id}`)
     return true
