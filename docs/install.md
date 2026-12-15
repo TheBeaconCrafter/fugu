@@ -53,12 +53,15 @@ curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 | `--no-repo` | don't add the apt/dnf repository; use the GitHub release and verify `SHA256SUMS` |
 | `--dry-run` | print what would happen and change nothing (works without root) |
 | `--migrate` | after installing, migrate an existing PufferPanel install with `/usr/share/fugu/migrate-from-pufferpanel.sh` |
+| `--backup` | with `--migrate`: write a full backup of PufferPanel first (needs as much free space again as its data) |
 | `-y`, `--yes` | don't ask questions (also passed on to the migration) |
 
 Without `--migrate`, the script only points out an existing PufferPanel install
 (`/etc/pufferpanel/config.json`), and asks whether to migrate when it runs in a
-terminal. The migration takes a full backup first and leaves PufferPanel's files
-alone; see [migration.md](migration.md).
+terminal. The migration shows the data size, the free disk space and an estimated
+duration (and downtime) before it stops anything, and refuses when the disk is too
+small. It copies the data directly and leaves PufferPanel's files alone, so it needs no
+backup to go back; pass `--backup` for one anyway. See [migration.md](migration.md).
 
 `FUGU_REPO_URL` and `FUGU_RELEASES_URL` point the script at a mirror.
 
