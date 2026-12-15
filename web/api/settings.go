@@ -192,4 +192,8 @@ var editableStringEntries = []config.StringEntry{
 var editableBoolEntries = []config.BoolEntry{
 	config.RegistrationEnabled,
 }
-var editableIntEntries = []config.IntEntry{}
+var editableIntEntries = []config.IntEntry{
+	config.AuditRetentionDays,
+	config.LockoutAttempts,
+	config.LockoutMinutes,
+}
