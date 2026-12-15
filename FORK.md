@@ -393,3 +393,24 @@ add a note saying so.
   Hotkey `g v`. Frontend only. Merged into `v3` on 2026-12-15 (the
   Integrations form from the admin-settings merge is kept; it now refreshes
   the sidebar entry after saving).
+
+### Status page
+
+- New admin page `/status` (sidebar *Overview*, hotkey `g h`) with every
+  node (state, version, host CPU/memory/disk, servers running) and every
+  server (state, CPU, memory, players, uptime), totals and a sortable,
+  filterable server table; refreshes every 15 s only while visible
+  (`views/Status.vue`, `utils/status.js`). See `docs/features/status.md`.
+- New panel endpoint `GET /api/status` behind the new global scope
+  `status.view`, and new daemon endpoint `GET /daemon/overview` (node token,
+  feature flag `fugu-overview`). The panel asks each node once, concurrently,
+  with a 4 s timeout and a 5 s shared cache on both sides (`overview/`); nodes
+  without the endpoint (upstream PufferPanel) are shown as "limited" from
+  `/daemon/features`. Stats are collected on demand only for running servers;
+  the websocket-driven stats loop is unchanged. Minecraft player counts use a
+  server list ping with a 1 s timeout (`query.MinecraftWithTimeout`).
+- The daemon remembers in memory when a server started and whether its last
+  exit was an unrequested crash (`servers/overview.go`); nothing is persisted.
+- `services.Node.CallNodeBounded`: a node call whose whole duration, including
+  the http/https probe (cached per node for 10 minutes), honours its context.
+  The upstream `CallNode` is unchanged.
