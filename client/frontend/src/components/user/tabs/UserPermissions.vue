@@ -221,8 +221,11 @@ onMounted(async () => {
           />
         </div>
         <div class="permission-columns">
-          <div v-for="g in groups.filter(x => x.key !== 'general')" :key="g.key" class="permission-group">
-            <h3 class="permission-group-title" v-text="groupHeading(g.key)" />
+          <details v-for="g in groups.filter(x => x.key !== 'general')" :key="g.key" class="permission-group">
+            <summary>
+              {{ groupHeading(g.key) }}
+              <span>{{ g.scopes.filter(scope => permissions.includes(scope)).length }} / {{ g.scopes.length }}</span>
+            </summary>
             <toggle
               v-for="scope in g.scopes"
               :key="scope"
@@ -232,10 +235,10 @@ onMounted(async () => {
               :hint="scopeHint(scope)"
               @update:modelValue="togglePermission(scope)"
             />
-          </div>
+          </details>
         </div>
       </div>
-      <div v-if="canEdit" class="form-actions">
+      <div v-if="canEdit && (dirty || saving)" class="form-actions">
         <btn color="primary" :disabled="!dirty || saving" @click="save()"><icon name="save" />{{ t('users.UpdatePermissions') }}</btn>
         <btn v-if="dirty" variant="text" @click="permissions = [...saved]">{{ t('common.Discard') }}</btn>
       </div>

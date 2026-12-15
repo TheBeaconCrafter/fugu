@@ -118,7 +118,7 @@ watch(() => route.query.tab, () => window.scrollTo({ top: 0 }))
     <div class="page-header">
       <div class="page-heading">
         <h1 class="page-title" v-text="t('beaconlabs.BeaconLabs')" />
-        <p class="page-description truncate">
+        <p v-if="setup.state === 'ready'" class="page-description truncate">
           <template v-if="setup.state === 'ready' && bl.proxyName.value">{{ t('beaconlabs.DescriptionOn', { proxy: bl.proxyName.value }) }}</template>
           <template v-else>{{ t('beaconlabs.Description') }}</template>
         </p>

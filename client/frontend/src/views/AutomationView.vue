@@ -101,9 +101,9 @@ function onStarted() {
                 <span v-for="(tr, i) in automation.triggers" :key="i" class="truncate" :title="tr.cron || tr.event">{{ triggerText(t, te, tr) }}<template v-if="tr.timezone"> ({{ tr.timezone }})</template></span>
               </dd>
             </div>
-            <div class="kv">
+            <div v-if="automation.nextRunAt" class="kv">
               <dt v-text="t('automations.NextRunLabel')" />
-              <dd :title="automation.nextRunAt ? formatDateTime(automation.nextRunAt, locale) : ''" v-text="automation.nextRunAt ? formatRelativeTime(automation.nextRunAt, locale) : '-'" />
+              <dd :title="formatDateTime(automation.nextRunAt, locale)" v-text="formatRelativeTime(automation.nextRunAt, locale)" />
             </div>
             <div class="kv">
               <dt v-text="t('automations.Targets')" />
@@ -133,10 +133,10 @@ function onStarted() {
               <icon :name="'step-' + (findStepType(schema, step.type) ? step.type : 'unknown')" />
               <span class="step-outline-text">
                 <span class="step-outline-title truncate" v-text="stepTitle(step)" />
-                <span class="step-outline-sub truncate" v-text="stepSummaryText(t, te, step, others)" />
+                <span v-if="stepTitle(step) !== stepSummaryText(t, te, step, others)" class="step-outline-sub truncate" v-text="stepSummaryText(t, te, step, others)" />
               </span>
-              <span v-if="step.onError === 'continue'" class="badge" v-text="t('automations.onError.continueShort')" />
-              <span v-else-if="step.onError === 'abortRun'" class="badge" v-text="t('automations.onError.abortRunShort')" />
+              <span v-if="step.onError === 'continue'" class="step-outline-meta" v-text="t('automations.onError.continueShort')" />
+              <span v-else-if="step.onError === 'abortRun'" class="step-outline-meta" v-text="t('automations.onError.abortRunShort')" />
               <span v-if="step.timeout" class="step-outline-meta" v-text="prettyGoDuration(step.timeout)" />
             </li>
           </ol>

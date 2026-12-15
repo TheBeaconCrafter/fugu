@@ -32,10 +32,6 @@
   color: var(--fg-subtle);
 }
 
-.badge-accent.is-live::before, .badge.is-live::before {
-  animation: status-pulse 1.6s var(--ease-standard) infinite;
-}
-
 // one quiet line inside a card: icon, sentence, text button
 .inline-empty {
   display: flex;

@@ -44,17 +44,15 @@ async function runTest() {
   <section class="card bl-setup">
     <div class="bl-setup-intro">
       <h2 class="bl-setup-title" v-text="t('beaconlabs.setup.Title')" />
-      <p class="bl-setup-text" v-text="t('beaconlabs.setup.Text')" />
+      <p v-if="bl.canSettings.value" class="bl-setup-text" v-text="t('beaconlabs.setup.Text')" />
     </div>
     <ol class="bl-steps">
-      <li v-for="step in steps" :key="step.id" :class="['bl-step', step.done ? 'is-done' : '']">
-        <span class="bl-step-mark" aria-hidden="true"><icon v-if="step.done" name="check" /></span>
+      <li v-for="step in steps.filter(s => !s.done)" :key="step.id" class="bl-step">
         <div class="bl-step-body">
           <span class="bl-step-title">
             {{ t('beaconlabs.setup.steps.' + step.id) }}
-            <span class="sr-only" v-text="step.done ? t('beaconlabs.setup.Done') : t('beaconlabs.setup.Open')" />
           </span>
-          <span class="bl-step-detail truncate" v-text="step.detail || t('beaconlabs.setup.hints.' + step.id)" />
+          <span class="bl-step-detail" v-text="step.detail || t('beaconlabs.setup.hints.' + step.id)" />
         </div>
       </li>
     </ol>
@@ -69,7 +67,7 @@ async function runTest() {
 
     <div class="bl-setup-actions">
       <router-link v-if="bl.canSettings.value" class="button primary" :to="{ name: 'Settings', hash: '#integrations' }"><icon name="settings" />{{ t('beaconlabs.setup.OpenIntegrations') }}</router-link>
-      <btn v-if="bl.canSettings.value" :disabled="testing" @click="runTest()"><icon :name="testing ? 'loading' : 'bl-database'" :spin="testing" />{{ t('beaconlabs.setup.Test') }}</btn>
+      <btn v-if="bl.canSettings.value && !missing.includes('database')" :disabled="testing" @click="runTest()"><icon :name="testing ? 'loading' : 'bl-database'" :spin="testing" />{{ t('beaconlabs.setup.Test') }}</btn>
       <btn variant="text" @click="emit('changed')"><icon name="reload" />{{ t('beaconlabs.setup.CheckAgain') }}</btn>
       <p v-if="!bl.canSettings.value" class="bl-setup-ask" v-text="t('beaconlabs.setup.AskAdmin')" />
     </div>

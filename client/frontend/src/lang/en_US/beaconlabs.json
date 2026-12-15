@@ -428,7 +428,7 @@
   },
   "setup": {
     "Title": "Finish setting up BeaconLabs",
-    "Text": "The page is on, but Fugu doesn't know yet where the plugin lives. Configure it in Settings, Integrations, then come back here.",
+    "Text": "Complete the remaining steps in Settings → Integrations.",
     "Done": "done",
     "Open": "to do",
     "steps": {

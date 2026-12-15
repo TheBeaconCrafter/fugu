@@ -455,7 +455,7 @@
     "Actor": "Who",
     "Action": "Action",
     "ActionName": "Event",
-    "Target": "On",
+    "Target": "Target",
     "Ip": "IP address",
     "Result": "Result",
     "Range": "Time range",

@@ -135,14 +135,14 @@ onMounted(() => {
             <p v-if="user" class="user-meta">
               <span class="user-meta-email truncate" v-text="user.email" />
               <span v-if="user.lastLoginAt" class="user-meta-login hide-sm" :title="formatDateTime(user.lastLoginAt, locale)" v-text="t('users.LastLoginAgo', { time: formatRelativeTime(user.lastLoginAt, locale) })" />
-              <span v-else-if="'lastLoginAt' in user" class="user-meta-login hide-sm" v-text="t('users.NeverLoggedIn')" />
+              <span v-else-if="'lastLoginAt' in user" class="user-meta-login hide-sm" v-text="t('users.LastLogin') + ' · ' + t('users.NeverLoggedIn')" />
             </p>
           </div>
         </div>
         <div v-if="user" class="page-actions">
           <template v-if="has('users.status.edit') && user.status && !isSelf">
-            <btn v-if="blocked" @click="reactivate()"><icon name="user-reactivate" /><span class="hide-sm">{{ t('users.security.Reactivate') }}</span></btn>
-            <btn v-else @click="statusKind = 'suspended'"><icon name="user-suspend" /><span class="hide-sm">{{ t('users.security.Suspend') }}</span></btn>
+            <btn v-if="blocked" :aria-label="t('users.security.Reactivate')" @click="reactivate()"><icon name="user-reactivate" /><span class="hide-sm">{{ t('users.security.Reactivate') }}</span></btn>
+            <btn v-else :aria-label="t('users.security.Suspend')" @click="statusKind = 'suspended'"><icon name="user-suspend" /><span class="hide-sm">{{ t('users.security.Suspend') }}</span></btn>
           </template>
           <btn v-if="has('users.info.edit') && !isSelf" color="error" :aria-label="t('users.Delete')" @click="deleteUser()"><icon name="remove" /><span class="hide-sm">{{ t('users.Delete') }}</span></btn>
         </div>

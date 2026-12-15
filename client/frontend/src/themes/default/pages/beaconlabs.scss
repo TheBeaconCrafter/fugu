@@ -1462,27 +1462,6 @@ html[dir="rtl"] .bl-drawer {
   }
 }
 
-.bl-step-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--border-strong);
-  .icon {
-    font-size: 0.875rem;
-  }
-  .is-done & {
-    background-color: var(--success-soft);
-    box-shadow: none;
-    .icon::before {
-      color: var(--success);
-    }
-  }
-}
-
 .bl-step-body {
   display: flex;
   flex-direction: column;
@@ -1493,9 +1472,7 @@ html[dir="rtl"] .bl-drawer {
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--fg);
-  .is-done & {
-    color: var(--fg-muted);
-  }
+
 }
 
 .bl-step-detail {

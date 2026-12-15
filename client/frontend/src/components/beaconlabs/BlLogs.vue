@@ -146,11 +146,9 @@ onUnmounted(() => {
     <section class="card bl-log-card">
       <div class="bl-log-head">
         <span class="bl-log-status">
-          <span :class="['status-dot', following && !error ? 'is-online' : '']" />
-          <template v-if="following && !error">{{ t('beaconlabs.logs.Live') }}</template>
-          <template v-else-if="canFollow">{{ t('beaconlabs.logs.Paused') }}</template>
-          <template v-else>{{ t('beaconlabs.logs.FileSnapshot') }}</template>
-          · {{ t('beaconlabs.logs.Records', { n: entries.length.toLocaleString() }) }}<template v-if="truncated"> · {{ t('beaconlabs.logs.Truncated') }}</template>
+          <template v-if="!canFollow">{{ t('beaconlabs.logs.FileSnapshot') }} · </template>
+          <template v-else-if="!following || error">{{ t('beaconlabs.logs.Paused') }} · </template>
+          {{ t('beaconlabs.logs.Records', { n: entries.length.toLocaleString() }) }}<template v-if="truncated"> · {{ t('beaconlabs.logs.Truncated') }}</template>
         </span>
         <button v-if="!stuckToBottom" type="button" class="bl-link-btn" @click="stuckToBottom = true; scrollDown()"><icon name="scroll-bottom" />{{ t('beaconlabs.logs.JumpToEnd') }}</button>
         <button type="button" class="bl-icon-btn" :aria-label="t('beaconlabs.Refresh')" :data-tooltip="t('beaconlabs.Refresh')" @click="reload()"><icon name="reload" :spin="loading" /></button>
