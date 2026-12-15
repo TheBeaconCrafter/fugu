@@ -92,3 +92,16 @@ export function applyImport(form, found) {
     user: found.username || form.user
   }
 }
+
+// Servers for the proxy picker: selected ones first, then likely proxies
+// (Velocity, BungeeCord, Waterfall in the type or name), then by name.
+// Configured identifiers the list does not contain are kept as missing.
+export function proxyCandidates(servers = [], selected = []) {
+  const looksLikeProxy = s => /velocity|bungee|waterfall|proxy/i.test(`${s.type || ''} ${s.name || ''}`)
+  const list = servers.map(s => ({ id: s.id, name: s.name || s.id, type: s.type || '', node: (s.node && (s.node.nickname || s.node.name)) || '', missing: false }))
+  for (const id of selected) {
+    if (!list.some(s => s.id === id)) list.push({ id, name: id, type: '', node: '', missing: true })
+  }
+  const rank = s => (selected.includes(s.id) ? 0 : looksLikeProxy(s) ? 1 : 2)
+  return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyImport, blChangeCount, blForm, blPayload, tableSummary, validateBlForm } from './beaconlabsSettings.js'
+import { applyImport, blChangeCount, blForm, blPayload, proxyCandidates, tableSummary, validateBlForm } from './beaconlabsSettings.js'
 
 const settings = {
   enabled: true, readOnly: true, proxyServers: ['a1b2c3d4'],
@@ -69,5 +69,20 @@ describe('applyImport', () => {
     expect(applyImport(f, { host: 'mariadb', port: 3307, database: 'bl', username: 'velocity' })).toMatchObject({ host: 'mariadb', port: 3307, name: 'bl', user: 'velocity' })
     expect(applyImport({ ...f, host: 'keep' }, { host: '', port: 0 })).toMatchObject({ host: 'keep', port: 3306 })
     expect(applyImport(f, null)).toBe(f)
+  })
+})
+
+describe('proxyCandidates', () => {
+  const servers = [
+    { id: 'b', name: 'Survival', type: 'minecraft-java', node: { name: 'LocalNode' } },
+    { id: 'a', name: 'Lobby', type: 'paper' },
+    { id: 'v', name: 'Network', type: 'velocity' }
+  ]
+  it('puts selected, then proxies, then the rest', () => {
+    expect(proxyCandidates(servers, ['b']).map(s => s.id)).toEqual(['b', 'v', 'a'])
+    expect(proxyCandidates(servers, [])[2]).toMatchObject({ id: 'b', node: 'LocalNode' })
+  })
+  it('keeps configured servers that no longer exist', () => {
+    expect(proxyCandidates(servers, ['gone'])[0]).toEqual({ id: 'gone', name: 'gone', type: '', node: '', missing: true })
   })
 })
