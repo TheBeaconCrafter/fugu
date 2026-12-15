@@ -75,7 +75,7 @@ func (e *SettingError) Error() string {
 
 var settingGroups = []SettingGroup{
 	{Key: SettingGroupGeneral, Description: "Panel name, address, theme, registration and default language"},
-	{Key: SettingGroupSecurity, Description: "Password policy, sessions, two-factor enforcement and login rate limiting"},
+	{Key: SettingGroupSecurity, Description: "Password policy, sessions, two-factor enforcement, login rate limiting, lockouts and audit log retention"},
 	{Key: SettingGroupEmail, Description: "Outgoing email provider"},
 	{Key: SettingGroupServers, Description: "Rules for creating servers"},
 	{Key: SettingGroupBackups, Description: "Server backup limits"},
@@ -98,6 +98,9 @@ var settingDefinitions = []*SettingDefinition{
 	intSetting(SessionLifetimeMinutes, SettingGroupSecurity, "Minutes a browser login session stays valid", between(15, 43200)),
 	boolSetting(EnforceAdminTwoFactor, SettingGroupSecurity, "Users with the admin scope must enable an authenticator app or a passkey before they can use anything but their own account settings"),
 	intSetting(LoginRateLimit, SettingGroupSecurity, "Maximum login, second factor and registration attempts per client IP per minute (0: unlimited)", between(0, 1000)),
+	intSetting(LockoutAttempts, SettingGroupSecurity, "Failed logins in a row that lock an account (0: no automatic lockout)", between(0, 1000)),
+	intSetting(LockoutMinutes, SettingGroupSecurity, "Minutes an automatic lockout lasts", between(1, 525600)),
+	intSetting(AuditRetentionDays, SettingGroupSecurity, "Days audit log entries are kept (0: forever)", between(0, 36500)),
 
 	stringSetting(EmailProvider, SettingGroupEmail, "Email provider", legacy()),
 	stringSetting(EmailFrom, SettingGroupEmail, "Sender address", legacy()),
