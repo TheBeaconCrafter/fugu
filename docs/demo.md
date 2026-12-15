@@ -37,6 +37,8 @@ starts it and waits until the healthcheck passes. Then open
 
 There is also an OAuth2 client for the API, which acts as the admin:
 `fugu-demo-admin` / `fugu-demo-secret` (grant type `client_credentials`).
+When you seed with your own password (`FUGU_DEMO_PASSWORD` or `--password`),
+the client secret is that password instead of `fugu-demo-secret`.
 
 | Command          | What it does                                                          |
 |------------------|-----------------------------------------------------------------------|
@@ -176,6 +178,12 @@ to rebuild the image.
 - the environment variable `FUGU_DEMO` is `1`, `true`, `yes` or `on`.
 
 The demo image sets `FUGU_DEMO=1`. Nothing else in Fugu reads it.
+
+Independently of the flag and the variable, the seeder refuses to touch a
+database that holds any account or server it did not create itself, unless that
+database was seeded before (then accounts and servers added while trying out the
+demo are fine). So it cannot add the well-known demo logins to an installation
+that is in use. The offline demo node gets a random secret.
 
 You can seed an existing (non-production!) install directly:
 
