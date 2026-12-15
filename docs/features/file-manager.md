@@ -11,6 +11,16 @@ drag and drop and a move/rename action. Everything that changes files needs
   the file list to upload them into the current folder. Folders are walked
   recursively (including empty sub folders, which are created). A dashed
   overlay shows the target path while files are dragged over the card.
+- **Existing files are never replaced silently**: before an upload (upload
+  file or folder button, or drag and drop) the target folder is read again
+  and compared with what is being uploaded. If names already exist, one
+  dialog lists them: *Overwrite all* (or *Overwrite N files* after
+  unchecking some), *Skip existing* (upload only the new files) or *Cancel*.
+  A single conflict shows just *Overwrite*, *Skip existing*, *Cancel*.
+  Dropped or uploaded folders are checked recursively: a sub folder is only
+  read when its parent listing says it exists, at most 25 folders per
+  upload (deeper ones upload as before). A file where a folder exists, or a
+  folder where a file exists, can't be replaced and is listed as skipped.
 - **Move by drag and drop**: drag a row onto a folder row, onto the `..` row
   (parent folder) or onto a breadcrumb (including the root icon). When the
   dragged row is selected, the whole selection moves. The target gets the
@@ -32,7 +42,8 @@ drag and drop and a move/rename action. Everything that changes files needs
 
 Code: `client/frontend/src/components/server/Files.vue`,
 `components/server/files/Upload.vue`, helpers in `utils/files.js` (tests in
-`utils/files.test.js`), row menu placement in `components/ui/ContextMenu.vue`
+`utils/files.test.js`; upload conflicts: `collectListings`,
+`findUploadConflicts`, `resolveUploadConflicts`), row menu placement in `components/ui/ContextMenu.vue`
 and `utils/contextMenu.js`.
 
 ## API

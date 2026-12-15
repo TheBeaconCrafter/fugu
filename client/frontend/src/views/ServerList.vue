@@ -56,13 +56,6 @@ const hasFilters = computed(() => query.value !== '' || status.value !== 'all' |
 
 watch(view, v => localStorage.setItem(VIEW_KEY, v))
 
-// phones always get the tiles: the view toggle is hidden there and a table
-// would scroll sideways
-const phoneQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 767px)') : null
-const isPhone = ref(phoneQuery ? phoneQuery.matches : false)
-const onPhoneChange = (e) => { isPhone.value = e.matches }
-const activeView = computed(() => isPhone.value ? 'grid' : view.value)
-
 // background requests must not raise error toasts every few seconds
 const silent = { onError: () => ({ data: null }) }
 
@@ -204,7 +197,6 @@ onMounted(() => {
   statusTimer = setInterval(() => refreshStatus(), STATUS_INTERVAL)
   statsTimer = setInterval(() => refreshStats(), STATS_INTERVAL)
   document.addEventListener('visibilitychange', onVisibility)
-  if (phoneQuery && phoneQuery.addEventListener) phoneQuery.addEventListener('change', onPhoneChange)
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) maybeLoadMore()
@@ -223,7 +215,6 @@ onUnmounted(() => {
   clearInterval(statsTimer)
   syncApiQuery.cancel()
   document.removeEventListener('visibilitychange', onVisibility)
-  if (phoneQuery && phoneQuery.removeEventListener) phoneQuery.removeEventListener('change', onPhoneChange)
   window.removeEventListener('scroll', maybeLoadMore)
   if (observer) observer.disconnect()
 })
@@ -309,7 +300,7 @@ onUnmounted(() => {
 
     <template v-else>
       <!-- grid of tiles -->
-      <ul v-if="activeView === 'grid'" v-hotkey="'l'" class="server-grid" @hotkey="focusList()">
+      <ul v-if="view === 'grid'" v-hotkey="'l'" class="server-grid" @hotkey="focusList()">
         <li v-for="server in filtered" :key="server.id" class="server-tile" :data-online="server.online">
           <router-link :ref="setFirstEntry" class="server-tile-link stretched-link" :title="[server.name, server.type, nodeDisplayName(server.node)].filter(Boolean).join(' · ')" :to="serverRoute(server)">
             <game-banner :server="server">

@@ -94,6 +94,87 @@ export function foldersFor(paths, folders = []) {
   return [...set].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b))
 }
 
+// --- upload conflicts -----------------------------------------------------------
+// Upload entries use paths relative to the upload folder ('a.txt',
+// 'world/level.dat'); listings map such a relative folder ('' is the upload
+// folder itself) to the daemon's listing of it ([{ name, isFile }]).
+
+function findInListing(listing, name) {
+  if (!Array.isArray(listing)) return undefined
+  return listing.find(f => f && f.name === name && name !== '..')
+}
+
+// folders (relative, parents before children) that an upload writes into
+function uploadDirs(entries) {
+  const files = entries.filter(e => !e.directory).map(e => e.path)
+  const folders = entries.filter(e => e.directory).map(e => e.path)
+  return ['', ...foldersFor(files, folders)]
+}
+
+// Loads the listings that are needed to find conflicts. The upload folder's
+// listing is passed in (it is already shown), nested folders are only
+// fetched when their parent listing says they exist as a folder, so no
+// request ever hits a missing path. At most `maxFetches` folders are fetched;
+// folders past that limit are left unchecked.
+export async function collectListings(entries, rootListing, fetchDir, maxFetches = 25) {
+  const listings = new Map([['', Array.isArray(rootListing) ? rootListing : []]])
+  let fetches = 0
+  for (const dir of uploadDirs(entries || [])) {
+    if (dir === '' || listings.has(dir)) continue
+    const existing = findInListing(listings.get(parentPath(dir)), baseName(dir))
+    if (!existing || existing.isFile) continue
+    if (fetches >= maxFetches) break
+    fetches++
+    try {
+      const res = await fetchDir(dir)
+      if (Array.isArray(res)) listings.set(dir, res)
+    } catch {
+      // unchecked folder: its files upload as before
+    }
+  }
+  return listings
+}
+
+// Conflicts of an upload with what is already there:
+//   { path, kind: 'file' }    a file of that name exists and would be overwritten
+//   { path, kind: 'folder' }  a folder exists where a file goes (never uploaded)
+//   { path, kind: 'blocked' } a file exists where a folder of the upload goes;
+//                             everything below that path is skipped
+// Sorted by path; a blocked folder is reported once, not per file below it.
+export function findUploadConflicts(entries, listings) {
+  const out = new Map()
+  const blocked = []
+  for (const dir of uploadDirs(entries || [])) {
+    if (dir === '' || blocked.some(b => dir.startsWith(b + '/'))) continue
+    const existing = findInListing(listings.get(parentPath(dir)), baseName(dir))
+    if (existing && existing.isFile) {
+      blocked.push(dir)
+      out.set(dir, { path: dir, kind: 'blocked' })
+    }
+  }
+  for (const e of entries || []) {
+    if (e.directory || blocked.some(b => e.path.startsWith(b + '/'))) continue
+    const existing = findInListing(listings.get(parentPath(e.path)), baseName(e.path))
+    if (existing) out.set(e.path, { path: e.path, kind: existing.isFile ? 'file' : 'folder' })
+  }
+  return [...out.values()].sort((a, b) => a.path.localeCompare(b.path))
+}
+
+// The entries to upload after the user decided: `overwrite` holds the paths
+// of 'file' conflicts to replace, all other conflicts are skipped.
+export function resolveUploadConflicts(entries, conflicts, overwrite = new Set()) {
+  const skip = new Set()
+  const blocked = []
+  for (const c of conflicts || []) {
+    if (c.kind === 'blocked') blocked.push(c.path)
+    else if (c.kind === 'folder' || !overwrite.has(c.path)) skip.add(c.path)
+  }
+  return (entries || []).filter(e => {
+    if (blocked.some(b => e.path === b || e.path.startsWith(b + '/'))) return false
+    return e.directory || !skip.has(e.path)
+  })
+}
+
 // --- moving files -------------------------------------------------------------
 
 // dataTransfer type that marks drags of rows inside the file manager, so they

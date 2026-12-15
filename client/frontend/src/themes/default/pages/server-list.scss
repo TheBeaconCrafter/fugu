@@ -314,3 +314,51 @@ html[dir="rtl"] {
     border: 2px solid var(--fg);
   }
 }
+
+// --- phones -------------------------------------------------------------------
+
+@include breakpoint-only(xs) {
+  // the view toggle shares the search row, filters wrap below
+  .server-list-page .list-toolbar {
+    .search-input {
+      flex: 1 1 10rem;
+    }
+    .view-toggle {
+      order: 1;
+    }
+    .segmented, .select-input {
+      order: 2;
+    }
+  }
+
+  // list: name, status and actions only (address, node and usage are hidden
+  // by hide-sm/hide-md), so the table fits without scrolling sideways
+  .server-table {
+    table-layout: fixed;
+    th, td {
+      padding-inline: var(--space-3);
+    }
+    th:first-child, td:first-child {
+      width: auto;
+    }
+    .name-cell {
+      min-width: 0;
+    }
+    .server-name-wrap {
+      gap: var(--space-2);
+    }
+    .status-cell, th:nth-child(2) {
+      width: 6.5rem;
+      padding-inline: 0;
+    }
+    .actions-col {
+      width: 5.25rem;
+      padding-inline-start: 0;
+    }
+    .server-name-text .text-subtle {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+}

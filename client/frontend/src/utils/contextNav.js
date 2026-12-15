@@ -3,8 +3,9 @@
 // Vue so it can be unit tested, see contextNav.test.js.
 //
 // The section lists are the single source of truth for both the in-page tab
-// bar (classic mode, phones) and the sidebar (contextual mode), so the two
-// can never disagree about what a user is allowed to open.
+// bar (classic mode) and the sidebar (contextual mode, also the navigation
+// drawer on phones and tablets), so the two can never disagree about what a
+// user is allowed to open.
 
 export const SIDEBAR_MODES = ['contextual', 'classic']
 export const DEFAULT_SIDEBAR_MODE = 'contextual'

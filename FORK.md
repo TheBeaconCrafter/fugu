@@ -58,6 +58,16 @@ add a note saying so.
 ### Frontend / UI
 
 - _Pending:_ modern UI refresh inspired by Pelican Panel.
+- File manager uploads (buttons and drag and drop) ask before replacing files
+  that already exist (overwrite all, pick files, skip existing, cancel);
+  upstream overwrote silently. See `docs/features/file-manager.md`.
+- Login: the one-time code is a single labelled field
+  (`autocomplete="one-time-code"`, numeric keyboard) instead of six boxes, so
+  password managers and phone code suggestions fill it; it submits once six
+  digits are in. Email and password fields carry `username` /
+  `current-password` autocomplete and the form has a real submit button.
+- Server list: the grid/list switch is available on phones too, the list
+  drops columns to fit narrow screens.
 
 ### Profile and panel settings
 

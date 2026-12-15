@@ -7,6 +7,7 @@ import OtpInput from '@/components/ui/OtpInput.vue'
 import Loader from '@/components/ui/Loader.vue'
 import Btn from '@/components/ui/Btn.vue'
 import defaultRoute from '@/router/defaultRoute'
+import { isCompleteOtp, normalizeRecoveryCode } from '@/utils/otp'
 import AuthLayout from './AuthLayout.vue'
 
 const { t } = useI18n()
@@ -110,7 +111,7 @@ async function attemptPasswordLogin() {
 async function attemptOtpLogin() {
   loading.value = true
   try {
-    await api.auth.loginOtp(token.value)
+    await api.auth.loginOtp(otpRecovery.value ? normalizeRecoveryCode(token.value) : token.value)
     return true
   } catch(_) {
     return false
@@ -125,13 +126,17 @@ function canNextStep() {
   } else if (step.value === 'password') {
     return validate.password(password.value)
   } else if (step.value === 'secondFactor') {
-    return token.value.length >= 6
+    return otpRecovery.value ? normalizeRecoveryCode(token.value).length >= 6 : isCompleteOtp(token.value)
   }
 }
 
-async function nextStep(e) {
-  if (e) e.preventDefault()
-  if (!canNextStep()) return
+function toggleRecovery() {
+  otpRecovery.value = !otpRecovery.value
+  token.value = ''
+}
+
+async function nextStep() {
+  if (loading.value || !canNextStep()) return
 
   if (step.value === 'email') {
     if (passkeysSupported) {
@@ -170,12 +175,17 @@ async function nextStep(e) {
 
 <template>
   <auth-layout :class="['login', step]" :title="t('users.Login')" :subtitle="t('users.LoginSubtitle')">
-    <form class="auth-form" @keydown.enter="nextStep($event)" @submit.prevent="nextStep()">
+    <!-- one form with a real submit button, so password managers see a login form on every step -->
+    <form class="auth-form" method="post" action="#" novalidate @submit.prevent="nextStep()">
       <text-field
+        id="email"
         ref="emailInput"
         v-model="email"
         type="email"
         name="email"
+        :autocomplete="passkeysSupported ? 'username webauthn' : 'username'"
+        autocapitalize="off"
+        spellcheck="false"
         :disabled="step !== 'email' || loading"
         :label="t('users.Email')"
         :error="emailErrorMsg()"
@@ -187,9 +197,11 @@ async function nextStep(e) {
       <a v-if="step !== 'email'" class="change-email" href="#" @click.prevent="step = 'email'; nextTick(() => emailInput.focus())" v-text="t('users.ChangeEmail')" />
       <text-field
         v-if="step !== 'email'"
+        id="password"
         v-model="password"
         type="password"
         name="password"
+        autocomplete="current-password"
         :disabled="step !== 'password' || loading"
         :label="t('users.Password')"
         :error="passwordErrorMsg()"
@@ -198,24 +210,33 @@ async function nextStep(e) {
         @blur="validatePassword"
         @change="validatePassword(true)"
       />
-      <input v-else v-model="password" name="password" type="password" style="display:none;visibility:hidden;opacity:0;" />
+      <!-- lets password managers fill email and password together on the first step -->
+      <input v-else v-model="password" name="password" type="password" autocomplete="current-password" tabindex="-1" aria-hidden="true" class="login-hidden-password" />
       <div v-if="step === 'secondFactor' && secondFactorData.otpEnabled" class="second-factor">
         <otp-input
           v-if="!otpRecovery"
           :disabled="loading"
-          @update:modelValue="token = $event"
+          :label="t('users.OtpCode')"
+          @update:model-value="token = $event"
           @complete="token = $event; nextStep()"
         />
         <text-field
           v-else
+          id="recovery-code"
           v-model="token"
+          name="recovery-code"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          icon="recovery-code"
+          :label="t('users.RecoveryCode')"
           autofocus
           :disabled="loading"
         />
         <btn
           :disabled="loading"
           variant="text"
-          @click="otpRecovery = !otpRecovery; token = ''"
+          @click="toggleRecovery()"
           v-text="otpRecovery ? t('users.OtpUseAuthenticator') : t('users.OtpUseRecovery')"
         />
       </div>
@@ -226,9 +247,9 @@ async function nextStep(e) {
         @click="attemptPasskey2fa(true)"
         v-text="t('users.RetryPasskey')"
       />
-      <btn color="primary" class="auth-submit" :disabled="loading || !canNextStep()" @click="nextStep()">
+      <btn type="submit" color="primary" class="auth-submit" :disabled="loading || !canNextStep()">
         <loader v-if="loading" small />
-        <span v-else v-text="t('common.Next')" />
+        <span v-else v-text="step === 'secondFactor' ? t('users.Verify') : t('common.Next')" />
       </btn>
     </form>
     <template v-if="$config.registrationEnabled" #footer>

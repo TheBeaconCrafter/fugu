@@ -539,15 +539,24 @@ html[dir="rtl"] {
 }
 
 // --- contextual mode: the in-page section lists move into the sidebar -------
-// Only on desktop; on phones and tablets the sidebar is a drawer, so the
-// pages keep their own tab bar and the drawer shows the same sections.
+// On every screen size: on phones and tablets the sidebar is the navigation
+// drawer (menu button in the top bar) and lists the same sections, so a tab
+// bar would only repeat it. Classic mode keeps the tab bars.
+
+.shell-ctx-server .server-page .server-tabs {
+  > .tab-buttons, > .scroll-left, > .scroll-right {
+    display: none;
+  }
+}
+
+// below lg the account page is one column with a tab bar on top
+@include breakpoint-down(md) {
+  .shell-ctx-account .self-tabs.tabs > .tab-buttons {
+    display: none;
+  }
+}
 
 @include breakpoint(lg) {
-  .shell-ctx-server .server-page .server-tabs {
-    > .tab-buttons, > .scroll-left, > .scroll-right {
-      display: none;
-    }
-  }
 
   // the cards take the width the section list had, so their right edge
   // stays where it is in the classic layout
