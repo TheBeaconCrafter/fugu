@@ -1,4 +1,4 @@
-# ReefGuard (imaginary plugin) - protects the lobby spawn
+# ReefGuard (imaginary plugin) - spawn protection is off on this survival server
 protect-spawn: false
 spawn-radius: 0
 messages:
