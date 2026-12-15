@@ -7,6 +7,7 @@ import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
 import ThemeSetting from '@/components/ui/ThemeSetting.vue'
 import Toggle from '@/components/ui/Toggle.vue'
+import BeaconLabsSettings from '@/components/beaconlabs/BeaconLabsSettings.vue'
 
 const emailProviderConfigs = {
   none: [],
@@ -110,6 +111,10 @@ onMounted(async () => {
     email.value[key] = await api.settings.get('panel.email.' + key)
   })
   await themeChanged()
+  if (window.location.hash === '#integrations') {
+    const el = document.getElementById('integrations')
+    if (el) el.scrollIntoView({ block: 'start' })
+  }
   themeSettings.value = themeApi.deserializeThemeSettings(
     themeSettings.value,
     await api.settings.get('panel.settings.themeSettings')
@@ -168,6 +173,16 @@ function updateThemeSetting(name, newSetting) {
           <btn color="primary" @click="saveEmailSettings()"><icon name="save" />{{ t('settings.SaveEmailSettings') }}</btn>
           <btn @click="testEmailSettings()"><icon name="test" />{{ t('settings.TestEmail' )}}</btn>
         </div>
+      </div>
+    </section>
+
+    <section v-if="$api.auth.hasScope('beaconlabs.settings')" id="integrations" class="card settings-section integrations">
+      <div class="settings-section-intro">
+        <h2 class="settings-section-title" v-text="t('beaconlabs.settings.Title')" />
+        <p class="settings-section-description" v-text="t('beaconlabs.settings.Description')" />
+      </div>
+      <div class="settings-section-body">
+        <beacon-labs-settings />
       </div>
     </section>
   </div>

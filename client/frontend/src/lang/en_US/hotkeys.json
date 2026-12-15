@@ -3,6 +3,7 @@
   "Global": {
     "Title": "Global",
     "g a": "Go to Account",
+    "g b": "Go to BeaconLabs",
     "g c": "Go to Panel Configuration",
     "g n": "Go to Nodes",
     "g s": "Go to Servers",

@@ -6861,3 +6861,25 @@ $fugu-page-icons: (
     @include icon-name($icon);
   }
 }
+
+// icons of the BeaconLabs page (views/BeaconLabs.vue, components/beaconlabs)
+$fugu-beaconlabs-icons: (
+  "beaconlabs": lighthouse,
+  "bl-players": account-group-outline,
+  "bl-punishments": gavel,
+  "bl-reports": flag-outline,
+  "bl-whitelist": playlist-check,
+  "bl-legal": scale-balance,
+  "bl-antiabuse": shield-alert-outline,
+  "bl-config": file-cog-outline,
+  "bl-logs": text-box-search-outline,
+  "bl-broadcast": bullhorn-outline,
+  "bl-database": database-check-outline,
+  "info": information-outline
+);
+
+@each $name, $icon in $fugu-beaconlabs-icons {
+  .icon-#{$name} {
+    @include icon-name($icon);
+  }
+}
