@@ -84,6 +84,19 @@ describe('nodesOf', () => {
     expect(nodesOf(scrubbed)).toEqual([{ key: 'name:Berlin', name: 'Berlin' }, { key: 'name:Local', name: 'Local' }])
     expect(nodesOf([{ id: 'x' }])).toEqual([])
   })
+
+  it('labels nodes with their nickname', () => {
+    const named = [{ id: 'a', node: { id: 3, name: 'node-3', nickname: 'Basement', displayName: 'Basement' } }]
+    expect(nodesOf(named)).toEqual([{ key: '3', name: 'Basement' }])
+  })
+})
+
+describe('matchesQuery identity fields', () => {
+  it('finds servers by slug and node nickname', () => {
+    const s = { id: 'ab12cd34', name: 'SMP', slug: 'survival-smp', node: { name: 'n1', nickname: 'Basement' } }
+    expect(filterServers([s], { query: 'survival' })).toHaveLength(1)
+    expect(filterServers([s], { query: 'basement' })).toHaveLength(1)
+  })
 })
 
 describe('countByStatus', () => {

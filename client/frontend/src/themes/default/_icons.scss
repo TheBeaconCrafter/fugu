@@ -6871,7 +6871,18 @@ $fugu-page-icons: (
   "online": check-circle,
   "offline-alert": alert-circle-outline,
   "folder-open": folder-open-outline,
-  "repo": package-variant-closed
+  "repo": package-variant-closed,
+  "zoom-in": magnify-plus-outline,
+  "zoom-out": magnify-minus-outline,
+  "upload": upload,
+  "image": image-outline,
+  "slug": link-variant,
+  "ports": ethernet,
+  "resources": chip,
+  "variables": tune-variant,
+  "review": text-box-check-outline,
+  "game": gamepad-variant-outline,
+  "info": information-outline
 );
 
 @each $name, $icon in $fugu-page-icons {

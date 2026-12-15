@@ -52,5 +52,13 @@
   "ErrNoContainerNoneFound": "No container found",
   "ErrNoMountFound": "No mount found",
   "ErrUnsupportedMountType": "Unsupported mount type",
-  "ErrServerRunning": "Server is running"
+  "ErrServerRunning": "Server is running",
+  "ErrSlugInvalid": "Slugs are 3 to 48 characters of a-z, 0-9 and single hyphens",
+  "ErrSlugReserved": "This slug is reserved, pick another one",
+  "ErrSlugTaken": "Another server already uses this slug",
+  "ErrImageTooLarge": "The image file is too large",
+  "ErrImageType": "Use a PNG, JPEG, GIF or WebP image",
+  "ErrImageDimensions": "The image is too large in width or height",
+  "ErrImageInvalid": "The image file is damaged or could not be read",
+  "ErrImageMissingField": "No image was sent"
 }

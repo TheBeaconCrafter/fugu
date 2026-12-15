@@ -1,4 +1,5 @@
 import { serverAddress } from './format'
+import { nodeDisplayName } from './identity'
 
 // Client side filtering/sorting for the server list. The API only supports a
 // name filter, so status and node filters are applied on the loaded page(s).
@@ -15,8 +16,10 @@ export function matchesQuery(server, query) {
   const haystack = [
     server.name,
     server.id,
+    server.slug,
     server.type,
     server.node && server.node.name,
+    server.node && server.node.nickname,
     serverAddress(server)
   ].filter(Boolean).join(' ').toLowerCase()
   return q.split(/\s+/).every(part => haystack.indexOf(part) !== -1)
@@ -51,7 +54,7 @@ export function nodesOf(servers) {
   for (const s of servers) {
     if (!s.node) continue
     const key = nodeKey(s)
-    if (key && !seen.has(key)) seen.set(key, { key, name: s.node.name || key })
+    if (key && !seen.has(key)) seen.set(key, { key, name: nodeDisplayName(s.node) || key })
   }
   return [...seen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)))
 }

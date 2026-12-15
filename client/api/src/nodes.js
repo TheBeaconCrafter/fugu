@@ -35,7 +35,9 @@ export class NodeApi {
   }
 
   async create(node) {
-    await this._api.post('/api/nodes/', this.fixNode(node))
+    const res = await this._api.post('/api/nodes/', this.fixNode(node))
+    // Fugu panels answer with the created node; upstream ones with no body
+    if (res && res.data && Number.isInteger(res.data.id)) return res.data.id
     try {
       const nodes = await this.list()
       return nodes.find(n => n.name === node.name).id

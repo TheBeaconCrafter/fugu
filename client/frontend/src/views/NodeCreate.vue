@@ -1,11 +1,12 @@
 <script setup>
-import { ref, inject } from 'vue'
+import { ref, computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
+import { nicknameError } from '@/utils/identity'
 
 const api = inject('api')
 const toast = inject('toast')
@@ -13,6 +14,11 @@ const { t } = useI18n()
 const router = useRouter()
 
 const withPrivateHost = ref(false)
+const nickname = ref('')
+const nicknameProblem = computed(() => {
+  const e = nicknameError(nickname.value)
+  return e ? t('nodes.NicknameInvalid_' + e) : undefined
+})
 const name = ref('')
 const publicHost = ref('')
 const publicPort = ref('8080')
@@ -21,6 +27,7 @@ const privatePort = ref('8080')
 const sftpPort = ref('5657')
 
 function canCreate() {
+  if (nicknameProblem.value) return false
   if (!name.value) return false
   if (!publicHost.value) return false
   if (!publicPort.value) return false
@@ -35,6 +42,7 @@ function canCreate() {
 async function create() {
   if (!canCreate()) return
   const node = {
+    nickname: nickname.value.trim(),
     name: name.value,
     publicHost: publicHost.value,
     publicPort: publicPort.value,
@@ -63,7 +71,8 @@ async function create() {
       </div>
     </div>
     <form class="card form-card" @submit.prevent="create()">
-      <text-field v-model="name" autofocus class="name" :label="t('common.Name')" />
+      <text-field v-model="name" autofocus class="name" :label="t('common.Name')" :hint="t('nodes.NameHint')" />
+      <text-field v-model="nickname" class="nickname" :label="t('nodes.Nickname')" :hint="t('nodes.NicknameHint')" :error="nicknameProblem" />
       <div class="field-row">
         <text-field v-model="publicHost" class="public-host" :label="t('nodes.PublicHost')" />
         <text-field v-model="publicPort" class="public-port" :label="t('nodes.PublicPort')" type="number" />

@@ -301,3 +301,9 @@
     border: 2px solid var(--fg);
   }
 }
+
+// title + one line of description stacked inside a .card-header row
+.card-heading {
+  flex: 1;
+  min-width: 0;
+}

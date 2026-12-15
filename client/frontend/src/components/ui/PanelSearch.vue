@@ -4,6 +4,7 @@ import { useRouter, RouterLink } from 'vue-router';
 import { useI18n } from 'vue-i18n'
 import Loader from './Loader.vue'
 import TextField from './TextField.vue'
+import { nodeDisplayName, serverRouteId } from '@/utils/identity'
 
 const api = inject('api')
 const router = useRouter()
@@ -93,7 +94,7 @@ async function findUsers(query) {
 }
 
 async function findNodes(query) {
-  nodes.value = (await api.node.list()).filter(node => node.name.toLowerCase().indexOf(query) > -1).slice(0, 5)
+  nodes.value = (await api.node.list()).filter(node => [node.name, node.nickname].join(' ').toLowerCase().indexOf(query) > -1).slice(0, 5)
 }
 
 function reset() {
@@ -200,10 +201,10 @@ function link(index, to) {
       <div v-if="servers.length > 0" class="server-results">
         <h3 v-text="t('servers.Servers')" />
         <div v-for="(server, i) in servers" :key="server.id" :ref="setRef(serverIndex(i))" :class="['result', currIndex === serverIndex(i) ? 'selected' : '' ]">
-          <router-link :to="link(serverIndex(i), { name: 'ServerView', params: { id: server.id } })">
+          <router-link :to="link(serverIndex(i), { name: 'ServerView', params: { id: serverRouteId(server) } })">
             <div :class="['server', `server-${(server.icon || 'none')}`]">
               <div class="title">{{ server.name }}</div>
-              <div class="subline">{{ getServerAddress(server) }} @ {{ server.node.name }}</div>
+              <div class="subline">{{ getServerAddress(server) }} @ {{ nodeDisplayName(server.node) }}</div>
             </div>
           </router-link>
         </div>
@@ -221,7 +222,7 @@ function link(index, to) {
         <h3 v-text="t('nodes.Nodes')" />
         <div v-for="(node, i) in nodes" :key="node.id" :ref="setRef(nodeIndex(i))" :class="['result', currIndex === nodeIndex(i) ? 'selected' : '' ]">
           <router-link :to="link(nodeIndex(i), { name: 'NodeView', params: { id: node.id } })">
-            <div class="title">{{ node.name }}</div>
+            <div class="title">{{ nodeDisplayName(node) }}</div>
             <div class="subline">{{ node.publicHost + ':' + node.publicPort }}</div>
           </router-link>
         </div>
