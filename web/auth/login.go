@@ -54,7 +54,7 @@ func LoginPost(c *gin.Context) {
 		return
 	}
 
-	createSession(c, result.User)
+	createSession(c, result.User, true)
 }
 
 func OtpPost(c *gin.Context) {
@@ -89,7 +89,7 @@ func OtpPost(c *gin.Context) {
 		return
 	}
 
-	createSession(c, user)
+	createSession(c, user, true)
 }
 
 func PasskeyStart(c *gin.Context) {
@@ -151,10 +151,12 @@ func PasskeyFinish(c *gin.Context) {
 		return
 	}
 
-	createSession(c, user)
+	createSession(c, user, true)
 }
 
-func createSession(c *gin.Context, user *models.User) {
+// createSession logs the user in. newLogin is false when an existing session is only renewed (reauth), which
+// must not count as a login from a new IP.
+func createSession(c *gin.Context, user *models.User, newLogin bool) {
 	db := middleware.GetDatabase(c)
 	ps := &services.Permission{DB: db}
 	ss := &services.Session{DB: db}
@@ -182,7 +184,7 @@ func createSession(c *gin.Context, user *models.User) {
 		secure = true
 	}
 
-	maxAge := int(time.Hour / time.Second)
+	maxAge := int(services.UserSessionLifetime() / time.Second)
 
 	c.SetCookie("puffer_auth", session, maxAge, "/", "", secure, true)
 	c.SetCookie("puffer_auth_expires", "", maxAge, "/", "", secure, false)

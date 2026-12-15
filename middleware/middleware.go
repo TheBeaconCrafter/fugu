@@ -3,6 +3,7 @@ package middleware
 import (
 	"errors"
 	"github.com/gin-gonic/gin"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/response"
@@ -109,6 +110,14 @@ func requiresPermission(c *gin.Context, perm *scopes.Scope) {
 
 	if !allowed {
 		c.AbortWithStatus(http.StatusForbidden)
+		return
+	}
+
+	//the global permissions are always the last entry
+	if needsTwoFactor, err := adminMustEnrollTwoFactor(db, user, perms[len(perms)-1], perm); response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	} else if needsTwoFactor {
+		response.HandleError(c, pufferpanel.ErrTwoFactorRequired, http.StatusForbidden)
 		return
 	}
 
