@@ -201,10 +201,12 @@ function initTheme() {
   } catch (e) {
     console.error('Default settings could not be applied', e)
     try {
+      // the offline fallback config (no /api/config) carries no settings:
+      // still load the theme, otherwise the app renders without any css
       themeApi.setTheme(
         config.themes.active,
         JSON.parse(
-          config.themes.settings
+          config.themes.settings || '{}'
         ),
         false
       )

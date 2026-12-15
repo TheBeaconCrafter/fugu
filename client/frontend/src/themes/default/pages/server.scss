@@ -180,6 +180,13 @@
 
 .power-menu {
   position: relative;
+  // the button sits at the right edge: open its tooltip leftwards
+  .button[data-tooltip]::after {
+    right: 0;
+  }
+  .button[data-tooltip]::before {
+    right: calc(50% - 5px);
+  }
 }
 
 .power-menu-list {
@@ -1093,6 +1100,11 @@ button.item-row {
   }
   .settings-variables > div + div {
     margin-top: var(--space-4);
+  }
+  // a switch has no label above it, so it would sit higher than the fields
+  // next to it: give switches their own row
+  .settings-variables div:has(> .setting-input-wrapper > .switch-wrapper) {
+    grid-column: 1 / -1;
   }
   .group-header {
     grid-column: 1 / -1;

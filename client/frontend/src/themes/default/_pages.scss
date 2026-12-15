@@ -365,9 +365,9 @@
       background-color: var(--surface-hover);
     }
   }
+  // stays a table cell: a flex td drops out of the row and its rule
+  // no longer lines up with the rest of the row
   .name-cell {
-    display: flex;
-    flex-direction: column;
     min-width: 10rem;
     a {
       font-weight: var(--weight-semibold);

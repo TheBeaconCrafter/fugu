@@ -114,6 +114,14 @@
     }
   }
 
+  // tablet: the brand sits in the bar right before the crumbs, so the
+  // first crumb needs the same separator or "Fugu Demo Servers" reads as one
+  .topbar-brand + .breadcrumbs .breadcrumb:first-child::before {
+    content: '/';
+    color: var(--fg-subtle);
+    opacity: 0.6;
+  }
+
   // --- global search -------------------------------------------------------
 
   .global-search {
@@ -413,6 +421,9 @@
   // the sidebar shows the brand on desktop
   .topbar .topbar-brand.with-sidebar {
     display: none;
+  }
+  .topbar .topbar-brand.with-sidebar + .breadcrumbs .breadcrumb:first-child::before {
+    content: none;
   }
 
   .topbar .sidebar-toggle {

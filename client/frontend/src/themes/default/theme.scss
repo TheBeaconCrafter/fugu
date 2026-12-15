@@ -351,10 +351,12 @@ hr {
 }
 
 [data-tooltip] {
+  // hidden tooltips are display: none so they never widen the page
+  // (an absolutely positioned box still counts as scrollable overflow)
   &::after {
     transition: .1s all;
     visibility: hidden;
-    display: block;
+    display: none;
     opacity: 0;
     position: absolute;
     content: attr(data-tooltip);
@@ -372,7 +374,7 @@ hr {
   &::before {
     transition: .1s all;
     visibility: hidden;
-    display: block;
+    display: none;
     opacity: 0;
     position: absolute;
     content: '';
@@ -383,8 +385,9 @@ hr {
     border-top: 5px solid var(--fg);
     transform: translateY(-1.45rem);
   }
-  &:hover, &:focus {
+  &:hover, &:focus-visible {
     &::after, &::before {
+      display: block;
       visibility: visible;
       opacity: 1;
     }
