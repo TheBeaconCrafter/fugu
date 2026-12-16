@@ -225,6 +225,29 @@ add a note saying so.
   the panel backup schedule with downloads, and the history of all jobs.
   Frontend only. Merged into `v3` on 2026-12-15.
 
+### Minecraft network screen (0.2.0)
+
+- New, disabled-by-default screen for Minecraft networks (`network/`,
+  `web/api/network*.go`, `views/Network.vue`, `components/network/`), turned
+  on with `panel.network.enable` (new config keys `panel.network.*`, safe
+  defaults). It has its own sidebar like a server page; the BeaconLabs page
+  moves into it. See `docs/features/network.md`.
+- Detects proxies (Velocity, BungeeCord, Waterfall) and backends (Paper,
+  Purpur, Folia, Fabric, Forge, NeoForge, vanilla, NanoLimbo) from their
+  files, follows conditional template run commands, reads proxy server lists
+  and plugin versions.
+- Jobs with a reviewed plan (plan hash), per-server locks, logs and rollback:
+  software and plugin upgrades (servers picked by group, software or version
+  expression such as `26.0+`, optional backup right before the upgrade),
+  config sets with format-preserving patches and templates, blueprints with
+  import from a server, spin-up and teardown of (temporary) servers on the
+  proxies, BeaconLabs server access and LuckPerms groups, bulk power, network
+  backups and restic, and a declarative `fugu-network.yaml` (export, plan,
+  apply).
+- New tables `network_*` (additive migrations), new global scopes
+  `network.view`, `network.edit`, `network.servers.create`. New routes under
+  `/api/network`; nothing existing changes.
+
 ### Restic backups and network backups
 
 - Restic profiles per node (`restic/`, `restic/panel/`, `web/api/restic.go`):
