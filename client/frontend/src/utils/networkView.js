@@ -116,3 +116,14 @@ export function filterOptions(rows = [], key) {
   }
   return [...counts].sort(([a], [b]) => numeric(a, b)).map(([value, count]) => ({ value, count }))
 }
+
+// commonVersion maps each software to the version most of its servers run
+// (the newer one on a tie); the server table marks the others.
+export function commonVersions(members = []) {
+  return new Map(
+    versionSpread(members).map((s) => [
+      s.software,
+      [...s.versions].sort((a, b) => b.count - a.count || numeric(b.version, a.version))[0]?.version
+    ])
+  )
+}

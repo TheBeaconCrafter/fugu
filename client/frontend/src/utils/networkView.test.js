@@ -8,7 +8,8 @@ import {
   minutesLeft,
   serverRows,
   activeFilters,
-  filterOptions
+  filterOptions,
+  commonVersions
 } from './networkView'
 
 describe('proxyLabels', () => {
@@ -111,5 +112,19 @@ describe('serverRows', () => {
   it('lists filter options with counts', () => {
     expect(filterOptions(rows, 'software')).toEqual([{ value: 'fabric', count: 1 }, { value: 'paper', count: 2 }])
     expect(filterOptions([{ groups: ['a', 'b'] }, { groups: ['a'] }], 'groups')).toEqual([{ value: 'a', count: 2 }, { value: 'b', count: 1 }])
+  })
+})
+
+describe('commonVersions', () => {
+  it('picks the version most servers of a software run', () => {
+    const map = commonVersions([
+      { software: 'paper', version: '26.3' },
+      { software: 'paper', version: '26.3' },
+      { software: 'paper', version: '1.21.4' },
+      { software: 'fabric', version: '1.20.1' },
+      { software: 'fabric', version: '1.21.11' }
+    ])
+    expect(map.get('paper')).toBe('26.3')
+    expect(map.get('fabric')).toBe('1.21.11')
   })
 })

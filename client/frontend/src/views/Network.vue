@@ -9,7 +9,9 @@ import PlanReview from '@/components/network/PlanReview.vue'
 import JobProgress from '@/components/network/JobProgress.vue'
 import Access from '@/components/network/Access.vue'
 import Nodes from '@/components/network/Nodes.vue'
-import Inventory from '@/components/network/Inventory.vue'
+import Overview from '@/components/network/Overview.vue'
+import Servers from '@/components/network/Servers.vue'
+import Plugins from '@/components/network/Plugins.vue'
 import Deployment from '@/components/network/Deployment.vue'
 import Definitions from '@/components/network/Definitions.vue'
 import Btn from '@/components/ui/Btn.vue'
@@ -257,9 +259,13 @@ provide('network', {
       <Nodes v-else-if="page === 'nodes'" />
       <component
         :is="
-          ['overview', 'servers'].includes(page)
-            ? Inventory
-            : ['plugins', 'software', 'spinup'].includes(page)
+          page === 'overview'
+            ? Overview
+            : page === 'servers'
+              ? Servers
+              : page === 'plugins'
+                ? Plugins
+                : ['software', 'spinup'].includes(page)
               ? Deployment
               : Definitions
         "
