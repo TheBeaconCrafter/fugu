@@ -341,12 +341,22 @@ can_prompt() {
 	[ "$ASSUME_YES" = 0 ] && [ -t 1 ] && { : </dev/tty; } 2>/dev/null
 }
 
+# migration_settled: a migration finished, or was rolled back on purpose with
+# "fugu rollback". A failed attempt (rolled back automatically, "switchFailed") or a
+# missing state file means the migration is offered again.
+migration_settled() {
+	local state=/etc/fugu/migrated-from-pufferpanel.json
+	[ -f "$state" ] || return 1
+	grep -q '"switchFailed": *true' "$state" && return 1
+	grep -qE '"status": *"(complete|rolled-back)"' "$state"
+}
+
 maybe_migrate() {
 	if ! pufferpanel_present; then
 		[ "$MIGRATE" = 1 ] && info "no PufferPanel installation found (/etc/pufferpanel/config.json), nothing to migrate"
 		return 0
 	fi
-	if [ -f /etc/fugu/migrated-from-pufferpanel.json ] && [ "$MIGRATE" = 0 ]; then
+	if [ "$MIGRATE" = 0 ] && migration_settled; then
 		return 0
 	fi
 
@@ -478,7 +488,7 @@ main() {
 			info "updates: sudo $PKG_TOOL upgrade   (or run this script again)"
 		fi
 	else
-		info "updates: run this script again (or 'fugu version --check' to see if one is out)"
+		info "updates: sudo fugu update   (or run this script again; 'fugu update --check' only checks)"
 	fi
 	if [ -z "$BEFORE" ]; then
 		info "start:   sudo systemctl enable --now fugu"

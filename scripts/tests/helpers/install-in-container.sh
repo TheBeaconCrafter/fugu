@@ -112,6 +112,7 @@ check "exit 0" rc_is 0
 check "sha256 verified" out_has fresh "sha256 ok"
 check "fugu $OLD installed" version_is "$OLD"
 check "/usr/sbin/fugu runs" /usr/sbin/fugu version
+check "fugu is on a normal user's PATH" env -i PATH=/usr/local/bin:/usr/bin:/bin fugu version
 check "reports the install" out_has fresh "Fugu $OLD installed"
 check "no repository files (--no-repo)" no_repo_files
 check "temp folder removed" no_tmp_left
@@ -162,6 +163,29 @@ RC=$?
 check "unreachable endpoint: exit non-zero" test "$RC" -ne 0
 check "unreachable endpoint: explains" out_has check-version2 "Could not check for updates"
 
+step "fugu update"
+FUGU_UPDATE_CHECK_URL=$SERVER/api/latest.json /usr/sbin/fugu update --check >/tmp/update-check.out 2>&1
+RC=$?
+sed 's/^/       | /' /tmp/update-check.out
+check "--check: exit 0" rc_is 0
+check "--check: update available" out_has update-check "9.9.9"
+FUGU_INSTALL_SCRIPT_URL=$SERVER/install.sh /usr/sbin/fugu update --dry-run --yes >/tmp/update-dry.out 2>&1
+RC=$?
+sed 's/^/       | /' /tmp/update-dry.out
+check "--dry-run: exit 0" rc_is 0
+check "runs the install script" out_has update-dry "Fugu installer"
+check "--dry-run changes nothing" version_is "$NEW"
+FUGU_INSTALL_SCRIPT_URL=$SERVER/missing.sh /usr/sbin/fugu update --yes >/tmp/update-404.out 2>&1
+RC=$?
+check "missing install script: exit non-zero" test "$RC" -ne 0
+check "missing install script: explains" out_has update-404 "could not download the install script"
+if command -v runuser >/dev/null 2>&1; then
+	runuser -u nobody -- /usr/sbin/fugu update >/tmp/update-user.out 2>&1
+	RC=$?
+	check "without root: exit non-zero" test "$RC" -ne 0
+	check "without root: asks for sudo" out_has update-user "needs root, run it with sudo: sudo fugu update"
+fi
+
 step "--migrate without PufferPanel"
 installer migrate1 --no-repo --migrate
 check "exit 0" rc_is 0
@@ -177,6 +201,17 @@ check "--backup is passed on" out_has migrate2b "would run: /usr/share/fugu/migr
 installer migrate3 --no-repo
 check "without --migrate: points to the migration" out_has migrate3 "migrate it with: sudo /usr/share/fugu/migrate-from-pufferpanel.sh"
 check "no longer promises a full backup" out_lacks migrate3 "after a full backup"
+state=/etc/fugu/migrated-from-pufferpanel.json
+printf '{\n  "status": "complete"\n}\n' >"$state"
+installer migrate4 --no-repo
+check "after a finished migration: not offered again" out_lacks migrate4 "An existing PufferPanel installation was found"
+printf '{\n  "status": "rolled-back"\n}\n' >"$state"
+installer migrate5 --no-repo
+check "after fugu rollback: not offered again" out_lacks migrate5 "An existing PufferPanel installation was found"
+printf '{\n  "status": "rolled-back",\n  "switchFailed": true\n}\n' >"$state"
+installer migrate6 --no-repo
+check "after a failed attempt: offered again" out_has migrate6 "migrate it with: sudo /usr/share/fugu/migrate-from-pufferpanel.sh"
+rm -f "$state"
 rm -rf /etc/pufferpanel
 
 step "removing fugu for the repository tests"
