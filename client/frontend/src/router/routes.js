@@ -73,9 +73,15 @@ export default (api) => [
     }
   },
   {
+    path: '/network/:section?',
+    name: 'Network',
+    component: () => import('@/views/Network.vue'),
+    meta: { tkey: 'network.title', permission: 'network.view', feature: 'network', group: 'main', icon: 'server' }
+  },
+  {
     // Fugu: optional BeaconLabs (BeaconLabsVelocity) page, see docs/features/beaconlabs.md.
     // Listed in the sidebar only while the integration is switched on.
-    path: '/beaconlabs',
+    path: '/beaconlabs/:tab?',
     component: () => import('@/views/BeaconLabs.vue'),
     name: 'BeaconLabs',
     meta: {

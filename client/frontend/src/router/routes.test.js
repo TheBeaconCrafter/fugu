@@ -7,7 +7,7 @@ describe('routes', () => {
     const navigation = allowed => groupNavRoutes(filterNavRoutes(routes({}), true, allowed))
       .map(group => [group.id, group.routes.map(route => route.name)])
     expect(navigation(() => true)).toEqual([
-      ['main', ['ServerList', 'Status', 'BeaconLabs']],
+      ['main', ['ServerList', 'Status', 'Network', 'BeaconLabs']],
       ['operations', ['NodeList', 'TemplateList', 'AutomationList', 'BackupAdmin']],
       ['admin', ['UserList', 'AuditLog', 'Settings']]
     ])
