@@ -362,5 +362,17 @@
   "undo": "Undo",
   "changeCount": "1 change | {count} changes",
   "resetAll": "Reset",
-  "reviewChanges": "Review changes"
+  "reviewChanges": "Review changes",
+  "autoUpdateShort": "Auto-update",
+  "configPatches": "Config patches",
+  "addPatch": "Add patch",
+  "removePatch": "Remove {key}",
+  "wholeFile": "Replaces the whole file",
+  "noPatches": "No config patches.",
+  "advancedJson": "Advanced: edit the spec as JSON",
+  "failedCount": "1 failed | {count} failed",
+  "rollbackStep": "Roll back {name}",
+  "rollbackN": "Roll back 1 server | Roll back {count} servers",
+  "rollbackAll": "Roll back all",
+  "finalize": "Looks good, remove rollback files"
 }

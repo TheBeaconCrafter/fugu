@@ -532,15 +532,33 @@
   .filters input {
     min-height: 38px;
   }
-  .job-list progress {
-    width: 75px;
-    height: 6px;
-    vertical-align: middle;
-    margin-right: 8px;
-    accent-color: var(--accent);
+  .job-list .nw-rows > li {
+    padding: 0;
   }
-  .job-list th:last-child {
-    text-align: right;
+  .nw-job-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 16px;
+    border: 0;
+    background: none;
+    color: var(--fg);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .nw-job-row:hover {
+    background: var(--surface-hover);
+  }
+  .nw-job-row .nw-badge {
+    min-width: 64px;
+    justify-content: center;
+  }
+  .nw-job-row .nw-row-main {
+    flex: 1;
+    min-width: 0;
   }
   .inventory .mixed {
     color: var(--text);
@@ -569,28 +587,18 @@
     max-width: 155px;
   }
   @media (max-width: 750px) {
-    .job-list thead {
+    .nw-job-row {
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+    .nw-job-row .nw-row-main {
+      flex-basis: calc(100% - 100px);
+    }
+    .nw-job-row .nw-num {
       display: none;
     }
-    .job-list tbody,
-    .job-list table {
-      display: block;
-    }
-    .job-list tr {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      align-items: center;
-      gap: 10px;
-      padding: 14px;
-      border-bottom: 1px solid var(--border);
-    }
-    .job-list td {
-      white-space: normal;
-      padding: 0;
-      border: none;
-    }
-    .job-list td:nth-child(2) {
-      text-align: right;
+    .nw-job-row .nw-job-when {
+      margin-left: 78px;
     }
     .fields > label:not(:has([type='checkbox'])) {
       flex-basis: 135px;

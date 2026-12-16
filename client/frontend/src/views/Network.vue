@@ -15,6 +15,8 @@ import Plugins from '@/components/network/Plugins.vue'
 import SoftwareUpgrade from '@/components/network/SoftwareUpgrade.vue'
 import CreateServer from '@/components/network/CreateServer.vue'
 import Definitions from '@/components/network/Definitions.vue'
+import Blueprints from '@/components/network/Blueprints.vue'
+import { statusTone } from '@/utils/networkJobs'
 import Btn from '@/components/ui/Btn.vue'
 
 const api = inject('api'),
@@ -234,28 +236,19 @@ provide('network', {
         {{ error }} <Btn @click="refresh">{{ l('retry') }}</Btn>
       </p>
       <BeaconLabs v-if="page === 'beaconlabs'" />
-      <div v-else-if="page === 'jobs'" class="box scroll job-list">
-        <table>
-          <thead>
-            <tr>
-              <th v-for="k in ['jobs', 'status', 'created', 'progress']" :key="k">{{ l(k) }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="j in jobs" :key="j.id">
-              <td>
-                <button class="link" @click="openJob(j.id)">#{{ j.id }} · {{ j.summary || j.action }}</button>
-              </td>
-              <td>
-                <span class="chip">{{ j.status }}</span>
-              </td>
-              <td>{{ new Date(j.createdAt).toLocaleString() }}</td>
-              <td class="num"><progress :max="j.total || 1" :value="j.done" /> {{ j.done }} / {{ j.total }}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p v-if="!jobs.length">{{ l('noJobs') }}</p>
-      </div>
+      <section v-else-if="page === 'jobs'" class="nw-panel job-list">
+        <ul v-if="jobs.length" class="nw-rows">
+          <li v-for="j in jobs" :key="j.id">
+            <button type="button" class="nw-job-row" data-shot="job" @click="openJob(j.id)">
+              <span class="nw-badge" :class="statusTone(j.status)">{{ j.status }}</span>
+              <span class="nw-row-main nw-ellipsis">{{ j.summary || j.action }}</span>
+              <span class="nw-meta nw-num">{{ j.done }} / {{ j.total }}</span>
+              <span class="nw-meta nw-job-when" :title="new Date(j.createdAt).toLocaleString()">#{{ j.id }} · {{ new Date(j.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) }}</span>
+            </button>
+          </li>
+        </ul>
+        <p v-else class="nw-empty">{{ l('noJobs') }}</p>
+      </section>
       <Access v-else-if="page === 'access'" />
       <Nodes v-else-if="page === 'nodes'" />
       <component
@@ -270,7 +263,9 @@ provide('network', {
                   ? SoftwareUpgrade
                   : page === 'spinup'
                     ? CreateServer
-                    : Definitions
+                    : page === 'blueprints'
+                      ? Blueprints
+                      : Definitions
         "
         v-else-if="overview"
         :key="page"
