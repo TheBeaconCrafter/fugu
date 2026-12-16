@@ -143,6 +143,30 @@ export class NetworkApi {
     return res.data
   }
 
+  async getExcluded() {
+    return (await this._api.get('/api/network/excluded')).data
+  }
+
+  async excludeServers(servers) {
+    return (await this._api.post('/api/network/excluded', { servers })).data
+  }
+
+  async includeServer(id) {
+    return (await this._api.delete(`/api/network/excluded/${enc(id)}`)).data
+  }
+
+  async getAutoUpdate() {
+    return (await this._api.get('/api/network/autoupdate')).data
+  }
+
+  async getBlueprintTemplates() {
+    return (await this._api.get('/api/network/blueprint-templates')).data
+  }
+
+  async createFromTemplate(id, data) {
+    return (await this._api.post(`/api/network/blueprint-templates/${enc(id)}`, data)).data
+  }
+
   async getBlueprints() {
     const res = await this._api.get('/api/network/blueprints')
     return res.data
