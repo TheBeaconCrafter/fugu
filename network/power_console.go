@@ -21,6 +21,8 @@ var (
 	pollInterval = 500 * time.Millisecond
 	// queryTimeout is how long a started server may take until its query answers.
 	queryTimeout = 5 * time.Minute
+	// killWait is how long a killed server may take to go away.
+	killWait = 30 * time.Second
 	// sleep waits, replaceable in tests.
 	sleep = func(ctx context.Context, d time.Duration) error {
 		t := time.NewTimer(d)
@@ -120,7 +122,36 @@ func stopIfRunning(ctx context.Context, env *Env, run *StepRun, serverID string)
 	if !running {
 		return nil
 	}
-	return stopServer(ctx, env, run, serverID)
+	if err := stopServer(ctx, env, run, serverID); err != nil {
+		return err
+	}
+	// after a kill the process can take a moment to go away; the daemon refuses to delete or start a server
+	// that still runs
+	deadline := time.Now().Add(killWait)
+	for {
+		if running, err := env.Servers.Running(ctx, serverID); err == nil && !running {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the server still runs %s after it was killed", killWait)
+		}
+		if err := sleep(ctx, pollInterval); err != nil {
+			return err
+		}
+	}
+}
+
+// restartServer restarts a server as stop (waiting until it is gone, killing it after StopTimeout) and start.
+// The daemon's own restart returns at once, so a status ping right after it still reaches the old process and
+// a stop sent during it can be lost.
+func restartServer(ctx context.Context, env *Env, run *StepRun, serverID string) error {
+	if err := stopIfRunning(ctx, env, run, serverID); err != nil {
+		return err
+	}
+	if err := env.Servers.Power(ctx, serverID, "start"); err != nil {
+		return fmt.Errorf("starting the server: %w", err)
+	}
+	return nil
 }
 
 var (

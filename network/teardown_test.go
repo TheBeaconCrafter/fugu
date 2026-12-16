@@ -3,6 +3,7 @@ package network_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
+	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -119,8 +121,9 @@ func TestPower(t *testing.T) {
 		Action: "restart", WhenEmpty: true, Sequential: true, DelaySeconds: 0}))
 	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
 	assert.Contains(t, v.Steps[0].Log, "waiting until the server is empty")
-	assert.Contains(t, f.Servers.PowerLog, "lobby001:restart")
-	assert.Contains(t, f.Servers.PowerLog, "proxyeu1:restart")
+	// restart is stop (waiting until it is gone) and start, not the daemon's asynchronous restart
+	assert.Subset(t, f.Servers.PowerLog, []string{"lobby001:stop", "lobby001:start", "proxyeu1:stop", "proxyeu1:start"})
+	assert.NotContains(t, f.Servers.PowerLog, "lobby001:restart")
 
 	v = runNetJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "stop"}))
 	require.Equal(t, network.StatusSuccess, v.Status)
@@ -214,4 +217,65 @@ func TestConsoleCommandErrors(t *testing.T) {
 	last := v.Steps[len(v.Steps)-1]
 	assert.Equal(t, network.StatusFailed, last.Status)
 	assert.Contains(t, last.Message, "no reply")
+}
+
+// stubbornServers ignores "stop" (like a server that is busy restarting) and keeps reporting a killed server as
+// running for a few polls, as a real process does while it exits.
+type stubbornServers struct {
+	*networktest.Servers
+	mu      sync.Mutex
+	log     []string
+	linger  int
+	stopped bool
+}
+
+func (s *stubbornServers) Power(ctx context.Context, id, action string) error {
+	s.mu.Lock()
+	s.log = append(s.log, action)
+	switch action {
+	case "stop":
+		s.mu.Unlock()
+		return nil
+	case "kill":
+		s.linger = 3
+	}
+	s.mu.Unlock()
+	return s.Servers.Power(ctx, id, action)
+}
+
+func (s *stubbornServers) Running(ctx context.Context, id string) (bool, error) {
+	s.mu.Lock()
+	if s.linger > 0 {
+		s.linger--
+		s.mu.Unlock()
+		return true, nil
+	}
+	s.mu.Unlock()
+	return s.Servers.Running(ctx, id)
+}
+
+func (s *stubbornServers) Delete(ctx context.Context, id string) error {
+	if running, _ := s.Running(ctx, id); running {
+		return errors.New("server running")
+	}
+	return s.Servers.Delete(ctx, id)
+}
+
+func TestRestartAndTeardownWaitForTheProcess(t *testing.T) {
+	f := newFakeNet(t)
+	stubborn := &stubbornServers{Servers: f.Servers}
+	f.Env.Env.Servers = stubborn
+	body := func(r any) json.RawMessage { b, _ := json.Marshal(r); return b }
+
+	v := runNetJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "restart", Wait: ptr(true)}))
+	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
+	assert.Equal(t, []string{"stop", "kill", "start"}, stubborn.log, "kill after the stop timeout, start only once it is gone")
+	assert.Contains(t, v.Steps[0].Log, "killing it")
+	assert.Contains(t, v.Steps[0].Log, "answering")
+
+	name := spunUp(t, f, nil)
+	stubborn.log = nil
+	v = runNetJob(t, f, "teardown", body(network.TeardownRequest{Selector: network.Selector{Servers: []string{name}}}))
+	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
+	assert.Equal(t, []string{"stop", "kill"}, stubborn.log)
 }

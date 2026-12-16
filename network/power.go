@@ -129,9 +129,12 @@ func runPowerStep(ctx context.Context, env *Env, run *StepRun, s powerStep) (any
 		}
 	}
 	var err error
-	if s.Action == "stop" {
+	switch s.Action {
+	case "stop":
 		err = stopIfRunning(ctx, env, run, id)
-	} else {
+	case "restart":
+		err = restartServer(ctx, env, run, id)
+	default:
 		err = env.Servers.Power(ctx, id, s.Action)
 	}
 	if err != nil {

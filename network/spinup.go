@@ -1250,10 +1250,10 @@ func runRegisterStep(ctx context.Context, env *Env, run *StepRun, s registerStep
 				return undo, err
 			}
 		}
-		if err := env.Servers.Power(ctx, proxy, "restart"); err != nil {
+		run.Logf("restarting the proxy")
+		if err := restartServer(ctx, env, run, proxy); err != nil {
 			return undo, err
 		}
-		run.Logf("restarting the proxy")
 		if _, err := waitQuery(ctx, env, proxy, queryTimeout); err != nil {
 			return undo, err
 		}

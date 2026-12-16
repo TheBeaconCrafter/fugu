@@ -271,8 +271,8 @@ func TestSpinUpWithoutRuntimeRegister(t *testing.T) {
 
 	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.RestartProxies = "restart"; r.Proxies = []string{"na"} }))
 	require.Equal(t, network.StatusSuccess, v.Status)
-	assert.Contains(t, f.Servers.PowerLog, "proxyna1:restart")
-	assert.NotContains(t, f.Servers.PowerLog, "proxyeu1:restart")
+	assert.Subset(t, f.Servers.PowerLog, []string{"proxyna1:stop", "proxyna1:start"})
+	assert.NotContains(t, f.Servers.PowerLog, "proxyeu1:stop")
 	for _, cmd := range f.Servers.Commands["proxyna1"] {
 		assert.NotContains(t, cmd, "labsvelocity")
 	}
