@@ -4,17 +4,18 @@
 #   curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/install.sh | sudo bash
 #   curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 #
-# By default it adds the signed Fugu package repository (apt or dnf) and installs the
-# `fugu` package from it, so later updates come with `apt upgrade` / `dnf upgrade`. If the
-# repository cannot be reached (or with --no-repo) it downloads the package from the
-# GitHub release instead, checks it against the release's SHA256SUMS and installs that.
-# Running the script again upgrades to the latest release. See docs/install.md.
+# By default it downloads the package from the GitHub release, checks it against the
+# release's SHA256SUMS and installs that. Running the script again (or `sudo fugu update`)
+# upgrades to the latest release. With --repo, FUGU_REPO_URL, or a Fugu apt/dnf repository
+# already configured on the system, it uses the signed package repository instead (and falls
+# back to the release if that cannot be reached). See docs/install.md.
 #
 # Everything is inside main(), which only runs once the whole file has been downloaded,
 # so a cut-off download never runs half a script.
 #
 # Environment (mirrors and tests):
-#   FUGU_REPO_URL      package repository (default https://thebeaconcrafter.github.io/fugu)
+#   FUGU_REPO_URL      package repository; setting it turns repository mode on
+#                      (default https://thebeaconcrafter.github.io/fugu with --repo)
 #   FUGU_RELEASES_URL  GitHub releases page (default https://github.com/TheBeaconCrafter/fugu/releases)
 
 set -euo pipefail
@@ -35,8 +36,10 @@ Usage: install.sh [options]
 
 Options:
   --version X   install release X (e.g. 3.1.0) instead of the latest one
-  --no-repo     do not add the Fugu apt/dnf repository; download the package from the
-                GitHub release and verify it against SHA256SUMS
+  --repo        install from the signed Fugu apt/dnf repository (falls back to the
+                GitHub release when it cannot be reached)
+  --no-repo     never use a package repository, not even one already configured
+                (the GitHub release is the default anyway)
   --dry-run     show what would be done, change nothing (does not need root)
   --migrate     after installing, migrate an existing PufferPanel installation with
                 $MIGRATE_SCRIPT (it shows the data size, free space and an
@@ -411,7 +414,7 @@ cleanup() {
 
 main() {
 	setup_colors
-	VERSION='' NO_REPO=0 DRY_RUN=0 MIGRATE=0 ASSUME_YES=0 MIGRATE_BACKUP=0
+	VERSION='' NO_REPO=0 USE_REPO=0 DRY_RUN=0 MIGRATE=0 ASSUME_YES=0 MIGRATE_BACKUP=0
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--version)
@@ -421,6 +424,7 @@ main() {
 			;;
 		--version=*) VERSION=${1#*=} ;;
 		--no-repo) NO_REPO=1 ;;
+		--repo) USE_REPO=1 ;;
 		--dry-run) DRY_RUN=1 ;;
 		--migrate) MIGRATE=1 ;;
 		--backup) MIGRATE_BACKUP=1 ;;
@@ -438,6 +442,7 @@ main() {
 		die "invalid version: $VERSION (expected something like 3.1.0)"
 	fi
 
+	[ -n "${FUGU_REPO_URL:-}" ] && USE_REPO=1
 	REPO_URL=${FUGU_REPO_URL:-$DEFAULT_REPO_URL}
 	REPO_URL=${REPO_URL%/}
 	RELEASES_URL=${FUGU_RELEASES_URL:-$DEFAULT_RELEASES_URL}
@@ -458,7 +463,12 @@ main() {
 	info "installed: ${BEFORE:-no}"
 
 	local via=release
-	if [ "$NO_REPO" = 0 ]; then
+	# the repository is only used when asked for (or already set up): it is not published
+	# yet, and probing it on every install would only print a warning
+	if [ "$NO_REPO" = 0 ] && [ "$USE_REPO" = 0 ] && repo_configured; then
+		USE_REPO=1
+	fi
+	if [ "$NO_REPO" = 0 ] && [ "$USE_REPO" = 1 ]; then
 		if repo_available; then
 			via=repo
 		else

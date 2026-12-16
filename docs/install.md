@@ -23,10 +23,9 @@ sudo fugu update
 ```
 
 There is no apt/dnf package repository yet, so `apt upgrade` and `dnf upgrade`
-do not update Fugu. The script can use one (see
-[the package repository](#for-maintainers-the-package-repository)), but none is
-published; until then it prints a notice that the repository is not reachable
-and uses the GitHub release, which is the normal path.
+do not update Fugu. The script can use one (`--repo`, see
+[the package repository](#for-maintainers-the-package-repository)), but it only
+tries when asked to, so a normal install goes straight to the GitHub release.
 
 The binary is `/usr/sbin/fugu`, like upstream. Because `/usr/sbin` is not on a
 normal user's PATH on Debian, the package also links `/usr/bin/fugu` to it
@@ -56,7 +55,8 @@ curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 | Option | What it does |
 | --- | --- |
 | `--version X` | install release `X` (e.g. `3.1.0`) instead of the latest; also downgrades |
-| `--no-repo` | don't look for an apt/dnf repository at all; use the GitHub release (the default outcome today, without the notice) |
+| `--repo` | install from the signed apt/dnf repository instead (not published yet; falls back to the GitHub release when it can't be reached) |
+| `--no-repo` | never use a package repository, not even one already configured on the system |
 | `--dry-run` | print what would happen and change nothing (works without root) |
 | `--migrate` | after installing, migrate an existing PufferPanel install with `/usr/share/fugu/migrate-from-pufferpanel.sh` |
 | `--backup` | with `--migrate`: write a full backup of PufferPanel first (needs as much free space again as its data) |
@@ -69,8 +69,10 @@ duration (and downtime) before it stops anything, and refuses when the disk is t
 small. It copies the data directly and leaves PufferPanel's files alone, so it needs no
 backup to go back; pass `--backup` for one anyway. See [migration.md](migration.md).
 
-`FUGU_RELEASES_URL` points the script at a mirror of the GitHub releases
-(`FUGU_REPO_URL` at a package repository, if you host one).
+`FUGU_RELEASES_URL` points the script at a mirror of the GitHub releases.
+`FUGU_REPO_URL` points it at a package repository you host, and turns on
+repository mode like `--repo`. A Fugu repository already configured on the system
+(`/etc/apt/sources.list.d/fugu.sources` or `/etc/yum.repos.d/fugu.repo`) is used too.
 
 ## Updating
 
@@ -140,7 +142,7 @@ Setup, once:
 3. Settings > Pages > Source: **GitHub Actions**.
 
 Without `FUGU_GPG_PRIVATE_KEY` the job prints a notice and publishes nothing;
-releases and the `--no-repo` path work either way. Rotating the key means users
+releases and the default GitHub release path work either way. Rotating the key means users
 re-run the install script (it rewrites `/etc/apt/keyrings/fugu.asc`; on dnf,
 `rpm --import` the new key).
 

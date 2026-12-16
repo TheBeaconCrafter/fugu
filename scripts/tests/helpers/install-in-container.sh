@@ -3,7 +3,7 @@
 # and drives scripts/install.sh the way users do (curl ... | bash) against the local fake
 # release server and package repository:
 #
-#   release mode (--no-repo): dry run, fresh install, checksum mismatch, upgrade by
+#   release mode (--no-repo, and the default without FUGU_REPO_URL): dry run, fresh install, checksum mismatch, upgrade by
 #   re-running, re-run when up to date, --migrate, `fugu version --check`
 #   repo mode: dry run, fresh install from the repository, upgrade with the normal
 #   package manager command, re-run, fallback to the release when the repo is unreachable
@@ -144,6 +144,18 @@ installer again --no-repo
 check "exit 0" rc_is 0
 check "says up to date" out_has again "already installed and up to date"
 check "still $NEW" version_is "$NEW"
+
+step "release: the default (no --repo, no FUGU_REPO_URL) uses the release without probing a repository"
+saved_repo_url=$FUGU_REPO_URL
+unset FUGU_REPO_URL
+installer default
+export FUGU_REPO_URL=$saved_repo_url
+check "exit 0" rc_is 0
+check "uses the release" out_has default "Installing from the GitHub release"
+check "no repository warning" out_lacks default "not reachable"
+check "does not try the repository" out_lacks default "package repository"
+check "says up to date" out_has default "already installed and up to date"
+check "no repository files" no_repo_files
 
 step "release: --dry-run --version $OLD_UP on an installed system changes nothing"
 installer dry2 --no-repo --dry-run --version "$OLD_UP"
