@@ -350,6 +350,14 @@ add a note saying so.
   several flags in one variable into one argument. Neither host nor docker
   servers run the command through a full shell parse, so values still cannot
   inject shell commands; `TestShellReplaceArgv` starts both paths for real.
+- An `option` variable with an empty value decodes again (upstream commit
+  `d8fb4b8d` rejects it on every read). Templates such as dontstarvetogether
+  and unturned ship without a default, and data saved before that commit holds
+  `""`; one such variable made the whole local template list, the panel search
+  and repo listings fail with "unknown value". Other values that aren't one of
+  the options are still rejected, now naming the value and the options. The
+  local template list also lists a template that still can't be decoded by
+  its name instead of failing (`services.Template.GetAllFromRepo`).
 
 ### Server and node identity
 

@@ -1,6 +1,7 @@
 package pufferpanel_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -175,4 +176,45 @@ func TestVariable_SetValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVariable_UnmarshalJSON_Option(t *testing.T) {
+	const opts = `"options": [{"value": "survival"}, {"value": "endless"}]`
+	tests := []struct {
+		name    string
+		json    string
+		want    any
+		wantErr string
+	}{
+		{name: "valid", json: `{"type": "option", "value": "endless", ` + opts + `}`, want: "endless"},
+		//templates and servers saved before option values were enforced
+		{name: "empty", json: `{"type": "option", "value": "", ` + opts + `}`, want: ""},
+		{name: "null", json: `{"type": "option", "value": null, ` + opts + `}`, want: ""},
+		{name: "missing", json: `{"type": "option", ` + opts + `}`, want: ""},
+		{name: "unknown", json: `{"type": "option", "value": "hardcore", ` + opts + `}`, wantErr: "unknown value hardcore (options: survival, endless)"},
+		{name: "numeric", json: `{"type": "option", "value": 2, "options": [{"value": 1}, {"value": 2}]}`, want: float64(2)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var v pufferpanel.Variable
+			err := json.Unmarshal([]byte(tt.json), &v)
+			if tt.wantErr != "" {
+				assert.EqualError(t, err, tt.wantErr)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tt.want, v.Value)
+		})
+	}
+}
+
+func TestServer_UnmarshalWithUnsetOption(t *testing.T) {
+	var s pufferpanel.Server
+	err := json.Unmarshal([]byte(`{"type": "dontstarvetogether", "display": "Don't Starve Together", "data": {
+		"gamemode": {"type": "option", "value": "", "options": [{"value": "survival"}, {"value": "endless"}]},
+		"port": {"type": "integer", "value": 10999}
+	}}`), &s)
+	assert.NoError(t, err)
+	assert.Equal(t, "", s.Variables["gamemode"].Value)
+	assert.Equal(t, 10999, s.Variables["port"].Value)
 }

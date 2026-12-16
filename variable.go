@@ -3,6 +3,8 @@ package pufferpanel
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/spf13/cast"
 )
@@ -64,7 +66,7 @@ func (v *Variable) SetValue(val any) (err error) {
 				}
 			}
 			if !updated {
-				err = errors.New("unknown value")
+				err = fmt.Errorf("unknown value %v (options: %s)", val, v.optionValues())
 			}
 		}
 	default:
@@ -89,6 +91,21 @@ func (v *Variable) UnmarshalJSON(data []byte) (err error) {
 	}
 
 	*v = Variable(aux)
+
+	//an option without a value is unset: templates may ship without a default, and data saved before option values
+	//were enforced can hold "". Reading it must not fail, or one variable hides the whole template or server.
+	if v.Type.Type == "option" && aux.Value == "" {
+		return nil
+	}
+
 	err = v.SetValue(aux.Value)
 	return
+}
+
+func (v *Variable) optionValues() string {
+	values := make([]string, len(v.Options))
+	for i, o := range v.Options {
+		values[i] = fmt.Sprintf("%v", o.Value)
+	}
+	return strings.Join(values, ", ")
 }

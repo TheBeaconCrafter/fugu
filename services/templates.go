@@ -54,28 +54,38 @@ func (t *Template) GetAllFromRepo(repoId uint) ([]*models.Template, error) {
 	var err error
 
 	if repoId == localRepo.ID {
-		err = t.DB.Find(&templates).Error
+		//read the raw rows so one template that no longer decodes doesn't fail the whole list
+		//(models.Template decodes its JSON in AfterFind, which would fail the whole Find)
+		var rows []struct {
+			Name     string
+			RawValue string
+		}
+		err = t.DB.Model(&models.Template{}).Select("name", "raw_value").Find(&rows).Error
 		if err != nil {
 			return nil, err
 		}
 
 		//because we don't want to return a ton of data, we'll only return a few select fields
-		replacement := make([]*models.Template, len(templates))
+		templates = make([]*models.Template, len(rows))
 
-		for k, v := range templates {
-			replacement[k] = &models.Template{
+		for k, v := range rows {
+			var server pufferpanel.Server
+			if err := json.NewDecoder(strings.NewReader(v.RawValue)).Decode(&server); err != nil {
+				logging.Error.Printf("Error reading local template %s: %s", v.Name, err.Error())
+				templates[k] = &models.Template{Name: v.Name, Server: pufferpanel.Server{Display: v.Name}}
+				continue
+			}
+			templates[k] = &models.Template{
 				Name: v.Name,
 				Server: pufferpanel.Server{
-					Display:               v.Server.Display,
-					Type:                  v.Server.Type,
-					Environment:           v.Server.Environment,
-					SupportedEnvironments: v.Server.SupportedEnvironments,
-					Requirements:          v.Server.Requirements,
+					Display:               server.Display,
+					Type:                  server.Type,
+					Environment:           server.Environment,
+					SupportedEnvironments: server.SupportedEnvironments,
+					Requirements:          server.Requirements,
 				},
 			}
 		}
-
-		templates = replacement
 	} else {
 		repoDb := &models.TemplateRepo{
 			ID: repoId,
