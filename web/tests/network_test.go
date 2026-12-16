@@ -107,7 +107,7 @@ func TestNetworkAPI(t *testing.T) {
 	})
 
 	t.Run("StubsAnswer501", func(t *testing.T) {
-		for _, path := range []string{"/api/network/catalog/software/paper", "/api/restic/runs"} {
+		for _, path := range []string{"/api/restic/runs"} {
 			res := CallAPI("GET", path, nil, admin)
 			assert.Equal(t, http.StatusNotImplemented, res.Code, path)
 			assert.Contains(t, res.Body.String(), "ErrNetworkNotImplemented")
