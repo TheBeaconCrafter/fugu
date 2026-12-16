@@ -91,6 +91,52 @@ func TestRedactRejectsBrokenYAML(t *testing.T) {
 	}
 }
 
+func TestRedactAliasesMergesAndRestoreGuards(t *testing.T) {
+	// 1. Secret via !!merge must be redacted
+	merged := "defaults: &db\n  password: \"merge-secret\"\ndatabase:\n  <<: *db\n  host: db.internal\n"
+	red, keys, err := RedactConfig("config.yml", []byte(merged))
+	if err != nil {
+		t.Fatalf("redact merged: %v", err)
+	}
+	if strings.Contains(string(red), "merge-secret") {
+		t.Fatalf("merge secret leaked:\n%s", red)
+	}
+	if len(keys) != 1 || keys[0] != "database.password" {
+		t.Fatalf("unexpected keys: %v", keys)
+	}
+
+	// 2. Anchored secret scalar fails closed rather than leaking
+	aliased := "x: &pw \"alias-secret\"\ndatabase:\n  password: *pw\n"
+	if out, _, err := RedactConfig("config.yml", []byte(aliased)); err == nil || strings.Contains(string(out), "alias-secret") {
+		t.Fatalf("anchored secret must fail closed, got err=%v out=%s", err, out)
+	}
+
+	// 3. Flow mapping restoration with comma/brace in secret stays valid YAML (no injection)
+	origFlow := "database:\n  host: db.internal\n  password: \"a, evil: true, b}c\"\n"
+	editedFlow := "database: {host: db.internal, password: \"********\"}\n"
+	restored, err := RestoreSecrets("config.yml", []byte(editedFlow), []byte(origFlow))
+	if err != nil {
+		t.Fatalf("restore flow: %v", err)
+	}
+	db, err := ReadPluginDBConfig(restored)
+	if err != nil {
+		t.Fatalf("parse restored flow: %v\n%s", err, restored)
+	}
+	if db.Password != "a, evil: true, b}c" {
+		t.Fatalf("corrupted password: %q\n%s", db.Password, restored)
+	}
+
+	// 4. Changing database.host while keeping redacted password must be rejected
+	hostChanged := strings.Replace(sampleConfig, `host: "db.internal"`, `host: "attacker.example"`, 1)
+	redHostChanged, _, err := RedactConfig("config.yml", []byte(hostChanged))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RestoreSecrets("config.yml", redHostChanged, []byte(sampleConfig)); err == nil {
+		t.Fatal("changing database.host while keeping redacted password must fail")
+	}
+}
+
 func TestValidateConfig(t *testing.T) {
 	tests := []struct {
 		name, file, content string
