@@ -1889,6 +1889,7 @@ so the `network.*` family shows up there by itself.
 | `network.secret.set` / `.delete` | `network.secret` name | none (never the value) |
 | `network.artifact.upload` / `.delete` | `network.artifact` sha256 | `fileName`, `version`, `source` |
 | `network.node.addresses` | `node` id | `addresses` |
+| `network.pluginmapping.set` / `.delete` | `network.plugin` descriptor id | `platform`; set: `source`, `id`, `asset`, `prerelease` |
 | `network.declarative.apply` | `network` | `planHash`, `skipFiles` |
 | `network.autoupdate.run` | `network.job` id | system: `automatic`, `jobId`, `summary` (or `error`) |
 

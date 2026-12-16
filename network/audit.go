@@ -50,6 +50,9 @@ const (
 
 	AuditNodeAddresses = "network.node.addresses"
 
+	AuditPluginMappingSet    = "network.pluginmapping.set"
+	AuditPluginMappingDelete = "network.pluginmapping.delete"
+
 	AuditDeclarativeApply = "network.declarative.apply"
 
 	AuditAutoUpdateRun = "network.autoupdate.run"
@@ -65,6 +68,7 @@ const (
 	AuditTargetConfigSet = "network.configset"
 	AuditTargetSecret    = "network.secret"
 	AuditTargetArtifact  = "network.artifact"
+	AuditTargetPlugin    = "network.plugin"
 	AuditTargetNetwork   = "network"
 )
 
