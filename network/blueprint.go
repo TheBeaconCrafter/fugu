@@ -92,10 +92,10 @@ type BlueprintProxy struct {
 
 // Access modes of new servers.
 const (
-	AccessOpen       = "open"
-	AccessPermission = "permission"
-	AccessAlways     = "always"
-	AccessBlocked    = "blocked"
+	AccessOpen = "open"
+	// AccessPermission ("permission") is shared with the access rules (access.go).
+	BlueprintAccessAlways  = "always"
+	BlueprintAccessBlocked = "blocked"
 )
 
 // BlueprintAccess is the access rule of new servers (BeaconLabs server guard + LuckPerms).
@@ -246,7 +246,7 @@ func (s *BlueprintSpec) Validate() error {
 		}
 	}
 	switch s.Access.Mode {
-	case "", AccessOpen, AccessPermission, AccessAlways, AccessBlocked:
+	case "", AccessOpen, AccessPermission, BlueprintAccessAlways, BlueprintAccessBlocked:
 	default:
 		return Invalid("access mode must be open, permission, always or blocked")
 	}

@@ -166,7 +166,7 @@ type configUndoFile struct {
 	AfterHash string `json:"afterHash"`
 }
 
-func stepData(step PlanStep, out any) error {
+func decodeStepData(step PlanStep, out any) error {
 	raw, err := json.Marshal(step.Data)
 	if err != nil {
 		return err
@@ -189,7 +189,7 @@ func (a configApplyAction) RunStep(ctx context.Context, env *Env, run *StepRun) 
 		return nil, err
 	}
 	var data configStepData
-	if err := stepData(run.Step, &data); err != nil {
+	if err := decodeStepData(run.Step, &data); err != nil {
 		return nil, err
 	}
 	specs := map[string]ConfigFileSpec{}

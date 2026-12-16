@@ -285,8 +285,8 @@ type FileResult struct {
 	afterRaw  []byte
 }
 
-// maxDiffText caps the before/after text a plan or preview carries.
-const maxDiffText = 256 * 1024
+// maxConfigDiffText caps the before/after text a plan or preview carries.
+const maxConfigDiffText = 256 * 1024
 
 // RenderConfigFile computes the new content of one file on a server (without writing it).
 func RenderConfigFile(ctx context.Context, env *Env, serverID string, f ConfigFileSpec, r *Renderer) FileResult {
@@ -309,7 +309,7 @@ func RenderConfigFile(ctx context.Context, env *Env, serverID string, f ConfigFi
 	}
 	res.afterRaw = after
 	res.Changed = !res.Exists || !bytes.Equal(before, after)
-	if len(before) > maxDiffText || len(after) > maxDiffText || !utf8.Valid(before) || !utf8.Valid(after) {
+	if len(before) > maxConfigDiffText || len(after) > maxConfigDiffText || !utf8.Valid(before) || !utf8.Valid(after) {
 		res.Truncated = true
 	} else {
 		res.Before = r.Redact(string(before))

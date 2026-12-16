@@ -261,50 +261,181 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 
 ## Spin-up
 
-`POST /api/network/servers` with a blueprint, a name and options. As a job:
+`POST /api/network/servers` (`network.servers.create` + `server.create`) or the
+`spinup` action through `/plan` and `/jobs` (same request, same scopes).
 
-1. Pick a node (blueprint preference, else the node with the most free memory
-   that can run the environment) and a free port in `panel.network.portRange`
-   (not used by any server definition on that node or by a proxy entry).
-2. Create a Fugu server with a generated definition: `javadl` for the Java
-   version, the software install operation (`paperdl`, `fabricdl`, `mojangdl`,
-   or `download` from a cached artifact URL served by the panel), `writefile`
-   for `eula.txt`; run command `java${javaversion} -Xmx${memory}M ... -jar
-   <jar> nogui`.
-3. Install, then write the blueprint's plugins and files (variables rendered),
-   and the proxy forwarding settings: for Velocity modern forwarding, read the
-   proxy's forwarding secret and set `config/paper-global.yml`
-   `proxies.velocity.{enabled,online-mode,secret}` and `server.properties`
-   `online-mode=false`, `server-port`, `server-ip`. For Fabric with
-   FabricProxy-Lite, its config instead.
-4. Start it and wait for the query port to answer (timeout 120 s).
-5. Register it on every proxy of the blueprint: add the entry to velocity.toml
-   `[servers]` (persists across restarts), then send
-   `labsvelocity servers register <name> <host:port>` (BeaconLabsVelocity
-   1.9.0+) so it is joinable now. Without that command the job reports
-   "joinable after the proxy restarts". Forced hosts and the `try` list are
-   written to velocity.toml and apply after a proxy restart (Velocity cannot
-   change them at runtime); the plan says so.
-6. Apply the access rule (see Access).
+```jsonc
+{
+  "name": "bedwars01",            // proxy server name, ^[a-z0-9_-]{1,64}$, also the Fugu server name
+  "display": "Bedwars 1",         // optional display name
+  "node": "eu",                   // optional node name/nickname/id; default: the node of the first proxy
+  "port": 25610,                  // optional; default: first free port (see Free ports)
+  "blueprintId": 3,               // either a blueprint ...
+  "spec": {                       // ... or an inline spec (the spec wins field by field)
+    "software": { "type": "paper", "version": "1.21.4", "build": "" },  // paper, folia, purpur, vanilla, fabric
+    "java": 21, "memory": 2048, "motd": "Bedwars", "maxPlayers": 50,
+    "plugins": [ { "sha256": "<cached artifact>" }, { "url": "https://…/x.jar", "file": "x.jar" } ],
+    "files":   [ { "path": "plugins/X/config.yml", "content": "…" } ],
+    "patches": [ { "path": "server.properties", "format": "properties", "patches": [ { "path": "pvp", "value": false } ] } ],
+    "proxies": ["na"], "access": { "mode": "permission" }, "groups": ["minigames"]
+  },
+  "proxies": ["na", "eu"],        // proxy ids, names or server ids; default: every proxy
+  "register": true,               // default true: register on the proxies
+  "try": false,                   // add to the try list
+  "forcedHosts": ["bw.example.com"],
+  "restartProxies": "none",       // none (default) | restart | when-empty: how a proxy without runtime registration picks it up
+  "access": { "mode": "permission", "permission": "beaconlabs.server.bedwars01", "groups": ["default"] },  // open | permission | default
+  "groups": ["minigames"],        // network groups to join
+  "temporary": { "minutes": 120, "until": null, "teardownWhenEmptyMinutes": 15 }
+}
+```
 
-Temporary servers get `temporaryUntil`. A panel ticker tears them down after
-the expiry (or when empty for N minutes, if set): unregister from proxies
-(`labsvelocity servers unregister <name>`, velocity.toml entry removed),
-remove access entries, stop, delete. Teardown never runs on a server the
-network did not create unless the user asks for it explicitly.
+`POST /servers` takes the same body plus `planHash` and `summary` and answers
+`202` with the job. The plan (`Sequential`) has these steps:
+
+1. **create** `<name> on <node>, port <port>`: a Fugu server owned by the user
+   who started the job, with a generated `minecraft-java` definition
+   (variables `version`, `memory`, `ip`, `port`, `javaversion`, `motd`, `eula`;
+   install `javadl`, `paperdl`/`mojangdl` (purpur and fabric: the panel
+   downloads `server.jar`), `eula.txt` and `server.properties` with
+   `online-mode=false` behind a proxy; run `java${javaversion} -Xmx…M -jar
+   server.jar nogui`; query `minecraft`). The IP is `127.0.0.1` when every
+   proxy is on the same node, else `0.0.0.0`. A network member row is added
+   (`role backend`, `createdByNetwork`, `temporaryUntil`, `blueprintId`).
+   Default Java: ≤1.16 → 8, 1.17 → 16, 1.18–1.20.4 → 17, 1.20.5–1.21.x → 21,
+   26+ → 25. Fabric needs `build` as `<loader>/<installer>`.
+2. **install** (the daemon's install, waited for).
+3. **write plugins and files** (only with plugins/files/patches): plugins come
+   from the artifact cache (`sha256`) or are fetched into it (`url`).
+4. **configure proxy forwarding** (`modern`, `legacy`, `none`): the proxy's
+   `forwarding-secret-file` is read and written to `config/paper-global.yml`
+   `proxies.velocity` (Paper keeps the keys on its first start), legacy sets
+   `settings.bungeecord` in `spigot.yml`, Fabric gets FabricProxy-Lite's toml.
+5. **start and wait until it answers** (status ping, up to 5 minutes).
+6. **register on `<proxy>`** per proxy: the `velocity.toml` `[servers]` entry
+   (plus `try` / `[forced-hosts]`) as a line-level edit that keeps comments and
+   layout (the plan shows the diff), then
+   `labsvelocity servers register <name> <host:port>` when the proxy runs
+   BeaconLabsVelocity 1.9.0+ (`runtimeRegister`) and is running. Otherwise
+   `restartProxies` decides: `none` notes "joinable after the proxy restarts",
+   `restart` restarts the proxy (stop, wait, start, wait until it answers),
+   `when-empty` waits until the proxy has no players (at most an hour) first.
+   BungeeCord/Waterfall proxies get their `config.yml` entry.
+7. **access** steps (see Access), when `access` is given.
+8. **add to groups**.
+
+Rolling back a spin-up job undoes the steps newest first: groups, access,
+unregister (runtime and velocity.toml), and finally stop and delete the server.
+
+## Free ports
+
+`GET /api/network/ports?node=<ref>&count=10` (`network.view`, count ≤ 200,
+node defaults to the node of the first proxy):
+
+```json
+{ "nodeId": 0, "nodeName": "LocalNode", "range": "25600-25799", "ports": [25600, 25601], "used": 3 }
+```
+
+A port is used when a server record on the node has it, any definition
+variable whose name contains `port` on the node has it, any proxy entry
+points at it, or a running spin-up reserved it.
+
+## Teardown
+
+Action `teardown` (`network.servers.create` + `server.delete` on top of
+`network.edit`):
+
+```json
+{ "servers": ["bedwars01"], "groups": ["minigames"], "match": { "software": ["paper"] }, "force": false }
+```
+
+Per server: runtime unregister (`labsvelocity servers unregister <name>`),
+velocity.toml entry, try and forced-hosts entries removed (diff in the plan),
+guard rule removed (and `serverguard reload`), stop (kill after 2 minutes,
+then wait until the process is gone), delete, member row and group
+membership removed. Proxies are always refused. Servers the network did not
+create are refused unless `force` is true; the plan then carries a loud
+`WARNING: this server was NOT created by the network`. Teardown cannot be
+rolled back.
+
+## Bulk power
+
+Action `power` (`network.edit`):
+
+```json
+{ "servers": ["lobby"], "groups": [], "action": "restart", "whenEmpty": true, "whenEmptyMinutes": 60,
+  "sequential": true, "delaySeconds": 30, "wait": true }
+```
+
+`action` is `start`, `stop`, `restart` or `kill`. Servers already in the
+wanted state are skipped. `restart` is stop (waiting until the process is gone,
+killing it after 2 minutes) and start, so `wait` (default: `sequential`)
+really waits for the new process to answer the status ping. `whenEmpty`
+(restart and stop) waits until the server has no players, at most
+`whenEmptyMinutes`, then goes on. `delaySeconds` (0–3600) waits between
+servers (not after the last). A rolling restart is `sequential` + `whenEmpty`
++ `delaySeconds`.
+
+## Temporary servers
+
+A ticker in the panel (started with `fugu run` when `panel.network.enable` is
+on, stopped on shutdown) checks every minute: a member with
+`temporaryUntil` in the past, or a running member that has been empty for
+`teardownWhenEmptyMinutes`, gets a `teardown` job with the summary
+`automatic teardown: …` (created by user 0). It does not start a second job
+while one for the server is pending. Empty time is counted in memory, so it
+starts again after a panel restart.
 
 ## Access (BeaconLabs server guard + LuckPerms)
 
-Per proxy server name: `always` (in `always-allowed`), `permission` (a
-`permissions:` entry, default `beaconlabs.server.<name>`), or `blocked` (not
-listed, default action BLOCK) / `open` (not listed, default action ALLOW),
-plus the LuckPerms groups that get the permission.
+`GET /api/network/access` (`network.view`):
 
-Applying writes `servers.yml` on every proxy that has BeaconLabsVelocity
-(comments kept), sends `serverguard reload` to each, and for each LuckPerms
-group runs `lpv group <group> permission set <permission> true` (or `unset`)
-on one proxy (LuckPerms storage is shared; then `lpv networksync`). The plan
-lists the file diff per proxy and the console commands.
+```jsonc
+{
+  "proxies": [ { "serverId": "a1b2", "name": "Proxy NA", "beaconlabs": true, "guardDefault": "BLOCK",
+                 "guardFile": "plugins/beaconlabsvelocity/servers.yml", "luckperms": "yaml",
+                 "luckpermsReadable": true, "notes": [], "error": "" } ],
+  "entries": [ { "name": "survival", "serverId": "c3d4",
+                 "rule": "permission",              // always-allowed | permission | default
+                 "permission": "beaconlabs.server.survival",
+                 "effective": "permission",         // what applies on the first proxy: allowed | permission | blocked
+                 "groups": ["default"], "groupsKnown": true,   // LuckPerms groups granting it (false: storage not readable)
+                 "proxies": ["a1b2"], "rules": { "e5f6": "default" } } ],  // rules: proxies that disagree
+  "notes": ["LuckPerms groups are unknown: LuckPerms uses mysql storage; …"]
+}
+```
+
+Action `access-apply` (`network.edit`):
+
+```json
+{ "entries": [ { "name": "survival", "mode": "permission", "permission": "beaconlabs.server.survival", "groups": ["default"] } ],
+  "proxies": ["na"], "luckpermsProxy": "na" }
+```
+
+`mode` is `open` (in `always-allowed`), `permission` (a `permissions:`
+entry, default permission `beaconlabs.server.<name>`) or `default` (no rule:
+the guard's `default-action` applies). One step per BeaconLabsVelocity proxy (default:
+all of them) patches `servers.yml` (comments kept; the plan shows the diff)
+and sends `serverguard reload` when the proxy runs. One LuckPerms step on
+`luckpermsProxy` (default: the first proxy with LuckPerms) runs
+`lpv group <group> permission set <permission> true` per group and
+`lpv networksync`; its undo runs `unset`. Undoing a guard step restores the
+whole previous `servers.yml`.
+
+## End-to-end test
+
+`make test-network-e2e` (or `test/e2e/network/run.sh`) builds fugu, starts
+panel + daemon in `eclipse-temurin:25-jdk`, creates a real Velocity proxy
+(`VELOCITY_VERSION`, default 4.4.1) and spins up a real Paper server
+(`PAPER_VERSION`, default 1.21.4) from fill.papermc.io through
+`POST /api/network/servers`. It checks the forwarding secret in
+`paper-global.yml`, `online-mode=false`, the velocity.toml entry, a status
+ping of the backend and through the proxy (ping passthrough after the proxy
+restart), runs a bulk restart and tears the server down again. With
+`BLV_JAR=/path/to/beaconlabsvelocity-1.9.0.jar` the proxy gets
+BeaconLabsVelocity and the server is registered at runtime instead
+(`labsvelocity servers register/list/unregister`). Needs Docker and internet
+access; takes about 1.5 minutes. `E2E_KEEP=1` keeps the container.
 
 ## Software and plugin catalog
 
@@ -764,7 +895,8 @@ Read (`network.view`):
 | GET | `/keyfiles/:serverId` | known config files on the server with editor fields (`network.edit`) |
 | GET | `/secrets` | `[{ name, updatedAt }]`, never values |
 | GET | `/declarative` | YAML export |
-| GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on |
+| GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on (see Access) |
+| GET | `/ports?node=&count=` | free ports on a node (see Free ports) |
 | GET | `/plugins` | plugin matrix: plugin id → servers with version/file |
 | GET | `/catalog/software/:type` | versions (newest first) |
 | GET | `/catalog/software/:type/:version` | builds |
@@ -807,7 +939,9 @@ While `panel.network.enable` is off every route except `/status` answers
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
 `plugin-remove`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
 `teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
-`POST /servers` (`network.servers.create` + `server.create`).
+`POST /servers` (`network.servers.create` + `server.create`); the `spinup`
+and `teardown` actions need those scopes through `/plan` and `/jobs` too
+(`teardown`: `network.servers.create` + `server.delete`).
 
 Restic (`backups.restic`): `GET/POST/PUT/DELETE /api/restic/profiles[/:id]`,
 `POST /api/restic/profiles/:id/run`, `GET /api/restic/runs[/:id]`,
