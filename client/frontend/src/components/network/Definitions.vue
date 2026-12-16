@@ -1,7 +1,7 @@
 <script setup>
 import { inject, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { diff, split, valid } from '@/utils/network'
+import { diff, split, appendPatch } from '@/utils/network'
 import Btn from '@/components/ui/Btn.vue'
 import Ace from '@/components/ui/Ace.vue'
 import SelectorPicker from './SelectorPicker.vue'
@@ -41,6 +41,11 @@ onMounted(() => {
       })
   } else load()
 })
+function lastBackup(r) {
+  const date =
+    r.lastBackup || history.value?.find((j) => j.serverId === r.serverId && j.status === 'success')?.finishedAt
+  return date ? new Date(date).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—'
+}
 function download() {
   const a = document.createElement('a')
   a.download = 'fugu-network.yaml'
@@ -66,7 +71,7 @@ function open(item) {
                 groups: [],
                 temporary: { minutes: 0 }
               }
-            : { targets: { servers: ids.value }, vars: {} })
+            : { selector: { servers: ids.value }, vars: {}, serverVars: {} })
         }
     draft.value = data
     text.value = JSON.stringify(
@@ -83,7 +88,8 @@ function open(item) {
 function save() {
   run(async () => {
     const { id, name, description } = draft.value
-    const data = { name, description, spec: JSON.parse(text.value) }
+    const spec = JSON.parse(text.value)
+    const data = blueprint ? { name, description, spec } : { ...spec, name, description }
     preview(name, data, async () => {
       if (blueprint) await (id ? net.updateBlueprint(id, data) : net.createBlueprint(data))
       else await (id ? net.updateConfigSet(id, data) : net.createConfigSet(data))
@@ -95,11 +101,7 @@ function save() {
 function patch(path, key, value) {
   run(async () => {
     const spec = JSON.parse(text.value)
-    spec.files ??= []
-    if (blueprint) {
-      spec.patches ??= []
-      spec.patches.push({ path, patches: [{ op: 'set', path: key, value }] })
-    } else spec.files.push({ path, patch: { set: { [key]: value } } })
+    if (!appendPatch(spec, blueprint, path, key, value)) throw new Error(l('patchConflict'))
     text.value = JSON.stringify(spec, null, 2)
   })
 }
@@ -172,11 +174,7 @@ function render(id) {
           <tr v-for="r in rows" :key="r.serverId">
             <td>{{ r.name }}</td>
             <td>
-              {{
-                r.lastBackup ||
-                history.find((j) => j.serverId === r.serverId && j.status === 'success')?.finishedAt ||
-                '—'
-              }}
+              {{ lastBackup(r) }}
             </td>
             <td>
               <button v-if="edit" class="link" @click="plan('backup', { selector: { servers: [r.serverId] } })">
@@ -208,7 +206,7 @@ function render(id) {
         <div v-if="!blueprint" class="bar">
           <Btn @click="render(b.id)">{{ l('preview') }}</Btn><Btn
             v-if="edit"
-            @click="plan('config-apply', { configSetId: b.id, selector: ids.length ? { servers: ids } : undefined })"
+            @click="plan('config-apply', { configSet: String(b.id), selector: ids.length ? { servers: ids } : undefined })"
             >{{ l('review') }}</Btn
           >
         </div>
@@ -218,6 +216,8 @@ function render(id) {
     <section v-for="s in rendered" :key="s.serverId" class="box">
       <h3>{{ name(s.serverId) }}</h3>
       <div v-for="f in s.files" :key="f.path">
+        <p v-if="f.error">{{ f.error }}</p>
+        <small v-if="f.truncated">{{ l('truncated') }}</small>
         {{ f.path }}
         <pre>{{ diff(f) }}</pre>
       </div>
@@ -236,7 +236,9 @@ function render(id) {
           "
           >{{ l('import') }}</Btn
         >
-        <Btn v-if="edit" :disabled="!valid(draft.name)" @click="save">{{ l('review') }}</Btn>
+        <Btn v-if="edit" :disabled="!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(draft.name)" @click="save">{{
+          l('review')
+        }}</Btn>
       </div>
       <p>
         {{ l('variables') }} <code>{{ variable }}</code> · <code>{{ secret }}</code>

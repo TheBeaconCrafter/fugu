@@ -115,5 +115,6 @@
   "rclone": "rclone config (write only)",
   "history": "Run history",
   "default": "Default",
-  "open": "Open"
+  "open": "Open",
+  "patchConflict": "This file already has a template or raw content. Edit it directly or remove it before adding patches."
 }

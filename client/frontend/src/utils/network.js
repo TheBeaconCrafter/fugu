@@ -131,3 +131,15 @@ export function spinRequest(f, temporary) {
 export function accessRequest({ name, rule, permission, groups, proxies }) {
   return { entries: [{ name, mode: rule, permission, groups }], proxies }
 }
+
+export function appendPatch(spec, blueprint, path, key, value) {
+  const list = blueprint ? (spec.patches ??= []) : (spec.files ??= [])
+  let file = list.find((f) => f.path === path)
+  if (!file) {
+    file = { path, patches: [] }
+    list.push(file)
+  }
+  if (!Array.isArray(file.patches)) return false
+  file.patches.push({ op: 'set', path: key, value })
+  return true
+}

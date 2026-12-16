@@ -105,3 +105,12 @@ it('nests software and lifetime and sends only the edited access entry', async (
     proxies: ['eu']
   })
 })
+it('combines patches for one file and preserves templates', async () => {
+  const { appendPatch } = await import('./network')
+  const spec = { files: [{ path: 'keep.yml', template: 'hello' }] }
+  expect(appendPatch(spec, false, 'keep.yml', 'key', 'value')).toBe(false)
+  for (const key of ['motd', 'online-mode'])
+    expect(appendPatch(spec, false, 'server.properties', key, 'value')).toBe(true)
+  expect(spec.files).toHaveLength(2)
+  expect(spec.files[1].patches).toHaveLength(2)
+})
