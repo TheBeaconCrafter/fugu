@@ -49,8 +49,14 @@ Everything is additive (AGENTS.md section 3):
 | `panel.network.artifactsFolder` | `"network-artifacts"` | Folder of the jar cache; relative paths resolve against `daemon.data.root`. |
 | `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
 
-All four are panel settings (settings UI group "Minecraft network"). The
-feature flag the frontend checks is `network` (`/api/config` → `features`).
+Turn it on in **Settings → Integrations → Minecraft network** ("Show the
+Network screen"), or set the key in `config.json` / `FUGU_PANEL_NETWORK_ENABLE`.
+`enable`, `portRange`, `artifactCacheMB` and `jobConcurrency` are panel
+settings in that section (backend group `network`); `artifactsFolder` is only
+set in `config.json`. Saving the toggle updates the sidebar without a reload.
+With the screen on, BeaconLabs moves from the sidebar into the network's own
+navigation. The feature flag the frontend checks is `network` (`/api/config` →
+`features`).
 
 Scopes (global, non-server):
 

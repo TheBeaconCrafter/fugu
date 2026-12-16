@@ -18,6 +18,7 @@ import SettingField from '@/components/settings/SettingField.vue'
 import SettingsSection from '@/components/settings/SettingsSection.vue'
 import UnsavedBar from '@/components/settings/UnsavedBar.vue'
 import BeaconLabsSettings from './settings/BeaconLabsSettings.vue'
+import { refreshFeatureFlags } from '@/plugins/featureFlags'
 import { locales } from '@/plugins/i18n.js'
 import { createDirtyRegistry } from '@/utils/dirtyRegistry.js'
 import {
@@ -39,6 +40,7 @@ import {
 
 const THEME_KEY = 'panel.settings.defaultTheme'
 const THEME_SETTINGS_KEY = 'panel.settings.themeSettings'
+const NETWORK_ENABLE_KEY = 'panel.network.enable'
 const MASTER_URL_KEY = 'panel.settings.masterUrl'
 const LOCALE_KEY = 'panel.settings.defaultLocale'
 
@@ -240,6 +242,8 @@ async function savePanelSettings() {
     appliedPanelIcon.value = iconDraft.value
     themeApi.updateDefaults(draft[THEME_KEY], draft[THEME_SETTINGS_KEY])
   }
+  // the sidebar shows or hides "Network" without a reload
+  if (NETWORK_ENABLE_KEY in payload) refreshFeatureFlags(api)
   initial.value = copyValues(draft)
   for (const s of schema.value.settings) {
     if (s.secret && payload[s.key] !== undefined) s.hasValue = payload[s.key] !== ''

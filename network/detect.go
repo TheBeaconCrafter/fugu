@@ -358,6 +358,7 @@ type cachedDetection struct {
 // InvalidateDetection drops cached detections (all when no id is given). Jobs that change software or
 // plugins call it.
 func InvalidateDetection(serverIDs ...string) {
+	InvalidateInventory()
 	detectMu.Lock()
 	defer detectMu.Unlock()
 	if len(serverIDs) == 0 {

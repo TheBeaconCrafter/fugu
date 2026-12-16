@@ -370,6 +370,8 @@ func netPutKeyFile(c *gin.Context) {
 	if netConfigError(c, err) {
 		return
 	}
+	// the file may be what detection or the proxy view reads
+	network.InvalidateDetection(id)
 	c.JSON(http.StatusOK, v)
 }
 
