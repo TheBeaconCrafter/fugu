@@ -13,6 +13,8 @@ import { AuditApi } from './audit'
 import { BeaconLabsApi } from './beaconlabs'
 import { BackupApi } from './backups'
 import { StatusApi } from './status'
+import { NetworkApi } from './network'
+import { ResticApi } from './restic'
 
 export class ApiClient {
   _axios = null
@@ -29,6 +31,8 @@ export class ApiClient {
   audit = null
   backup = null
   status = null
+  network = null
+  restic = null
 
   constructor(
     host,
@@ -52,6 +56,8 @@ export class ApiClient {
     this.beaconlabs = new BeaconLabsApi(this)
     this.backup = new BackupApi(this)
     this.status = new StatusApi(this)
+    this.network = new NetworkApi(this)
+    this.restic = new ResticApi(this)
   }
 
   _handleError(e) {

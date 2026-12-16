@@ -269,6 +269,8 @@ envelope `{"error": {"msg", "code", "metadata"}}`.
 | POST | `/api/automations` | `automations.edit` | `AutomationInput` | `200 Automation` (the caller becomes the owner) |
 | GET | `/api/automations/schema` | `automations.view` | none | `200 AutomationSchema` |
 | GET | `/api/automations/templates` | `automations.view` | none | `200 AutomationTemplate[]` |
+| GET | `/api/automations/export?ids&download` | `automations.view` | none | `200` YAML `AutomationList` (`application/yaml`); `404` for an unknown or invisible id |
+| POST | `/api/automations/import` | `automations.edit` | `{yaml, dryRun?}` | `200 {dryRun, items: [{name, action, id?, notes?}]}`; `400 ErrAutomationInvalid` |
 | GET | `/api/automations/runs?page&limit&status` | `automations.view` | none | `200 {runs, paging}` (all visible automations) |
 | GET | `/api/automations/runs/:runId` | `automations.view` | none | `200 AutomationRunDetail` |
 | POST | `/api/automations/runs/:runId/cancel` | `automations.run` | none | `204`; `409 ErrRunNotActive` if the run is not active |
@@ -286,7 +288,71 @@ envelope `{"error": {"msg", "code", "metadata"}}`.
 JS client (`api.automation`): `list()`, `get(id)`, `create(input)`,
 `update(id, input)`, `delete(id)`, `getSchema()`, `getTemplates()`,
 `run(id, {servers, variables})`, `listRuns(id, page, limit, status)`,
-`listAllRuns(page, limit, status)`, `getRun(runId)` and `cancelRun(runId)`.
+`listAllRuns(page, limit, status)`, `getRun(runId)`, `cancelRun(runId)`,
+`exportYaml(ids?)` (text) and `importYaml(yaml, dryRun)`. `importYaml` throws
+400 answers as the raw axios error, without the global error toast.
+
+## Export and import
+
+`GET /api/automations/export?ids=1,2` writes the automations as YAML. All
+visible automations are written when `ids` is empty, and `?download` adds a
+`Content-Disposition`. The format is Fugu's own, not part of the
+PufferPanel API:
+
+```yaml
+apiVersion: fugu.automations/v1
+kind: AutomationList
+items:
+  - name: Nightly restart
+    description: restarts at 4
+    enabled: true
+    triggers:
+      - { type: cron, cron: 0 4 * * *, timezone: Europe/Berlin }
+    targets:
+      servers:
+        - { id: a1b75380, name: Lobby }   # id plus name
+      nodes: [0]
+      types: [minecraft-java]
+    steps:
+      - type: runAutomation
+        automation: Warn players          # nested automation by name, not automationId
+        params: { target: current }
+      - { type: wait, params: { duration: 30s } }
+    options: { targetMode: parallel, maxParallel: 3 }
+    variables: { minutes: "5" }
+```
+
+A `runAutomation` step that points to an automation the user cannot see
+keeps its bare `params.automationId`. A server the user cannot see is
+exported without its name.
+
+`POST /api/automations/import` takes `{ "yaml": "...", "dryRun": true }`:
+
+- Parsing is strict: the `apiVersion` and `kind` above, no unknown fields,
+  one document, at most 200 items and 2 MB, and unique names.
+- Each item is matched by name among the automations the caller can see.
+  One match is updated (`update`, or `unchanged` when nothing differs) and
+  the caller becomes its owner. No match is created (`create`). Two
+  visible automations with that name are an error.
+- Target servers are matched by `id`. If the caller cannot see that id,
+  the server is matched by `name`, which must name exactly one server the
+  caller can see. The item then gets a note.
+- `automation:` in a `runAutomation` step names an automation from the same
+  file or an existing visible one. Items are imported in dependency order,
+  and a cycle within the file is an error.
+- Every item goes through the same validation and permission checks as
+  `POST /api/automations`. Error fields are prefixed with the item
+  (`items[1].triggers[0].cron`).
+- The import runs in one transaction: one bad item saves nothing. A dry run
+  goes through every step and then rolls back, so it reports exactly what a
+  real import would do. Created items have no `id` in a dry run.
+
+In the UI, the automations list has **Export**, which downloads the list
+(only the search matches while searching), and **Import** (with
+`automations.edit`). Import opens a dialog: paste or choose a file, then
+**Check** runs the dry run and shows each automation as New, Update or
+Unchanged with its notes. **Import** then applies it. Errors appear in the
+dialog with the field the server named.
 
 ## UX notes for the UI
 
@@ -326,7 +392,7 @@ The frontend implements the notes above:
 
 | Route | View | What it does |
 | --- | --- | --- |
-| `/automations` | `views/AutomationList.vue` | Automations table (on/off switch with `automations.edit`, run now with `automations.run`), "Run history" tab with the global feed, "New automation" with the templates. |
+| `/automations` | `views/AutomationList.vue` | Automations table (on/off switch with `automations.edit`, run now with `automations.run`), "Run history" tab with the global feed, "New automation" with the templates, Export and Import (`components/automation/ImportDialog.vue`). |
 | `/automations/new?template=<key>` | `views/AutomationEdit.vue` | Editor, optionally prefilled from a template. |
 | `/automations/view/:id` | `views/AutomationView.vue` | Overview, step outline and the automation's run history. |
 | `/automations/edit/:id` | `views/AutomationEdit.vue` | Editor with delete. |
@@ -334,5 +400,6 @@ The frontend implements the notes above:
 
 Pure logic lives in `utils/automations.js` (editor state <-> input, schema
 forms, targets, run status) and `utils/cron.js` (validation, description,
-next fire times), both covered by vitest.
+next fire times) and `utils/automationTransfer.js` (export file names,
+import summary and errors), all covered by vitest.
 

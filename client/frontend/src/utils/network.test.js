@@ -1,0 +1,274 @@
+import { expect, it, vi } from 'vitest'
+import {
+  splitPlan,
+  transition,
+  changeIcon,
+  isRollbackCopy,
+  uniformPlan,
+  sentence,
+  matchVersion,
+  versionLines,
+  pluginRow,
+  inventoryGroups,
+  resolve,
+  filterRows,
+  diff,
+  groupSteps,
+  active,
+  poll,
+  valid,
+  visiblePages,
+  legacyTarget
+} from './network'
+import { sidebarContextFor } from './contextNav'
+const rows = [
+  {
+    serverId: 'b',
+    name: 'Lobby 10',
+    proxyName: 'hub',
+    groups: ['eu'],
+    software: 'paper',
+    role: 'backend',
+    nodeId: 2,
+    players: 10,
+    running: true
+  },
+  {
+    serverId: 'a',
+    name: 'Lobby 2',
+    proxyName: 'two',
+    groups: ['na'],
+    software: 'forge',
+    role: 'backend',
+    players: 2,
+    running: false
+  }
+]
+it('unions explicit and group members before filtering and deduplicating', () => {
+  expect(resolve(rows, {})).toEqual([])
+  expect(
+    resolve(rows, {
+      servers: ['a', 'b'],
+      groups: ['eu'],
+      match: { name: 'H?b', node: ['2'], software: ['Paper'] }
+    })
+  ).toEqual(['b'])
+  expect(resolve(rows, { match: { name: 'lobby*', role: ['backend'] } })).toEqual(['a', 'b'])
+  expect(resolve(rows, { groups: ['na'], match: { software: ['paper'] } })).toEqual([])
+})
+it('filters by state, group and text and sorts numerically', () => {
+  expect(filterRows(rows, { running: 'false', search: 'TWO', groups: 'na' })).toEqual([rows[1]])
+  expect(filterRows(rows, {})).toEqual([rows[1], rows[0]])
+  expect(filterRows(rows, {}, 'players', -1)).toEqual(rows)
+})
+it('groups steps and omits shared diff context', () => {
+  expect(groupSteps([rows[0], ...rows]).b).toHaveLength(2)
+  expect(diff({ before: 'one\nold\nend', after: 'one\nnew\nend' })).toBe('- old\n+ new')
+  expect(diff({ before: 'same', after: 'same' })).toBe('')
+})
+it('polls until terminal and cancels outstanding timers', async () => {
+  vi.useFakeTimers()
+  try {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'pending' })
+      .mockResolvedValueOnce({ status: 'running' })
+      .mockResolvedValue({ status: 'partial' })
+    poll(load, active, vi.fn())
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(load).toHaveBeenCalledTimes(3)
+    const stop = poll(load, () => true, vi.fn())
+    stop()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(load).toHaveBeenCalledTimes(4)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('gates network pages and preserves BeaconLabs links', () => {
+  const flags = { network: true, beaconlabs: true }
+  expect(visiblePages(flags, () => true)).toHaveLength(12)
+  expect(visiblePages(flags, (s) => s === 'network.view')).not.toContain('spinup')
+  expect(visiblePages(flags, (s) => s === 'network.view')).not.toContain('beaconlabs')
+  expect(visiblePages(flags, () => false)).toEqual([])
+  expect(visiblePages({}, () => true)).toEqual([])
+  expect(sidebarContextFor({ name: 'Network' })).toBe('network')
+  const to = { params: { tab: 'players' }, query: { proxy: 'na' }, hash: '#a' }
+  expect(legacyTarget(to, flags)).toEqual({
+    path: '/network/beaconlabs',
+    query: { tab: 'players', proxy: 'na' },
+    hash: '#a'
+  })
+  expect(legacyTarget(to, { beaconlabs: true })).toBeUndefined()
+})
+it('accepts automatic or valid ports and lowercase server names only', () => {
+  for (const port of [undefined, '', 1, 65535]) expect(valid('eu_1-2', port)).toBe(true)
+  for (const port of [0, -1, 65536, 1.1]) expect(valid('a', port)).toBe(false)
+  for (const name of ['', 'Lobby', 'a b', 'a/b']) expect(valid(name)).toBe(false)
+})
+it('nests software and lifetime and sends only the edited access entry', async () => {
+  const { spinRequest, accessRequest } = await import('./network')
+  const data = spinRequest(
+    {
+      name: 'new',
+      nodeId: 2,
+      software: 'paper',
+      version: '1.21',
+      proxies: [],
+      groups: [],
+      durationMinutes: 60,
+      access: { mode: 'open' }
+    },
+    true
+  )
+  expect(data.spec.software.type).toBe('paper')
+  expect(data.node).toBe('2')
+  expect(data.temporary.minutes).toBe(60)
+  expect(accessRequest({ name: 'new', rule: 'open', proxies: ['eu'] })).toEqual({
+    entries: [{ name: 'new', mode: 'open' }],
+    proxies: ['eu']
+  })
+})
+it('combines patches for one file and preserves templates', async () => {
+  const { appendPatch } = await import('./network')
+  const spec = { files: [{ path: 'keep.yml', template: 'hello' }] }
+  expect(appendPatch(spec, false, 'keep.yml', 'key', 'value')).toBe(false)
+  for (const key of ['motd', 'online-mode'])
+    expect(appendPatch(spec, false, 'server.properties', key, 'value')).toBe(true)
+  expect(spec.files).toHaveLength(2)
+  expect(spec.files[1].patches).toHaveLength(2)
+})
+
+it('adds blueprint patches to spec.config', async () => {
+  const { appendPatch } = await import('./network')
+  const spec = { software: { type: 'paper' } }
+  expect(appendPatch(spec, true, 'server.properties', 'motd', '{{ .Server.Name }}')).toBe(true)
+  expect(spec.config).toEqual([{ path: 'server.properties', patches: [{ op: 'set', path: 'motd', value: '{{ .Server.Name }}' }] }])
+  expect(spec.patches).toBeUndefined()
+})
+
+it('indexes plugin installs by member', () => {
+  const install = { serverId: 'a', version: '2' }
+  expect(pluginRow({ installs: [install] }).servers).toEqual({ a: install })
+})
+it('shows shared backends under each proxy and preserves unassigned rows', () => {
+  const shared = { onProxies: ['na', 'eu'] }
+  expect(inventoryGroups([shared, {}], 'onProxies')).toEqual([
+    ['na', [shared]],
+    ['eu', [shared]],
+    ['', [{}]]
+  ])
+})
+
+it.each([
+  ['26.2', '26.2', true],
+  ['26.2', '26.2.1', true],
+  ['26.2', '26.20', false],
+  ['26.2', '26.3', false],
+  ['26', '26.3.1', true],
+  ['1.21', '1.21.4', true],
+  ['1.21.4', '1.21.4', true],
+  ['1.21.4', '1.21.40', false],
+  ['1.21.x', '1.21.11', true],
+  ['1.21.*', '1.20.1', false],
+  ['26.0+', '26.0', true],
+  ['26.0+', '26.3', true],
+  ['26.0+', '1.21.4', false],
+  ['26.0+', '26.1-rc1', true],
+  ['>=26.0', '26.2', true],
+  ['>=26.0', '1.21.11', false],
+  ['>=26.0', '26.1-snapshot-2', true],
+  ['>=1.21, <26', '1.21.4', true],
+  ['>=1.21, <26', '26.1', false],
+  ['<26.2', '26.1.3', true],
+  ['!=26.2', '26.3', true],
+  ['26.0 - 26.2', '26.2.3', true],
+  ['26.0 - 26.2', '26.3', false],
+  ['26.0 - 26.2', '25.9', false],
+  ['26.0 - 26.2', '26.1', true],
+  [' 26.2 ', '26.2.1', true],
+  ['26.0+', '', false],
+  ['>=1', '', false],
+  ['26.2', 'b3eebddf', false],
+  ['latest', '26.2', false],
+  ['>=foo', '26.2', false],
+  ['', '26.2', false]
+])('matches %s against %s', (expr, version, expected) => {
+  expect(matchVersion(expr, version)).toBe(expected)
+})
+
+it('groups patches by software and intersects version alternatives with explicit targets', () => {
+  const rows = ['26.2', '26.2.1', '1.21.4', '26.3', ''].map((version, i) => ({
+    serverId: String(i),
+    software: i === 3 ? 'fabric' : 'paper',
+    version,
+    name: 'test'
+  }))
+  expect(versionLines(rows)[0].lines).toEqual([
+    ['1.21', 1],
+    ['26.2', 2]
+  ])
+  expect(resolve(rows, { match: { version: ['26.0+'] } })).toEqual(['0', '1', '3'])
+  expect(
+    resolve(rows, {
+      servers: ['1', '2', '3'],
+      match: { software: ['paper'], version: ['26.2', '1.21.x'] }
+    })
+  ).toEqual(['1', '2'])
+})
+
+it('splits a plan into changed and skipped servers', () => {
+  const { changed, skipped } = splitPlan([
+    { serverId: 'a', name: 'Lobby', changes: [{ kind: 'backup' }, { kind: 'jar' }], notes: ['n1'] },
+    { serverId: 'b', name: 'Proxy', skip: true, notes: ['proxies do not take paper'], changes: [] },
+    { serverId: 'c', changes: [{ kind: 'jar' }] }
+  ])
+  expect(changed.map((s) => s.name)).toEqual(['Lobby', 'c'])
+  expect(changed[0].changes.map((c) => c.kind)).toEqual(['backup', 'jar'])
+  expect(skipped).toEqual([{ serverId: 'b', name: 'Proxy', changes: [], notes: ['proxies do not take paper'], commands: [] }])
+  expect(splitPlan(undefined)).toEqual({ changed: [], skipped: [] })
+})
+
+it('reads transitions and change kinds', () => {
+  expect(transition('paper 26.0 → paper 26.3')).toEqual({ from: 'paper 26.0', to: 'paper 26.3' })
+  expect(transition('variable version: 26.0 -> 26.3')).toEqual({ from: 'variable version: 26.0', to: '26.3' })
+  expect(transition('back up the server first')).toBeNull()
+  expect(changeIcon('backup')).toBe('backup')
+  expect(changeIcon('something-new')).toBe('edit')
+  expect(isRollbackCopy({ kind: 'file', path: '.fugu/previous/<time>/server.jar' })).toBe(true)
+  expect(isRollbackCopy({ kind: 'file', path: 'server.properties' })).toBe(false)
+})
+
+it('collapses a bulk plan where every server does the same', () => {
+  const step = (id, from) => ({
+    serverId: id,
+    name: id.toUpperCase(),
+    notes: id === 'b' ? ['low confidence'] : [],
+    changes: [
+      { kind: 'backup', summary: 'back up the server first (kept on the node)' },
+      { kind: 'jar', path: 'server.jar', summary: `paper ${from} → paper 26.3` },
+      { kind: 'file', path: '.fugu/previous/<time>/server.jar', summary: 'kept' },
+      { kind: 'definition', summary: `variable version: ${from} → 26.3` }
+    ]
+  })
+  const u = uniformPlan([step('a', '26.0'), step('b', '26.2')])
+  expect(u.steps.map((s) => [s.kind, s.summary !== null])).toEqual([
+    ['backup', true],
+    ['jar', false],
+    ['file', true],
+    ['definition', false]
+  ])
+  expect(u.steps[2].rollback).toBe(true)
+  expect(u.varyIndex).toBe(1)
+  expect(u.to).toBe('paper 26.3')
+  expect(u.rows).toEqual([
+    { serverId: 'a', name: 'A', notes: [], from: 'paper 26.0', to: '' },
+    { serverId: 'b', name: 'B', notes: ['low confidence'], from: 'paper 26.2', to: '' }
+  ])
+  // different kinds of changes, or a single server: shown per server
+  const other = step('c', '26.1')
+  other.changes = other.changes.slice(1)
+  expect(uniformPlan([step('a', '26.0'), other])).toBeNull()
+  expect(uniformPlan([step('a', '26.0')])).toBeNull()
+  expect(sentence('back up')).toBe('Back up')
+})

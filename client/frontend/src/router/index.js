@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { featureFlags, refreshFeatureFlags } from '@/plugins/featureFlags'
+import { legacyTarget, visiblePages } from '@/utils/network'
 import makeRoutes from './routes'
 import defaultRoute from './defaultRoute'
 import { canOpenRoute } from '@/utils/shell'
@@ -23,7 +25,7 @@ export default function(api) {
     }
   })
 
-  router.beforeEach((to) => {
+  router.beforeEach(async (to) => {
     if (to.meta.noAuth && !to.meta.anyAuth && api.auth.isLoggedIn()) {
         return defaultRoute(api)
     }
@@ -42,6 +44,11 @@ export default function(api) {
       return defaultRoute(api)
     }
 
+    if (['Network', 'BeaconLabs'].includes(to.name)) {
+      if (!featureFlags.network || to.name === 'BeaconLabs') await refreshFeatureFlags(api)
+      if (to.name === 'BeaconLabs') return legacyTarget(to, featureFlags) || true
+      if (featureFlags.network && !visiblePages(featureFlags, s => api.auth.hasScope(s)).includes(to.params.section || 'overview')) return '/network'
+    }
     return true
   })
 

@@ -116,6 +116,10 @@ var clientFiles fs.ReadFileFS
 // @scope.backups.targets.edit Allows creating, editing and deleting backup targets (Fugu, admin)
 // @scope.backups.panel Allows managing, running and downloading panel backups and viewing all backup jobs (Fugu, admin)
 // @scope.status.view Allows viewing the installation status page: every node and server with usage and players (Fugu, admin)
+// @scope.network.view Allows viewing the Minecraft network screen, its inventory, plans and jobs
+// @scope.network.edit Allows editing network groups, blueprints, config sets and access, and running network jobs
+// @scope.network.servers.create Allows spinning up and tearing down network servers
+// @scope.backups.restic Allows managing restic backup profiles and runs
 func RegisterRoutes(e *gin.Engine) {
 	e.Use(func(c *gin.Context) {
 		middleware.Recover(c)

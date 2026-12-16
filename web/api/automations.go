@@ -35,6 +35,12 @@ func registerAutomations(g *gin.RouterGroup) {
 	g.Handle("GET", "/templates", middleware.RequiresPermission(scopes.ScopeAutomationsView), getAutomationTemplates)
 	g.Handle("OPTIONS", "/templates", response.CreateOptions("GET"))
 
+	g.Handle("GET", "/export", middleware.RequiresPermission(scopes.ScopeAutomationsView), exportAutomations)
+	g.Handle("OPTIONS", "/export", response.CreateOptions("GET"))
+
+	g.Handle("POST", "/import", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), importAutomations)
+	g.Handle("OPTIONS", "/import", response.CreateOptions("POST"))
+
 	g.Handle("GET", "/runs", middleware.RequiresPermission(scopes.ScopeAutomationsView), listAllAutomationRuns)
 	g.Handle("OPTIONS", "/runs", response.CreateOptions("GET"))
 

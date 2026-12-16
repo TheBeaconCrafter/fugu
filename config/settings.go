@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cast"
@@ -26,6 +27,7 @@ const (
 	SettingGroupServers    = "servers"
 	SettingGroupBackups    = "backups"
 	SettingGroupAppearance = "appearance"
+	SettingGroupNetwork    = "network"
 )
 
 // Password complexity levels for PasswordComplexity.
@@ -80,6 +82,7 @@ var settingGroups = []SettingGroup{
 	{Key: SettingGroupServers, Description: "Rules for creating servers"},
 	{Key: SettingGroupBackups, Description: "Server backup limits"},
 	{Key: SettingGroupAppearance, Description: "Look and feel options for users"},
+	{Key: SettingGroupNetwork, Description: "Minecraft network screen: proxies, groups, blueprints, upgrades and config across servers"},
 }
 
 var localePattern = regexp.MustCompile(`^[a-z]{2,3}(_([A-Z]{2}|[0-9]{3}))?$`)
@@ -115,6 +118,11 @@ var settingDefinitions = []*SettingDefinition{
 	intSetting(MaxBackupsPerServer, SettingGroupBackups, "Maximum number of backups kept per server; creating more is refused until one is deleted (0: unlimited)", between(0, 1000)),
 
 	boolSetting(AllowUserAvatars, SettingGroupAppearance, "Let users upload a profile picture; when off, everyone gets the Gravatar fallback"),
+
+	boolSetting(NetworkEnabled, SettingGroupNetwork, "Show the Minecraft network screen in the sidebar"),
+	stringSetting(NetworkPortRange, SettingGroupNetwork, "Ports new network servers may use, like 25600-25799", validateWith(validatePortRange)),
+	intSetting(NetworkArtifactCacheMB, SettingGroupNetwork, "Disk space in MB the panel may use to cache downloaded server and plugin jars", between(64, 1048576)),
+	intSetting(NetworkJobConcurrency, SettingGroupNetwork, "Servers a network job (upgrades, config, backups) works on at the same time", between(1, 64)),
 }
 
 // SettingGroups returns the groups of the settings schema, in display order.
@@ -410,4 +418,26 @@ func validateServerTypes(v interface{}) error {
 		}
 	}
 	return nil
+}
+
+// ParsePortRange parses a "low-high" port range (inclusive), like panel.network.portRange.
+func ParsePortRange(s string) (low, high int, err error) {
+	a, b, ok := strings.Cut(strings.TrimSpace(s), "-")
+	if !ok {
+		return 0, 0, errors.New("use the form low-high, like 25600-25799")
+	}
+	low, err1 := strconv.Atoi(strings.TrimSpace(a))
+	high, err2 := strconv.Atoi(strings.TrimSpace(b))
+	if err1 != nil || err2 != nil {
+		return 0, 0, errors.New("both ends must be numbers")
+	}
+	if low < 1024 || high > 65535 || low > high {
+		return 0, 0, errors.New("ports must be between 1024 and 65535 and low must not be above high")
+	}
+	return low, high, nil
+}
+
+func validatePortRange(v interface{}) error {
+	_, _, err := ParsePortRange(v.(string))
+	return err
 }

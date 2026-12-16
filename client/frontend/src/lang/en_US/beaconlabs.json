@@ -90,6 +90,8 @@
     "Database": "Plugin database",
     "Live": "Live from the proxy",
     "NoAnswer": "The proxy did not answer in time. Is it running?",
+    "LiveIdle": "Runs a read-only command on the proxy console when you ask for it.",
+    "LiveLoad": "Load: {query}",
     "Ran": "Ran",
     "OpenReports": "Open reports",
     "NoOpenReports": "No open reports",

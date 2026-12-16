@@ -398,3 +398,9 @@ func closingDoubleQuote(v string) int {
 	}
 	return -1
 }
+
+// DecodeYAML decodes plugin YAML the way SnakeYAML-based plugins read it (surrogate escapes, duplicate keys).
+// Other packages that read plugin configs (the network screen) use it so they agree with the plugin.
+func DecodeYAML(content []byte, out any) error {
+	return decodeYAML(content, out)
+}

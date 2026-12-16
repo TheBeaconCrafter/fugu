@@ -7,6 +7,8 @@ import Icon from '@/components/ui/Icon.vue'
 import RunList from '@/components/automation/RunList.vue'
 import RunDialog from '@/components/automation/RunDialog.vue'
 import NewAutomationDialog from '@/components/automation/NewAutomationDialog.vue'
+import ImportDialog from '@/components/automation/ImportDialog.vue'
+import { downloadText, exportFileName } from '@/utils/automationTransfer'
 import { targetsText, triggersText } from '@/components/automation/text'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 import { loadSchema } from '@/components/automation/lookups'
@@ -27,6 +29,8 @@ const newOpen = ref(false)
 const runTarget = ref(null)
 const runOpen = ref(false)
 const toggling = ref({})
+const importOpen = ref(false)
+const exporting = ref(false)
 let timer = null
 let unmounted = false
 
@@ -70,6 +74,19 @@ function openRun(a) {
   runOpen.value = true
 }
 
+// Export downloads the listed automations: the search result while searching, all of them otherwise.
+async function exportList() {
+  const list = query.value ? filtered.value : automations.value || []
+  if (list.length === 0) return
+  exporting.value = true
+  try {
+    const yaml = await api.automation.exportYaml(query.value ? list.map(a => a.id) : [])
+    downloadText(yaml, exportFileName(list))
+  } finally {
+    exporting.value = false
+  }
+}
+
 async function toggleEnabled(a) {
   toggling.value[a.id] = true
   try {
@@ -92,6 +109,10 @@ async function toggleEnabled(a) {
         <h1 class="page-title" v-text="t('automations.Automations')" />
       </div>
       <div class="page-actions">
+        <btn v-if="automations && automations.length" variant="text" :disabled="exporting" :tooltip="t(query ? 'automations.ExportFilteredHint' : 'automations.ExportHint')" @click="exportList()">
+          <icon :name="exporting ? 'loading' : 'download'" :spin="exporting" />{{ t('automations.Export') }}
+        </btn>
+        <btn v-if="canEdit" variant="text" @click="importOpen = true"><icon name="upload" />{{ t('automations.Import') }}</btn>
         <btn v-if="canEdit" v-hotkey="'c'" color="primary" @click="newOpen = true"><icon name="plus" />{{ t('automations.New') }}</btn>
       </div>
     </div>
@@ -186,6 +207,7 @@ async function toggleEnabled(a) {
     <run-list v-else />
 
     <new-automation-dialog v-model="newOpen" />
+    <import-dialog v-if="canEdit" v-model="importOpen" @imported="load()" />
     <run-dialog v-model="runOpen" :automation="runTarget" @started="load()" />
   </div>
 </template>

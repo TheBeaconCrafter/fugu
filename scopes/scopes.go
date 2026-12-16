@@ -110,6 +110,13 @@ var (
 
 	// Fugu: installation status page (all nodes and servers, host usage). Admin only by default.
 	ScopeStatusView = registerNonServerScope("status.view")
+
+	// Fugu: Minecraft network screen (docs/features/network.md). Admin only by default.
+	ScopeNetworkView          = registerNonServerScope("network.view")           //can you view the network screen, inventory, jobs and plans
+	ScopeNetworkEdit          = registerNonServerScope("network.edit")           //can you edit groups, blueprints, config sets and access and run network jobs
+	ScopeNetworkServersCreate = registerNonServerScope("network.servers.create") //can you spin up and tear down network servers (also needs server.create)
+	// Fugu: restic backups run by the nodes. Profiles hold repository passwords, so admin only.
+	ScopeBackupRestic = registerNonServerScope("backups.restic")
 )
 
 func (s *Scope) String() string {

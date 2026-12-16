@@ -1,0 +1,15 @@
+# BeaconLabsVelocity server guard
+# default-action: what happens to servers that are not listed below (ALLOW or BLOCK)
+default-action: BLOCK
+
+# Players can always join these servers
+always-allowed:
+  - lobby
+  - limbo
+
+# Servers that need a permission
+permissions:
+  survival: beaconlabs.server.survival   # survival needs the default group
+  creative: "beaconlabs.server.creative"
+
+block-message: "<red>You may not join this server."

@@ -1,0 +1,220 @@
+<script setup>
+import { computed, ref, provide, inject, onUnmounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { featureFlags } from '@/plugins/featureFlags'
+import { poll, active } from '@/utils/network'
+import BeaconLabs from './BeaconLabs.vue'
+import PlanReview from '@/components/network/PlanReview.vue'
+import JobProgress from '@/components/network/JobProgress.vue'
+import Inventory from '@/components/network/Inventory.vue'
+import Deployment from '@/components/network/Deployment.vue'
+import Definitions from '@/components/network/Definitions.vue'
+import Btn from '@/components/ui/Btn.vue'
+
+const api = inject('api'),
+  net = api.network,
+  has = (s) => api.auth.hasScope(s),
+  edit = has('network.edit')
+const { t } = useI18n(),
+  l = (k) => t('network.' + k)
+const route = useRoute(),
+  page = computed(() => route.params.section || 'overview')
+const overview = ref(),
+  rows = computed(() => overview.value?.members || []),
+  error = ref(''),
+  jobs = ref([]),
+  job = ref(),
+  review = ref(),
+  busy = ref(false)
+const dismissed = ref(false)
+watch(() => jobs.value.filter(active).map(j => j.id), (next, previous) => {
+  if (next.some(id => !previous.includes(id))) dismissed.value = false
+})
+const name = (id) => rows.value.find((r) => r.serverId === id)?.name || id
+function fail(e) {
+  error.value =
+    e.status === 501
+      ? l('unavailable')
+      : e.code === 'ErrNetworkDisabled'
+        ? l('disabled')
+        : e.msg || e.message || l('failed')
+}
+async function run(fn) {
+  error.value = ''
+  try {
+    return await fn()
+  } catch (e) {
+    fail(e)
+  }
+}
+const refresh = () =>
+  run(async () => {
+    overview.value = await net.getOverview()
+  })
+let stop
+watch(
+  () => featureFlags.network,
+  (enabled) => {
+    stop?.()
+    if (!enabled) return
+    refresh()
+    stop = poll(
+      () => net.getJobs({ limit: 50 }),
+      (data) => {
+        jobs.value = data || []
+        return true
+      },
+      fail,
+      5000
+    )
+  },
+  { immediate: true }
+)
+onUnmounted(() => stop?.())
+function openJob(id) {
+  job.value = id
+}
+async function plan(action, data, changed = false) {
+  if (busy.value) return
+  const request = JSON.parse(JSON.stringify(data))
+  busy.value = true
+  await run(async () => {
+    const result =
+      action === 'declarative' ? await net.planDeclarative(request.yaml) : await net.plan(action, request)
+    review.value = {
+      action,
+      request,
+      plan: result.plan || result,
+      changes: result.changes,
+      warnings: result.plan && result.warnings,
+      changed
+    }
+  })
+  busy.value = false
+}
+function preview(title, data, save) {
+  review.value = {
+    action: title,
+    plan: {
+      steps: [
+        {
+          name: title,
+          changes: [{ summary: title, after: typeof data === 'string' ? data : JSON.stringify(data, null, 2) }]
+        }
+      ]
+    },
+    save
+  }
+}
+async function confirm() {
+  if (busy.value) return
+  const { action, request, plan: proposal, save } = review.value
+  busy.value = true
+  try {
+    const result = save
+      ? await save()
+      : action === 'declarative'
+        ? await net.applyDeclarative(request.yaml, proposal.hash)
+        : await net.start(action, request, proposal.hash)
+    review.value = null
+    if (result?.id) openJob(result.id)
+    else refresh()
+  } catch (e) {
+    review.value = null
+    if (e.code === 'ErrNetworkPlanChanged' && !save) {
+      busy.value = false
+      await plan(action, request, true)
+    } else fail(e)
+  } finally {
+    busy.value = false
+  }
+}
+provide('network', {
+  api,
+  net,
+  l,
+  rows,
+  name,
+  overview,
+  run,
+  fail,
+  edit,
+  has,
+  plan,
+  preview,
+  openJob,
+  busy,
+  refresh
+})
+</script>
+<template>
+  <div class="page network">
+    <div v-if="page !== 'beaconlabs'" class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title">{{ l(page) }}</h1>
+      </div>
+      <details v-if="jobs.some(active) && !dismissed" class="tray">
+        <summary>{{ l('jobs') }} · {{ jobs.filter(active).length }}</summary>
+        <div class="box">
+          <button v-for="j in jobs.filter(active)" :key="j.id" class="link" @click="openJob(j.id)">
+            {{ j.summary || j.action }} <progress :value="j.done" :max="j.total || 1" /> {{ j.done }} /
+            {{ j.total }}
+          </button>
+          <button class="link" @click="dismissed = true">{{ l('dismiss') }}</button>
+        </div>
+      </details>
+    </div>
+    <p v-if="!featureFlags.network" class="box">{{ l('disabled') }}</p>
+    <template v-else>
+      <p v-if="error" role="status" class="box">
+        {{ error }} <Btn @click="refresh">{{ l('retry') }}</Btn>
+      </p>
+      <BeaconLabs v-if="page === 'beaconlabs'" />
+      <div v-else-if="page === 'jobs'" class="box scroll job-list">
+        <table>
+          <thead>
+            <tr>
+              <th v-for="k in ['jobs', 'status', 'created', 'progress']" :key="k">{{ l(k) }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="j in jobs" :key="j.id">
+              <td>
+                <button class="link" @click="openJob(j.id)">#{{ j.id }} · {{ j.summary || j.action }}</button>
+              </td>
+              <td>
+                <span class="chip">{{ j.status }}</span>
+              </td>
+              <td>{{ new Date(j.createdAt).toLocaleString() }}</td>
+              <td class="num"><progress :max="j.total || 1" :value="j.done" /> {{ j.done }} / {{ j.total }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="!jobs.length">{{ l('empty') }}</p>
+      </div>
+      <component
+        :is="
+          ['overview', 'servers', 'access'].includes(page)
+            ? Inventory
+            : ['plugins', 'software', 'spinup'].includes(page)
+              ? Deployment
+              : Definitions
+        "
+        v-else-if="overview"
+        :key="page"
+        :page="page"
+      />
+      <p v-else-if="!error">{{ l('loading') }}</p>
+      <JobProgress v-if="job" :id="job" :key="job" @close="job = null" />
+      <PlanReview
+        v-if="review"
+        :key="review.plan.hash"
+        :review="review"
+        @close="review = null"
+        @confirm="confirm"
+      />
+    </template>
+  </div>
+</template>
+<style lang="scss" src="../components/network/network.scss"></style>

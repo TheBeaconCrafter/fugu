@@ -24,11 +24,14 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
+	"github.com/pufferpanel/pufferpanel/v3/network"
+	resticpanel "github.com/pufferpanel/pufferpanel/v3/restic/panel"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/sftp"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/pufferpanel/pufferpanel/v3/web"
+	webdaemon "github.com/pufferpanel/pufferpanel/v3/web/daemon"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 )
@@ -152,6 +155,7 @@ func internalRun() (terminate chan bool, success bool) {
 		services.SyncLocalNodeNickname()
 
 		startBackupRunner(db)
+		startNetwork(db)
 	}
 
 	if config.DaemonEnabled.Value() {
@@ -219,6 +223,14 @@ func closePanel() {
 	logging.Debug.Printf("stopping backup jobs")
 	jobs.StopDefault()
 
+	logging.Debug.Printf("stopping network jobs")
+	network.StopDefaultTicker()
+	network.StopDefault()
+
+	logging.Debug.Printf("stopping restic runs")
+	resticpanel.StopDefault()
+	webdaemon.StopRestic()
+
 	logging.Debug.Printf("stopping database connections")
 	database.Close()
 }
@@ -241,6 +253,19 @@ func startAutomations() {
 		return
 	}
 	automations.SetDefault(e)
+}
+
+// startNetwork prepares the Minecraft network screen's job runner (docs/features/network.md). Jobs left running
+// by a previous process are marked interrupted, whether or not the screen is enabled.
+func startNetwork(db *gorm.DB) {
+	runner := network.Default(db)
+	if err := runner.MarkInterrupted(); err != nil {
+		logging.Error.Printf("network: error marking interrupted jobs: %s", err.Error())
+	}
+	// restic schedule; runs left running by the last process are followed again
+	resticpanel.Default(db).StartScheduler()
+	// tears temporary servers down; idle while the screen is disabled
+	network.StartDefaultTicker(runner, config.NetworkEnabled.Value)
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).

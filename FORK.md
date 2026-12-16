@@ -57,6 +57,8 @@ add a note saying so.
 
 ### Frontend / UI
 
+- The Minecraft network screen adds original software pictograms, grouped server inventory, proxy capacity and backend lists, and a collapsible job tray.
+
 - _Pending:_ modern UI refresh inspired by Pelican Panel.
 - File manager uploads (buttons and drag and drop) ask before replacing files
   that already exist (overwrite all, pick files, skip existing, cancel);
@@ -223,6 +225,51 @@ add a note saying so.
   the panel backup schedule with downloads, and the history of all jobs.
   Frontend only. Merged into `v3` on 2026-12-15.
 
+### Minecraft network screen (0.2.0)
+
+- New, disabled-by-default screen for Minecraft networks (`network/`,
+  `web/api/network*.go`, `views/Network.vue`, `components/network/`), turned
+  on with `panel.network.enable` (new config keys `panel.network.*`, safe
+  defaults). It has its own sidebar like a server page; the BeaconLabs page
+  moves into it. See `docs/features/network.md`.
+- Detects proxies (Velocity, BungeeCord, Waterfall) and backends (Paper,
+  Purpur, Folia, Fabric, Forge, NeoForge, vanilla, NanoLimbo) from their
+  files, follows conditional template run commands, reads proxy server lists
+  and plugin versions.
+- Jobs with a reviewed plan (plan hash), per-server locks, logs and rollback:
+  software and plugin upgrades (servers picked by group, software or version
+  expression such as `26.0+`, optional backup right before the upgrade),
+  config sets with format-preserving patches and templates, blueprints with
+  import from a server, spin-up and teardown of (temporary) servers on the
+  proxies, BeaconLabs server access and LuckPerms groups, bulk power, network
+  backups and restic, and a declarative `fugu-network.yaml` (export, plan,
+  apply).
+- New tables `network_*` (additive migrations), new global scopes
+  `network.view`, `network.edit`, `network.servers.create`. New routes under
+  `/api/network`; nothing existing changes.
+
+### Restic backups and network backups
+
+- Restic profiles per node (`restic/`, `restic/panel/`, `web/api/restic.go`):
+  repository, write-only encrypted password, rclone config and env, paths
+  checked against the servers folder or explicit allowed roots, excludes,
+  allowlisted flags, optional cron schedule and keep-last/daily/weekly/monthly
+  retention (`forget --prune`), run history with snapshot id, bytes added,
+  duration and log, cancel, and a bash script importer that parses (never runs)
+  an existing restic script. Scope `backups.restic`. See
+  `docs/features/network.md` ("Restic").
+- Daemon: new panel-token-only routes `/daemon/restic/capabilities` and
+  `/daemon/restic/runs[/:id[/cancel]]` advertised as the `fugu-restic`
+  feature; the daemon runs `restic` with the password and rclone config in the
+  environment / a 0600 temp file and keeps the last 20 runs in memory. Upstream
+  daemons are reported as unsupported (409 `ErrResticNodeUnsupported`).
+- Additive migration `fugu-restic-20261216-profile-columns` adds schedule,
+  retention, allowed roots, flags and run result columns.
+- Network actions `restic-backup` (runs profiles as a network job) and
+  `backup` (fans "back up now" out over the existing scheduled backup jobs
+  for a member selection, `network/action_backup.go`). No new `/api/network`
+  route. The JS API client gains `cancelRun` in `client/api/src/restic.js`.
+
 ### Compatibility tests
 
 - Golden files pin the route table with required scopes
@@ -303,6 +350,11 @@ add a note saying so.
   requests. `/api/users/:id/avatar` also serves the picture uploaded in the
   web UI (kept in the user settings).
 
+- Admins can change or remove another user's profile picture:
+  `POST`/`PUT`/`DELETE /api/users/:id/avatar` (`users.info.edit`, same
+  validation as the own upload, audit `user.avatar.change` /
+  `user.avatar.remove`, non-admins cannot touch admins), with a picture row
+  and cropper in the admin user editor. Additive routes only.
 ### Performance and cleanup
 
 - Static frontend assets are cached and served precompressed (`web/static.go`),
@@ -462,6 +514,11 @@ add a note saying so.
   target picker, "New from template" (e.g. "Restart with warning"), a run now
   dialog and a live run view per target server with step status and logs. Frontend
   only. Merged into `v3` on 2026-12-15.
+- YAML export and import (`GET /api/automations/export`, `POST
+  /api/automations/import` with `dryRun`, format `fugu.automations/v1`):
+  servers referenced by id plus name, nested automations by name, matched by
+  name on import, all-or-nothing in one transaction. Export and Import
+  buttons on the automations list. Additive (Fugu 0.2).
 
 ### BeaconLabs integration
 
@@ -498,6 +555,8 @@ add a note saying so.
   page shows player heads (mc-heads.net, then minotar.net, then a local
   initial), a fuller player drawer, an IP drawer, resolved names and an
   activity section on the overview. Additive only.
+- The BeaconLabs overview no longer runs a console command when it opens: the
+  live proxy numbers load only when the user clicks the load button.
 
 ### Status page
 
