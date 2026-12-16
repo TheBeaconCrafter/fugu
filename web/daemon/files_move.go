@@ -40,6 +40,7 @@ const fileActionMove = "move"
 func postFile(c *gin.Context) {
 	server := getServerFromGin(c)
 
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var req pufferpanel.FileActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.HandleError(c, pufferpanel.ErrFieldInvalid("body", err.Error()), http.StatusBadRequest)

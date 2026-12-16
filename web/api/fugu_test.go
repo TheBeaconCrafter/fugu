@@ -1,8 +1,12 @@
 package api
 
 import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/spf13/viper"
 )
@@ -64,5 +68,18 @@ func TestBuildSettingsSchemaHidesSecrets(t *testing.T) {
 		if !s.Secret && s.Key == config.CompanyName.Key() && s.Value != config.CompanyName.Value() {
 			t.Errorf("%s: value %v", s.Key, s.Value)
 		}
+	}
+}
+
+func TestBeaconLabsPutSettingsRejectsOversizedBody(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	big := append([]byte(`{"pluginDir":"`), append(bytes.Repeat([]byte("a"), 128<<10), []byte(`"}`)...)...)
+	c.Request = httptest.NewRequest(http.MethodPut, "/api/beaconlabs/settings", bytes.NewReader(big))
+	c.Request.Header.Set("Content-Type", "application/json")
+	blPutSettings(c)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for oversized BeaconLabs settings body, got %d", w.Code)
 	}
 }

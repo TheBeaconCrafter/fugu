@@ -324,6 +324,7 @@ func blGetSettings(c *gin.Context) {
 // @Router /api/beaconlabs/settings [put]
 // @Security OAuth2Application[beaconlabs.settings]
 func blPutSettings(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var u beaconlabs.SettingsUpdate
 	if err := c.ShouldBindJSON(&u); err != nil {
 		blError(c, beaconlabs.ErrInvalidSettings)
@@ -357,6 +358,7 @@ func blPutSettings(c *gin.Context) {
 // @Router /api/beaconlabs/settings/test [post]
 // @Security OAuth2Application[beaconlabs.settings]
 func blTestSettings(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	s := *blSettings(c)
 	var u beaconlabs.SettingsUpdate
 	if c.Request.ContentLength != 0 {
@@ -398,6 +400,7 @@ type BeaconLabsImportResult struct {
 // @Router /api/beaconlabs/settings/import [post]
 // @Security OAuth2Application[beaconlabs.settings]
 func blImportSettings(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var req BeaconLabsImportRequest
 	if c.Request.ContentLength != 0 {
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -1168,6 +1171,7 @@ type BeaconLabsLegalResetResult struct {
 // @Router /api/beaconlabs/legal/reset [post]
 // @Security OAuth2Application[beaconlabs.manage]
 func blResetLegal(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var req BeaconLabsLegalReset
 	if err := c.ShouldBindJSON(&req); err != nil {
 		blError(c, beaconlabs.ErrInvalidUUID)
@@ -1323,6 +1327,7 @@ type BeaconLabsActionRequest struct {
 // @Router /api/beaconlabs/actions [post]
 // @Security OAuth2Application[beaconlabs.manage]
 func blRunAction(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 	var req BeaconLabsActionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		blError(c, beaconlabs.ErrUnknownAction)
@@ -1469,6 +1474,7 @@ func blPutConfig(c *gin.Context) {
 	if !ok {
 		return
 	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2*beaconlabs.MaxFileSize)
 	var req BeaconLabsConfigUpdate
 	if err := c.ShouldBindJSON(&req); err != nil {
 		blError(c, beaconlabs.ErrInvalidYAML)
@@ -1537,6 +1543,7 @@ func blGetBadwords(c *gin.Context) {
 // @Router /api/beaconlabs/badwords [put]
 // @Security OAuth2Application[beaconlabs.manage]
 func blPutBadwords(c *gin.Context) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2*beaconlabs.MaxFileSize)
 	var req BeaconLabsBadwords
 	if err := c.ShouldBindJSON(&req); err != nil {
 		blError(c, beaconlabs.ErrInvalidText)
