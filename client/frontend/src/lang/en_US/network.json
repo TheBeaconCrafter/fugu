@@ -5,7 +5,9 @@
   "moreFilters": "Groups, filters and individual servers",
   "backupFirst": "Back up each server right before upgrading",
   "backupHint": "Uses each server’s backup policy. If a backup fails, that server stays unchanged.",
-  "groupBy": "Group by", "unassigned": "Unassigned", "dismiss": "Dismiss",
+  "groupBy": "Group by",
+  "unassigned": "Unassigned",
+  "dismiss": "Dismiss",
   "title": "Minecraft network",
   "overview": "Overview",
   "servers": "Servers",
@@ -123,5 +125,23 @@
   "history": "Run history",
   "default": "Default",
   "open": "Open",
-  "patchConflict": "This file already has a template or raw content. Edit it directly or remove it before adding patches."
+  "patchConflict": "This file already has a template or raw content. Edit it directly or remove it before adding patches.",
+  "planCount": "1 server changes | {n} servers change",
+  "planSkipped": "{n} skipped",
+  "planRun": "Run on 1 server | Run on {n} servers",
+  "planNothing": "Nothing to change: every selected server is skipped.",
+  "rollbackCopy": "The current jar is kept for rollback",
+  "uploadedJar": "uploaded jar",
+  "latest": "latest",
+  "chooseJar": "Choose .jar",
+  "planEach": "On each server",
+  "planReplace": "Replace",
+  "planKind": {
+    "definition": "Set the version variable",
+    "jar": "Replace the jar",
+    "plugin": "Replace the plugin",
+    "backup": "Back up the server first",
+    "restart": "Restart",
+    "file": "Change a file"
+  }
 }

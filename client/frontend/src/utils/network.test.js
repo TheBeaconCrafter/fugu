@@ -1,5 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import {
+  splitPlan,
+  transition,
+  changeIcon,
+  isRollbackCopy,
+  uniformPlan,
+  sentence,
   matchVersion,
   versionLines,
   pluginRow,
@@ -209,4 +215,60 @@ it('groups patches by software and intersects version alternatives with explicit
       match: { software: ['paper'], version: ['26.2', '1.21.x'] }
     })
   ).toEqual(['1', '2'])
+})
+
+it('splits a plan into changed and skipped servers', () => {
+  const { changed, skipped } = splitPlan([
+    { serverId: 'a', name: 'Lobby', changes: [{ kind: 'backup' }, { kind: 'jar' }], notes: ['n1'] },
+    { serverId: 'b', name: 'Proxy', skip: true, notes: ['proxies do not take paper'], changes: [] },
+    { serverId: 'c', changes: [{ kind: 'jar' }] }
+  ])
+  expect(changed.map((s) => s.name)).toEqual(['Lobby', 'c'])
+  expect(changed[0].changes.map((c) => c.kind)).toEqual(['backup', 'jar'])
+  expect(skipped).toEqual([{ serverId: 'b', name: 'Proxy', changes: [], notes: ['proxies do not take paper'], commands: [] }])
+  expect(splitPlan(undefined)).toEqual({ changed: [], skipped: [] })
+})
+
+it('reads transitions and change kinds', () => {
+  expect(transition('paper 26.0 → paper 26.3')).toEqual({ from: 'paper 26.0', to: 'paper 26.3' })
+  expect(transition('variable version: 26.0 -> 26.3')).toEqual({ from: 'variable version: 26.0', to: '26.3' })
+  expect(transition('back up the server first')).toBeNull()
+  expect(changeIcon('backup')).toBe('backup')
+  expect(changeIcon('something-new')).toBe('edit')
+  expect(isRollbackCopy({ kind: 'file', path: '.fugu/previous/<time>/server.jar' })).toBe(true)
+  expect(isRollbackCopy({ kind: 'file', path: 'server.properties' })).toBe(false)
+})
+
+it('collapses a bulk plan where every server does the same', () => {
+  const step = (id, from) => ({
+    serverId: id,
+    name: id.toUpperCase(),
+    notes: id === 'b' ? ['low confidence'] : [],
+    changes: [
+      { kind: 'backup', summary: 'back up the server first (kept on the node)' },
+      { kind: 'jar', path: 'server.jar', summary: `paper ${from} → paper 26.3` },
+      { kind: 'file', path: '.fugu/previous/<time>/server.jar', summary: 'kept' },
+      { kind: 'definition', summary: `variable version: ${from} → 26.3` }
+    ]
+  })
+  const u = uniformPlan([step('a', '26.0'), step('b', '26.2')])
+  expect(u.steps.map((s) => [s.kind, s.summary !== null])).toEqual([
+    ['backup', true],
+    ['jar', false],
+    ['file', true],
+    ['definition', false]
+  ])
+  expect(u.steps[2].rollback).toBe(true)
+  expect(u.varyIndex).toBe(1)
+  expect(u.to).toBe('paper 26.3')
+  expect(u.rows).toEqual([
+    { serverId: 'a', name: 'A', notes: [], from: 'paper 26.0', to: '' },
+    { serverId: 'b', name: 'B', notes: ['low confidence'], from: 'paper 26.2', to: '' }
+  ])
+  // different kinds of changes, or a single server: shown per server
+  const other = step('c', '26.1')
+  other.changes = other.changes.slice(1)
+  expect(uniformPlan([step('a', '26.0'), other])).toBeNull()
+  expect(uniformPlan([step('a', '26.0')])).toBeNull()
+  expect(sentence('back up')).toBe('Back up')
 })

@@ -155,6 +155,69 @@ export function valid(name, port) {
     ((!port && port !== 0) || (Number.isInteger(+port) && +port > 0 && +port <= 65535))
   )
 }
+// splitPlan sorts plan steps into the servers that change and the skipped ones, one entry per server.
+export function splitPlan(steps) {
+  const changed = [],
+    skipped = []
+  for (const group of Object.values(groupSteps(steps))) {
+    const entry = {
+      serverId: group[0].serverId,
+      name: group[0].name || group[0].serverId,
+      changes: group.flatMap((s) => (s.skip ? [] : s.changes || [])),
+      notes: group.flatMap((s) => s.notes || []),
+      commands: group.flatMap((s) => s.commands || [])
+    }
+    if (group.every((s) => s.skip)) skipped.push(entry)
+    else changed.push(entry)
+  }
+  return { changed, skipped }
+}
+// transition splits "paper 26.0 → paper 26.3" (or "a -> b") into its two sides; null when it is not one.
+export function transition(summary = '') {
+  const m = /^(.*?)\s+(?:→|->)\s+(.*)$/.exec(summary)
+  return m ? { from: m[1], to: m[2] } : null
+}
+const changeIcons = {
+  backup: 'backup',
+  jar: 'download',
+  plugin: 'download',
+  definition: 'variables',
+  variable: 'variables',
+  file: 'file',
+  restart: 'reload',
+  power: 'reload',
+  server: 'server',
+  proxy: 'node',
+  access: 'lock'
+}
+export const changeIcon = (kind) => changeIcons[kind] || 'edit'
+// isRollbackCopy reports a change that only says where the old file is kept.
+export const isRollbackCopy = (c) => c.kind === 'file' && (c.path || '').startsWith('.fugu/previous/')
+// uniformPlan: when every changed server runs the same kinds of changes (a bulk upgrade), returns the shared
+// steps once plus one row per server with what differs (current → new). null when the servers differ.
+export function uniformPlan(changed) {
+  if (changed.length < 2) return null
+  const kinds = (s) => s.changes.map((c) => c.kind + ':' + (c.path || '')).join('|')
+  const first = kinds(changed[0])
+  if (!first || changed.some((s) => kinds(s) !== first)) return null
+  const steps = changed[0].changes.map((c, i) => {
+    const same = changed.every((s) => s.changes[i].summary === c.summary)
+    return { kind: c.kind, path: c.path, summary: same ? c.summary : null, rollback: isRollbackCopy(c) }
+  })
+  // the change that tells the servers apart: the jar transition, else the first summary that differs
+  const pick = steps.findIndex((st, i) => !st.summary && transition(changed[0].changes[i].summary))
+  const vary = pick >= 0 ? pick : steps.findIndex((st) => !st.summary)
+  const rows = changed.map((s) => {
+    const c = vary >= 0 ? s.changes[vary] : null
+    const tr = c && transition(c.summary)
+    return { serverId: s.serverId, name: s.name, notes: s.notes, from: tr?.from || '', to: tr?.to || (tr ? '' : c?.summary || '') }
+  })
+  // a target shared by every row moves to the step text
+  const to = rows[0].to && rows.every((r) => r.to === rows[0].to) ? rows[0].to : ''
+  if (to) for (const r of rows) r.to = ''
+  return { steps, rows, varyIndex: vary, to }
+}
+export const sentence = (s = '') => s.charAt(0).toUpperCase() + s.slice(1)
 export const groupSteps = (steps) => Object.groupBy(steps || [], (s) => s.serverId || s.name)
 export function diff({ before = '', after = '' }) {
   const a = before.split('\n'),
