@@ -55,8 +55,8 @@ const allSelected = computed(() => selectable.value.length > 0 && selection.valu
 let task
 let unbindEvent
 onMounted(() => {
-  refresh()
-
+  // the first listing comes from startTask, which runs the task once right
+  // away (Fugu: an explicit refresh() here listed the folder twice)
   unbindEvent = props.server.on('status', () => {
     if (selection.value.length === 0) refresh()
   })
