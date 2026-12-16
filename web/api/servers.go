@@ -404,39 +404,7 @@ func createServer(c *gin.Context) {
 			return
 		}
 
-		perm.Scopes = []*scopes.Scope{
-			scopes.ScopeServerView,
-			scopes.ScopeServerViewData,
-			scopes.ScopeServerEditData,
-			scopes.ScopeServerEditFlags,
-			scopes.ScopeServerEditName,
-			scopes.ScopeServerEditIdentity,
-			scopes.ScopeServerViewData,
-			scopes.ScopeServerClientView,
-			scopes.ScopeServerClientEdit,
-			scopes.ScopeServerClientCreate,
-			scopes.ScopeServerClientDelete,
-			scopes.ScopeServerUserView,
-			scopes.ScopeServerUserCreate,
-			scopes.ScopeServerUserEdit,
-			scopes.ScopeServerUserDelete,
-			scopes.ScopeServerTaskView,
-			scopes.ScopeServerTaskRun,
-			scopes.ScopeServerTaskCreate,
-			scopes.ScopeServerTaskDelete,
-			scopes.ScopeServerReload,
-			scopes.ScopeServerStart,
-			scopes.ScopeServerStop,
-			scopes.ScopeServerKill,
-			scopes.ScopeServerInstall,
-			scopes.ScopeServerFileView,
-			scopes.ScopeServerFileEdit,
-			scopes.ScopeServerSftp,
-			scopes.ScopeServerConsole,
-			scopes.ScopeServerSendCommand,
-			scopes.ScopeServerStats,
-			scopes.ScopeServerStatus,
-		}
+		perm.Scopes = services.DefaultServerUserScopes()
 
 		err = ps.UpdatePermissions(perm)
 		if response.HandleError(c, err, http.StatusInternalServerError) {
