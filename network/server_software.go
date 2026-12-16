@@ -655,6 +655,21 @@ func DescribeServerPlan(plan *Plan, inv *Inventory, serverID string, req ServerS
 	return out
 }
 
+// softwareNames are the display names of the supported software (job summaries).
+var softwareNames = map[string]string{
+	SoftwarePaper: "Paper", SoftwarePurpur: "Purpur", SoftwareFolia: "Folia", SoftwareSpigot: "Spigot",
+	SoftwareVelocity: "Velocity", SoftwareBungeeCord: "BungeeCord", SoftwareWaterfall: "Waterfall",
+	SoftwareFabric: "Fabric", SoftwareForge: "Forge", SoftwareNeoForge: "NeoForge",
+}
+
+// SoftwareDisplayName is the name of a software as people write it ("neoforge" -> "NeoForge").
+func SoftwareDisplayName(software string) string {
+	if n, ok := softwareNames[software]; ok {
+		return n
+	}
+	return software
+}
+
 func buildLabel(b string) string {
 	if b == "" {
 		return ""
@@ -671,7 +686,7 @@ func softwareSummary(p *ServerSoftwarePlan) string {
 	for _, it := range p.Items {
 		switch it.Change {
 		case SoftwareKindSoftware:
-			parts = append(parts, fmt.Sprintf("update %s to %s", it.Name, it.To))
+			parts = append(parts, fmt.Sprintf("update %s to %s", SoftwareDisplayName(it.Name), it.To))
 		case "update", "upgrade":
 			parts = append(parts, fmt.Sprintf("update %s to %s", it.Name, it.To))
 		case "install":
