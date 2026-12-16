@@ -185,6 +185,8 @@ func netStatusFor(err error) int {
 			return http.StatusRequestEntityTooLarge
 		case network.ErrCatalogUpstream.Code, network.ErrChecksumMismatch.Code:
 			return http.StatusBadGateway
+		case network.ErrCatalogRateLimited.Code:
+			return http.StatusTooManyRequests
 		case network.ErrCatalogUnsupported.Code, network.ErrNotAJar.Code, network.ErrUnsupportedURL.Code:
 			return http.StatusBadRequest
 		case network.ErrPlanChanged.Code, network.ErrJobRunning.Code, network.ErrJobNotRunning.Code, network.ErrNothingToUndo.Code:

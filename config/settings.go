@@ -124,6 +124,7 @@ var settingDefinitions = []*SettingDefinition{
 	intSetting(NetworkArtifactCacheMB, SettingGroupNetwork, "Disk space in MB the panel may use to cache downloaded server and plugin jars", between(64, 1048576)),
 	intSetting(NetworkJobConcurrency, SettingGroupNetwork, "Servers a network job (upgrades, config, backups) works on at the same time", between(1, 64)),
 	intSetting(NetworkPluginAutoUpdateHours, SettingGroupNetwork, "Hours between automatic updates of the plugins blueprints track (0: off)", between(0, 8760)),
+	stringSetting(NetworkGitHubToken, SettingGroupNetwork, "GitHub token for release lookups of GitHub-sourced plugins (optional; raises the API rate limit)", secret()),
 }
 
 // SettingGroups returns the groups of the settings schema, in display order.
