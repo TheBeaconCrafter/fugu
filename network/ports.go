@@ -138,3 +138,26 @@ func FreePorts(ctx context.Context, env *Env, inv *Inventory, nodeID uint, count
 	sort.Ints(view.Ports)
 	return view, nil
 }
+
+// PortsFor answers GET /ports: free ports on a node (id or name; default the node of the first proxy).
+func PortsFor(ctx context.Context, env *Env, nodeRef string, count int) (*PortsView, error) {
+	inv, err := BuildInventory(ctx, env)
+	if err != nil {
+		return nil, err
+	}
+	if nodeRef == "" && len(inv.Proxies) > 0 {
+		if n, ok := memberNode(inv, inv.Proxies[0].ServerID); ok {
+			nodeRef = strconv.FormatUint(uint64(n), 10)
+		}
+	}
+	node, err := findNode(env.DB, nodeRef)
+	if err != nil {
+		return nil, err
+	}
+	view, err := FreePorts(ctx, env, inv, node.ID, count)
+	if err != nil {
+		return nil, err
+	}
+	view.NodeName = node.Name
+	return view, nil
+}
