@@ -37,6 +37,9 @@ type PluginRequest struct {
 	// install and upgrade pick the source per server from the remembered mapping or the built-in registry
 	// (plugin_registry.go): the Bukkit jar on Paper, the Velocity jar on Velocity, ...
 	Source *PluginSource `json:"source,omitempty"`
+	// Backup runs a server backup (like "back up now") before the change; the step fails without touching the
+	// server when the backup fails.
+	Backup bool `json:"backup,omitempty"`
 	RestartOptions
 }
 
@@ -294,6 +297,7 @@ func (a pluginAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (
 			step.Changes = append(step.Changes, Change{Kind: "plugin", Path: installed.File,
 				Summary: fmt.Sprintf("remove %s %s (moved to %s%s)", installed.Name, installed.Version, stamp, installed.File)})
 			data["old"] = installed.File
+			data["name"], data["from"] = installed.Name, installed.Version
 		default:
 			if !pluginCompatible(m.Software, target.Platforms) {
 				step.Skip = true
@@ -332,13 +336,18 @@ func (a pluginAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (
 					Summary: fmt.Sprintf("%s %s → %s", target.Info.Name, installed.Version, target.Info.Version)},
 					Change{Kind: "file", Path: installed.File, Summary: "the current jar is moved to " + stamp + installed.File})
 				data["old"] = installed.File
+				data["from"] = installed.Version
 			} else {
 				step.Changes = append(step.Changes, Change{Kind: "plugin", Path: newFile, Summary: fmt.Sprintf("install %s %s", target.Info.Name, target.Info.Version)})
 			}
 			data["new"] = newFile
 			data["artifact"] = target.SHA256
+			data["name"], data["to"] = target.Info.Name, target.Info.Version
 		}
 		if !step.Skip {
+			if req.Backup {
+				step.Changes = append([]Change{{Kind: "backup", Summary: "back up the server first (" + backupWhere(env, id) + ")"}}, step.Changes...)
+			}
 			running := m.Running != nil && *m.Running
 			if note, change := runningNote(running, policy); note != "" {
 				step.Notes = append(step.Notes, note)
@@ -378,6 +387,12 @@ func (a pluginAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json
 	wasRunning, err := stopForReplace(ctx, env, run, id, req.RestartOptions)
 	if err != nil {
 		return nil, err
+	}
+	if req.Backup {
+		if err := runServerBackup(ctx, env, run, id); err != nil {
+			_ = startAfterReplace(ctx, env, run, id, wasRunning, req.RestartOptions.policy())
+			return nil, fmt.Errorf("backup before the change: %w; the server was not changed", err)
+		}
 	}
 	undo := fileUndo{ServerID: id, Policy: req.RestartOptions.policy()}
 	undoRaw := func() json.RawMessage { raw, _ := json.Marshal(undo); return raw }

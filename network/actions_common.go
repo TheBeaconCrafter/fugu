@@ -268,7 +268,7 @@ func planTargets(ctx context.Context, env *Env, sel Selector) (*Inventory, []str
 	if err := sel.Match.Validate(); err != nil {
 		return nil, nil, err
 	}
-	inv, err := BuildInventory(ctx, env)
+	inv, err := inventoryFor(ctx, env)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -278,6 +278,9 @@ func planTargets(ctx context.Context, env *Env, sel Selector) (*Inventory, []str
 	}
 	if len(ids) == 0 {
 		return nil, nil, Invalid("the selection matches no server")
+	}
+	if err := checkScope(env, ids); err != nil {
+		return nil, nil, err
 	}
 	return inv, ids, nil
 }

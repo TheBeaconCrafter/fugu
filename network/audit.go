@@ -56,6 +56,11 @@ const (
 	AuditDeclarativeApply = "network.declarative.apply"
 
 	AuditAutoUpdateRun = "network.autoupdate.run"
+
+	// the server Software tab (server_software.go); the target is the server
+	AuditSoftwareApply    = "server.software.apply"
+	AuditSoftwareRollback = "server.software.rollback"
+	AuditSoftwareFinalize = "server.software.finalize"
 )
 
 // Audit target types of the network screen (servers use audit.TargetServer).

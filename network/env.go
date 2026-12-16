@@ -99,6 +99,9 @@ type Env struct {
 	Now     Clock
 	// Logf logs to the panel log.
 	Logf func(format string, args ...any)
+	// Scope, when set, limits plans to one server (the server Software tab, server_scope.go): they build a
+	// single-server inventory instead of reading the whole network, and selectors may name only this server.
+	Scope string
 }
 
 func (e *Env) now() time.Time {
