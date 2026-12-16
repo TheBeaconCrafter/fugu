@@ -31,6 +31,16 @@ export function canOpenRoute(meta, hasScope) {
   return !!hasScope(permission)
 }
 
+// router.getRoutes() lists routes in vue-router's matching order (by path
+// score), not in the order routes.js defines them: '/beaconlabs/:tab?' came
+// before '/servers'. The sidebar shows them in the defined order instead
+// (`defined`: router.options.routes); unknown routes go last.
+export function inDefinitionOrder(routes, defined) {
+  const index = new Map((defined || []).map((r, i) => [r.name || r.path, i]))
+  const at = r => index.has(r.name || r.path) ? index.get(r.name || r.path) : Infinity
+  return routes.map((r, i) => [r, i]).sort((a, b) => (at(a[0]) - at(b[0])) || (a[1] - b[1])).map(e => e[0])
+}
+
 // -> [{ id: 'main', routes: [...] }, { id: 'admin', routes: [...] }]
 // empty groups are omitted, route order within a group is preserved
 export function groupNavRoutes(routes) {

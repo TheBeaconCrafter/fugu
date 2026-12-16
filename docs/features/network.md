@@ -49,8 +49,14 @@ Everything is additive (AGENTS.md section 3):
 | `panel.network.artifactsFolder` | `"network-artifacts"` | Folder of the jar cache; relative paths resolve against `daemon.data.root`. |
 | `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
 
-All four are panel settings (settings UI group "Minecraft network"). The
-feature flag the frontend checks is `network` (`/api/config` → `features`).
+Turn it on in **Settings → Integrations → Minecraft network** ("Show the
+Network screen"), or set the key in `config.json` / `FUGU_PANEL_NETWORK_ENABLE`.
+`enable`, `portRange`, `artifactCacheMB` and `jobConcurrency` are panel
+settings in that section (backend group `network`); `artifactsFolder` is only
+set in `config.json`. Saving the toggle updates the sidebar without a reload.
+With the screen on, BeaconLabs moves from the sidebar into the network's own
+navigation. The feature flag the frontend checks is `network` (`/api/config` →
+`features`).
 
 Scopes (global, non-server):
 
@@ -116,6 +122,17 @@ backs up what it replaces first, so a step can be rolled back.
 changing anything. Every write action has a plan endpoint the UI shows first.
 
 ## Detection
+
+The network pages (overview, members, groups, plugin matrix) read a shared
+inventory snapshot (`network/inventory_cache.go`): a build younger than 15 s
+is served as is, an older one (up to 10 min) is served while a new build runs
+in the background, and only an older or missing one is waited for.
+Concurrent requests share one build. `GET /api/network` adds `detectedAt`
+and `refreshing`; while `refreshing` is true the screen loads the overview
+again every 3 s. Job steps, rollbacks, member and group changes, key file
+writes and server create/edit/delete/rename invalidate the snapshot, so they
+show at once. The panel warms the snapshot 15 s after start. Jobs and plans
+still build a fresh inventory.
 
 Per member, cached (invalidated by file size/mtime and on job completion):
 

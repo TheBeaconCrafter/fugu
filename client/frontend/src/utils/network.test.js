@@ -16,6 +16,7 @@ import {
   groupSteps,
   active,
   poll,
+  loadOverview,
   valid,
   visiblePages,
   legacyTarget
@@ -81,6 +82,40 @@ it('polls until terminal and cancels outstanding timers', async () => {
     stop()
     await vi.advanceTimersByTimeAsync(5000)
     expect(load).toHaveBeenCalledTimes(4)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+it('loads the overview again while the panel refreshes it', async () => {
+  vi.useFakeTimers()
+  try {
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ members: [], refreshing: true })
+      .mockResolvedValueOnce({ members: [], refreshing: true })
+      .mockResolvedValue({ members: [{ serverId: 'a' }] })
+    const seen = []
+    loadOverview(load, (o) => seen.push(o), vi.fn(), 3000)
+    await vi.advanceTimersByTimeAsync(20000)
+    expect(load).toHaveBeenCalledTimes(3)
+    expect(seen.map((o) => o.members.length)).toEqual([0, 0, 1])
+
+    // gives up after `tries` and can be stopped
+    const always = vi.fn().mockResolvedValue({ refreshing: true })
+    loadOverview(always, () => {}, vi.fn(), 1000, 3)
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(always).toHaveBeenCalledTimes(3)
+    const stopped = vi.fn().mockResolvedValue({ refreshing: true })
+    const stop = loadOverview(stopped, () => {}, vi.fn(), 1000)
+    await vi.advanceTimersByTimeAsync(0)
+    stop()
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(stopped).toHaveBeenCalledTimes(1)
+
+    const fail = vi.fn()
+    loadOverview(vi.fn().mockRejectedValue(new Error('down')), () => {}, fail)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fail).toHaveBeenCalledTimes(1)
   } finally {
     vi.useRealTimers()
   }
