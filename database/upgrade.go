@@ -44,6 +44,7 @@ var fuguObjects = []interface{}{
 	&models.NetworkPluginCache{},
 	&models.NetworkArtifact{},
 	&models.NetworkSecret{},
+	&models.NetworkNodeAddress{},
 	&models.ResticProfile{},
 	&models.ResticRun{},
 }
@@ -83,6 +84,15 @@ func addResticColumns(db *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// createNodeAddresses creates the table of extra node addresses (network screen).
+func createNodeAddresses(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasTable(&models.NetworkNodeAddress{}) {
+		return nil
+	}
+	return m.CreateTable(&models.NetworkNodeAddress{})
 }
 
 // Models returns the models whose tables Upgrade creates, in declaration order.
@@ -618,6 +628,14 @@ var migrations = [][]*gormigrate.Migration{
 			// Fugu 0.2.0: restic schedule, retention, allowed roots, flags and run results
 			ID:      "fugu-restic-20261216-profile-columns",
 			Migrate: addResticColumns,
+		},
+		{
+			// Fugu 0.2.x: extra addresses per node for mapping and writing proxy entries
+			ID:      "fugu-network-20261216-node-addresses",
+			Migrate: createNodeAddresses,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.NetworkNodeAddress{})
+			},
 		},
 	},
 }

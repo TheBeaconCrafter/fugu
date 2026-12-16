@@ -250,3 +250,17 @@ func NetworkModels() []interface{} {
 		&ResticRun{},
 	}
 }
+
+// NetworkNodeAddress is an extra address (host name or IP, no port) a node is reached at from other nodes, such
+// as a WireGuard or LAN address. The network screen maps proxy entries with it and writes it into the server
+// lists of proxies on other nodes. Created by the migration fugu-network-20261216-node-addresses.
+type NetworkNodeAddress struct {
+	ID uint `gorm:"column:id;primaryKey;autoIncrement" json:"-"`
+	// NodeID is the node's id (0 for the panel's local node).
+	NodeID  uint   `gorm:"column:node_id;not null;default:0;uniqueIndex:idx_network_node_address" json:"nodeId"`
+	Address string `gorm:"column:address;not null;size:255;uniqueIndex:idx_network_node_address" json:"address"`
+	// Position keeps the order the user gave; the first address is preferred for new proxy entries.
+	Position int `gorm:"column:position;not null;default:0" json:"position"`
+}
+
+func (NetworkNodeAddress) TableName() string { return "network_node_addresses" }
