@@ -78,3 +78,21 @@ func TestFetchInstallScriptRefusesPlainHTTP(t *testing.T) {
 		t.Fatalf("expected a refusal, got %v", err)
 	}
 }
+
+func TestFetchInstallScriptRefusesHTTPSDowngradeRedirect(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("#!/bin/sh\n# Fugu installer\necho pwned\n"))
+	}))
+	defer plain.Close()
+
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/install.sh", http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+
+	t.Setenv(installScriptURLEnv, tlsSrv.URL)
+	_, err := fetchInstallScript(context.Background(), tlsSrv.Client(), tlsSrv.URL, 5*time.Second)
+	if err == nil || !strings.Contains(err.Error(), "plain http") {
+		t.Fatalf("expected https->http redirect refusal, got %v", err)
+	}
+}
