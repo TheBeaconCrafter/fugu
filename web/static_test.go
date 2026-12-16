@@ -353,3 +353,21 @@ func BenchmarkStaticJs(b *testing.B) {
 		})
 	}
 }
+
+func TestServeServiceWorker(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	old := clientFiles
+	t.Cleanup(func() { clientFiles = old })
+	r := gin.New()
+	r.GET("/sw.js", serveServiceWorker)
+
+	clientFiles = fstest.MapFS{"sw.js": {Data: []byte("self.addEventListener('install', () => {})")}}
+	w := doRequest(r, http.MethodGet, "/sw.js", nil)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "application/javascript", w.Header().Get("Content-Type"))
+	assert.Equal(t, "no-cache", w.Header().Get("Cache-Control"))
+	assert.Contains(t, w.Body.String(), "addEventListener")
+
+	clientFiles = fstest.MapFS{}
+	assert.Equal(t, http.StatusNotFound, doRequest(r, http.MethodGet, "/sw.js", nil).Code)
+}

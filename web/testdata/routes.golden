@@ -220,6 +220,7 @@ GET /fonts/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /img/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /js/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /manifest.json web.RegisterRoutes.func1 > web.webManifest
+GET /sw.js web.RegisterRoutes.func1 > web.serveServiceWorker
 GET /swagger/*any web.RegisterRoutes.func1 > github.com/swaggo/gin-swagger.CustomWrapHandler.func1
 GET /theme/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /wasm/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
@@ -233,6 +234,7 @@ HEAD /favicon.png web.RegisterRoutes.func1 > github.com/gin-gonic/gin.(*RouterGr
 HEAD /fonts/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 HEAD /img/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 HEAD /js/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
+HEAD /sw.js web.RegisterRoutes.func1 > web.serveServiceWorker
 HEAD /theme/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 HEAD /wasm/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 OPTIONS /api/audit web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)

@@ -728,3 +728,5 @@ add a note saying so.
   conversion (`client/frontend/src/utils/consoleLine.js`).
 - Network catalog, spin-ups and the Software tab resolve "latest" Paper/Folia
   to the newest stable build instead of the newest alpha or beta build.
+- The panel serves `/sw.js` (registered by the frontend) as JavaScript instead
+  of answering with `index.html`, which logged a script error on every page.

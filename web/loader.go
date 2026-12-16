@@ -164,8 +164,22 @@ func RegisterRoutes(e *gin.Engine) {
 		}
 		e.StaticFileFS("/favicon.png", "favicon.png", http.FS(clientFiles))
 		e.StaticFileFS("/favicon.ico", "favicon.ico", http.FS(clientFiles))
+		// Fugu: main.js registers /sw.js, which upstream answers with index.html (a script MIME error in every
+		// browser console); serve the real file, never cached so an update reaches the browser
+		e.GET("/sw.js", serveServiceWorker)
+		e.HEAD("/sw.js", serveServiceWorker)
 		e.NoRoute(handle404)
 	}
+}
+
+func serveServiceWorker(c *gin.Context) {
+	file, err := fs.ReadFile(clientFiles, "sw.js")
+	if err != nil {
+		c.AbortWithStatus(http.StatusNotFound)
+		return
+	}
+	c.Header("Cache-Control", "no-cache")
+	c.Data(http.StatusOK, "application/javascript", file)
 }
 
 func handle404(c *gin.Context) {
