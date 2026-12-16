@@ -26,7 +26,13 @@ sudo dnf upgrade                        # Fedora, RHEL, Rocky, Alma
 If the repository can't be reached (or you pass `--no-repo`), the script
 downloads the package from the GitHub release instead, checks it against the
 release's `SHA256SUMS` and only installs it if the checksum matches. In that mode
-you update by running the script again.
+you update by running the script again, or with `sudo fugu update`.
+
+The binary is `/usr/sbin/fugu`, like upstream. Because `/usr/sbin` is not on a
+normal user's PATH on Debian, the package also links `/usr/bin/fugu` to it
+(skipped where both are the same folder, and removed with the package).
+Commands that change the system (`migrate`, `rollback`, `update`) say so and
+ask for `sudo` when run without root.
 
 The package doesn't enable or start the service. After the first install:
 
@@ -65,10 +71,22 @@ backup to go back; pass `--backup` for one anyway. See [migration.md](migration.
 
 `FUGU_REPO_URL` and `FUGU_RELEASES_URL` point the script at a mirror.
 
+## Updating
+
+```bash
+sudo fugu update
+```
+
+downloads the install script from this repository (HTTPS, refused unless it
+really is the Fugu install script) and runs it, the same as the one-line
+install. `--version 0.1.2` installs a given version, `--dry-run` only shows what
+would happen, `--yes` skips questions. `FUGU_INSTALL_SCRIPT_URL` points it at a
+mirror.
+
 ## Checking for updates
 
 ```bash
-fugu version --check
+fugu version --check     # or: fugu update --check
 ```
 
 prints the installed version, asks the GitHub releases API for the latest one

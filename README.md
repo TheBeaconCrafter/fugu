@@ -79,8 +79,9 @@ curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/pufferpanel/v3/scr
 ```
 
 The script installs the `fugu` package from the Fugu apt/dnf repository, or from the latest GitHub
-release (checked against its `SHA256SUMS`) when the repository is not available. Run it again to
-update; `fugu version --check` tells you when a new version is out. Then:
+release (checked against its `SHA256SUMS`) when the repository is not available. Update later
+with `sudo fugu update` (it runs the same script); `fugu update --check` only tells you whether a
+new version is out. Then:
 
 ```bash
 sudo systemctl enable --now fugu

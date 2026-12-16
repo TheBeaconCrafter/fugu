@@ -187,6 +187,12 @@ add a note saying so.
   (`packageDatabase` in `backup/migrate.go`). The migration and rollback
   scripts accept `/daemon` as well as `/api/config` for their default health
   check, so a node with `panel.enable` false no longer rolls back after 90s.
+- `fugu update` (`cmd/update.go`) downloads `scripts/install.sh` over HTTPS,
+  checks that it is the Fugu install script and runs it; `--check` is
+  `fugu version --check`. `migrate`, `rollback` and `update` ask for sudo
+  when not run as root. The package links `/usr/bin/fugu` to `/usr/sbin/fugu`
+  (Debian has no `/usr/sbin` in a normal user's PATH), and `install.sh`
+  offers the migration again after a failed attempt (state `switchFailed`).
 
 ### Scheduled backups
 
