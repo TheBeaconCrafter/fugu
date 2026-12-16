@@ -107,6 +107,8 @@ func registerNetwork(g *gin.RouterGroup) {
 	options("/blueprints/:id", "GET", "PUT", "DELETE")
 	route("POST", "/blueprints/:id/import", edit, netEnabled, netImportBlueprint)
 	options("/blueprints/:id/import", "POST")
+	route("GET", "/autoupdate", view, netEnabled, netAutoUpdateStatus)
+	options("/autoupdate", "GET")
 	route("GET", "/files/:serverId", edit, netEnabled, netGetKeyFile)
 	route("PUT", "/files/:serverId", edit, netEnabled, netPutKeyFile)
 	options("/files/:serverId", "GET", "PUT")

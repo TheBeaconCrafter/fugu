@@ -250,6 +250,11 @@ add a note saying so.
 - Servers can be excluded from the network screen (`network_members.excluded`,
   additive migration; `GET/POST /api/network/excluded`,
   `DELETE /api/network/excluded/:serverId`).
+- Blueprints can track the newest compatible release of their catalog plugins
+  (`spec.autoUpdate`, `plugins[].autoUpdate`); the network ticker runs the new
+  `plugin-autoupdate` action every `panel.network.pluginAutoUpdateHours`
+  (new config key, default 24) using Paper's update folder, and
+  `GET /api/network/autoupdate` reports pending and held updates.
 
 ### Restic backups and network backups
 

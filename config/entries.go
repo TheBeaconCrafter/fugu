@@ -44,6 +44,10 @@ var NetworkPortRange = asString("panel.network.portRange", "25600-25799")
 var NetworkArtifactCacheMB = asInt("panel.network.artifactCacheMB", 2048)
 var NetworkJobConcurrency = asInt("panel.network.jobConcurrency", 4)
 
+// NetworkPluginAutoUpdateHours is how often the network updates the tracked plugins of blueprint servers
+// (0: never).
+var NetworkPluginAutoUpdateHours = asInt("panel.network.pluginAutoUpdateHours", 24)
+
 // NetworkArtifactsFolder is the panel's jar cache for network upgrades (downloads and uploads).
 var NetworkArtifactsFolder = asDataFolder("panel.network.artifactsFolder", "network-artifacts")
 

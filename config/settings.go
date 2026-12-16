@@ -123,6 +123,7 @@ var settingDefinitions = []*SettingDefinition{
 	stringSetting(NetworkPortRange, SettingGroupNetwork, "Ports new network servers may use, like 25600-25799", validateWith(validatePortRange)),
 	intSetting(NetworkArtifactCacheMB, SettingGroupNetwork, "Disk space in MB the panel may use to cache downloaded server and plugin jars", between(64, 1048576)),
 	intSetting(NetworkJobConcurrency, SettingGroupNetwork, "Servers a network job (upgrades, config, backups) works on at the same time", between(1, 64)),
+	intSetting(NetworkPluginAutoUpdateHours, SettingGroupNetwork, "Hours between automatic updates of the plugins blueprints track (0: off)", between(0, 8760)),
 }
 
 // SettingGroups returns the groups of the settings schema, in display order.

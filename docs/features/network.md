@@ -48,6 +48,7 @@ Everything is additive (AGENTS.md section 3):
 | `panel.network.artifactCacheMB` | `2048` | Panel disk cache for downloaded jars (also the upload limit). |
 | `panel.network.artifactsFolder` | `"network-artifacts"` | Folder of the jar cache; relative paths resolve against `daemon.data.root`. |
 | `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
+| `panel.network.pluginAutoUpdateHours` | `24` | Hours between automatic plugin updates of blueprint servers (0: off; 0 to 8760). See "Plugin auto-update". |
 
 Turn it on in **Settings → Integrations → Minecraft network** ("Show the
 Network screen"), or set the key in `config.json` / `FUGU_PANEL_NETWORK_ENABLE`.
@@ -232,7 +233,7 @@ API:
   externals[], warnings[], jobs[] }` (active jobs only).
 - `GET /members/:id` (id, slug, proxy name or name) → `{ member, detection,
   proxyEntries: [{ proxyServerId, proxyName, entry, access }], proxy? }`.
-- `PUT /members/:id` `{ role?, proxyName?, software?, notes?, groups? }`:
+- `PUT /members/:id` `{ role?, proxyName?, software?, notes?, groups?, blueprintId? }`:
   omitted fields stay, `""` goes back to detection; `groups` replaces the
   explicit memberships (dynamic matches unaffected). Role and software must be
   known values, proxyName `[A-Za-z0-9_.-]{1,100}`, groups must exist (400).
@@ -685,6 +686,122 @@ into the artifact cache (`source: artifact`). If the cache refuses a jar,
 the blueprint gets a `copy` reference pinned by sha256 instead, with a
 warning. The answer is `{ files, plugins, warnings, blueprint }`.
 
+### Plugin auto-update
+
+Blueprints can keep the catalog plugins of their servers on the newest
+compatible release. Two spec fields opt in (both additive, absent in older
+blueprints):
+
+```json
+{
+  "spec": {
+    "autoUpdate": { "enabled": true, "plugins": true },
+    "plugins": [
+      { "source": "modrinth", "id": "luckperms" },
+      { "source": "hangar", "id": "PlaceholderAPI", "autoUpdate": true },
+      { "source": "modrinth", "id": "worldedit", "version": "7.3.10" },
+      { "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Bukkit\\.jar$", "autoUpdate": false }
+    ]
+  }
+}
+```
+
+- `spec.autoUpdate.enabled` (bool): the blueprint's servers are updated at
+  all. Without it nothing is tracked.
+- `spec.autoUpdate.plugins` (bool): default for plugins without their own
+  `autoUpdate`. Plugins with a pinned `version` (not empty or `latest`) are
+  never tracked by default.
+- `plugins[].autoUpdate` (bool, optional): per plugin. `true` needs a catalog
+  source (`modrinth`, `hangar`, `github`) and an empty or `latest` version,
+  otherwise saving the blueprint answers `400`.
+
+Servers count as "from the blueprint" when their member row has
+`blueprintId` (spin-up records it; `PUT /members/:id { "blueprintId": 3 }`
+links an existing server, `0` unlinks it; an unknown id → 400). Excluded
+servers are skipped.
+
+**Action `plugin-autoupdate`.** Request `{ selector?, blueprint? }` (both
+optional: every server of every blueprint with `autoUpdate.enabled`;
+`blueprint` is an id or name). An empty selection → 400. One plan step per
+server; `step.data` is `{ blueprint, items: AutoUpdateItem[] }`:
+
+```json
+{ "plugin": "LuckPerms", "source": "modrinth", "id": "luckperms", "pluginId": "luckperms",
+  "status": "update", "from": "5.4.100", "to": "5.4.145", "mode": "update-folder",
+  "file": "plugins/LuckPerms-5.4.100.jar", "target": "plugins/update/LuckPerms-5.4.100.jar",
+  "updateFolder": "plugins/update", "artifact": "<sha256>", "message": "6.0.0 is a major update; update with plugin-upgrade" }
+```
+
+`status` is one of:
+
+| status | meaning |
+| --- | --- |
+| `update` | the job applies it (`mode` `update-folder` or `replace`) |
+| `staged` | the same jar is already in the update folder; applied at the next restart |
+| `pending` | newer release, but the server runs and has no update folder (proxies, mod loaders); applied by a run while it is stopped |
+| `held` | the only newer release is a new major version, or the versions cannot be compared; update by hand with `plugin-upgrade` |
+| `current` | up to date |
+| `not-installed` | the server no longer has the plugin; it is not installed again |
+| `none` | no release for the server's platform and Minecraft version (or the version is unknown) |
+| `error` | catalog or download failure (also listed in `plan.warnings`) |
+
+How a candidate is chosen: catalog versions for the server's platform and
+Minecraft version (detected `member.version`; proxies are not filtered by game
+version), release channel only (`release`/`stable`/empty), and versions whose
+`gameVersions` do not list the server's Minecraft version are skipped. The
+newest one tells which plugin descriptor id to look for on the server. The
+update is the newest release of the **installed major version** (first
+version number, from the jar descriptors); a newer major is only reported in
+`message` (`held` when nothing in the installed major is newer). Never a
+downgrade.
+
+How it is applied (the server is never started, stopped or restarted):
+
+- Paper, Purpur, Folia, Spigot with the jar directly in `plugins/`: while
+  running, the new jar is written to the update folder under the installed
+  jar's file name (`plugins/<bukkit.yml settings.update-folder, default
+  update>/<file>`), which the server swaps in on its next start. A copy of
+  the current jar goes to `.fugu/previous/<time>/`. While stopped, the jar is
+  replaced (`plugins/<Name>-<version>.jar`, the old one moved to
+  `.fugu/previous/<time>/`).
+- Velocity, BungeeCord, Waterfall and mod loaders: only while stopped
+  (replace); while running the item is `pending`. If a server started between
+  plan and run, Paper falls back to the update folder and the others are left
+  pending (logged).
+- Rollback (`POST /jobs/:id/rollback`) deletes the staged jar and restores
+  the previous jar, also after a restart already applied the update.
+
+**Ticker.** Every `panel.network.pluginAutoUpdateHours` (counted from the
+last `plugin-autoupdate` job or the last check of this panel process) the
+ticker plans `plugin-autoupdate` in the background (30 min timeout). It
+starts a job (created by user `0`) only when an item is `update`, `pending`,
+`held` or `error`, with a summary such as `automatic plugin update: 3
+update(s) on 2 server(s), 1 pending until stopped, 1 held (major version)`
+or `automatic plugin update: nothing to update, 1 pending until stopped`.
+A manual run is `POST /plan` + `POST /jobs` with `action:
+"plugin-autoupdate"`.
+
+**Status.** `GET /autoupdate` (`network.view`) → `AutoUpdateStatus`:
+
+```json
+{
+  "intervalHours": 24,
+  "lastCheck": "2026-12-16T12:00:00Z",
+  "nextCheck": "2026-12-17T12:00:00Z",
+  "lastJob": { "id": 42, "action": "plugin-autoupdate", "status": "success", "summary": "...", "total": 7, "done": 7, "failed": 0, "steps": [] },
+  "blueprints": [ { "id": 3, "name": "backend", "display": "", "servers": ["6cbbd27c"],
+                    "plugins": [ { "source": "modrinth", "id": "luckperms", "name": "LuckPerms", "tracked": true } ] } ],
+  "servers": [ { "serverId": "6cbbd27c", "name": "survival", "blueprint": "backend", "status": "success", "items": [ /* AutoUpdateItem */ ] } ],
+  "pending": [ { "serverId": "86a4b2c8", "name": "proxy", "plugin": "LuckPerms", "status": "pending", "from": "5.4.100", "to": "5.4.145", "...": "AutoUpdateItem fields" } ]
+}
+```
+
+`lastCheck`, `nextCheck` (absent when the interval is 0) and `lastJob` are
+optional. `blueprints` lists only blueprints with `autoUpdate.enabled`;
+`servers` and `pending` (items with status `pending`, `staged` or `held`)
+come from the last `plugin-autoupdate` job's plan, `servers[].status` is that
+job step's status.
+
 ## Backups
 
 The network action `backup` runs "back up now" for a selection of members
@@ -934,6 +1051,7 @@ Read (`network.view`):
 | POST | `/members/refresh` | `{ servers?: [] }` re-detect (job) |
 | GET | `/groups` | groups with resolved members |
 | GET | `/excluded` | servers hidden from the network screen (see Excluded servers) |
+| GET | `/autoupdate` | plugin auto-update status (see Plugin auto-update) |
 | GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
 | GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
 | POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
@@ -954,7 +1072,7 @@ Write (`network.edit`, plans first):
 
 | Method | Path | Body |
 | --- | --- | --- |
-| PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes }` |
+| PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes, blueprintId }` |
 | POST | `/excluded` | `{ servers: [refs] }` hide servers from the network screen → excluded list |
 | DELETE | `/excluded/:serverId` | include a server again → excluded list |
 | POST/PUT/DELETE | `/groups[/:name]` | |
@@ -984,7 +1102,7 @@ While `panel.network.enable` is off every route except `/status` answers
 `/declarative/plan` and `/declarative/apply` take `{ yaml, planHash?, skipFiles? }`.
 
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
-`plugin-remove`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
+`plugin-remove`, `plugin-autoupdate`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
 `teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
 `POST /servers` (`network.servers.create` + `server.create`); the `spinup`
 and `teardown` actions need those scopes through `/plan` and `/jobs` too

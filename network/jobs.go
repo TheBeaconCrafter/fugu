@@ -122,6 +122,8 @@ type Runner struct {
 	running map[uint]context.CancelFunc
 	locks   map[string]*sync.Mutex
 	wg      sync.WaitGroup
+	// autoUpdateChecked is when RunAutoUpdate last ran on this runner (autoupdate.go).
+	autoUpdateChecked time.Time
 }
 
 // NewRunner creates a runner. Call MarkInterrupted once at startup.

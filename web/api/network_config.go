@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -487,4 +488,18 @@ func netApplyDeclarative(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, res)
+}
+
+// @Summary Plugin auto-update status
+// @Description Fugu addition. The interval, the blueprints with autoUpdate, and per server the result of the last
+// @Description plugin-autoupdate job (updates, pending updates of running proxies, held major updates).
+// @Success 200 {object} network.AutoUpdateStatus
+// @Router /api/network/autoupdate [get]
+// @Security OAuth2Application[network.view]
+func netAutoUpdateStatus(c *gin.Context) {
+	st, err := network.AutoUpdateStatusOf(NetworkRunner(middleware.GetDatabase(c)), time.Now())
+	if netError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, st)
 }
