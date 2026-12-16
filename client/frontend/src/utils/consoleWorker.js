@@ -1,34 +1,10 @@
 import { AnsiUp } from 'ansi_up'
+import { formatConsoleLine } from './consoleLine'
 
 const decoder = new TextDecoder('utf-8')
 
 const ansiup = new AnsiUp()
 ansiup.ansi_to_html('\u001b[m')
-
-function handleCarriageReturn(line) {
-  if (line.indexOf('\r') !== -1) {
-    const parts = line.split('\r')
-    let result = parts.shift()
-    parts.map(part => {
-      result = part + result.substring(part.length)
-    })
-    return result
-  }
-
-  return line
-}
-
-function markDaemon(line, panelName) {
-  if (line.trim().indexOf('[DAEMON]') === 0) {
-    return `<span class="daemon-marker" data-name="${panelName}"></span>` + line.substring(8)
-  }
-
-  return line
-}
-
-function handleLine(line, panelName) {
-  return markDaemon(handleCarriageReturn(line), panelName)
-}
 
 function decode(lastIncomplete, b64) {
   const bin = atob(b64)
@@ -68,25 +44,18 @@ onmessage = function (e) {
 
   const updates = []
 
-  newLines.map((line, i) => {
-    line = ansiup.ansi_to_html(line)
-    if (lastIncompleteLine) line = lastIncompleteLine.line + line
+  newLines.map((raw, i) => {
+    const isUpdate = lastIncompleteLine !== null
+    const combinedRaw = isUpdate ? lastIncompleteLine.raw + raw : raw
+    const content = formatConsoleLine(ansiup, combinedRaw, e.data.panelName)
 
-    if (lastIncompleteLine) {
-      updates.push({ op: 'update', content: handleLine(line, e.data.panelName) })
-      if ((newLines.length - 1) === i && !endOnNewline) {
-        // this is the last line and it's not complete
-        lastIncompleteLine = { line }
-      } else {
-        // not the last line, must be complete
-        lastIncompleteLine = null
-      }
+    updates.push({ op: isUpdate ? 'update' : 'append', content })
+    if ((newLines.length - 1) === i && !endOnNewline) {
+      // this is the last line and it's not complete
+      lastIncompleteLine = { raw: combinedRaw }
     } else {
-      updates.push({ op: 'append', content: handleLine(line, e.data.panelName) })
-      if ((newLines.length - 1) === i && !endOnNewline) {
-        // this is the last line and it's not complete
-        lastIncompleteLine = { line }
-      }
+      // not the last line, must be complete
+      lastIncompleteLine = null
     }
   })
 
