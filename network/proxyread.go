@@ -341,35 +341,16 @@ func SplitAddress(addr string) (string, int) {
 	return host, port
 }
 
-// MapAddress finds the Fugu server a proxy entry's address points to: a loopback address means the proxy's
-// node, otherwise the nodes whose public or private host (or a server's bound IP) matches; then the port.
-// It returns "" for external servers.
+// MapAddress finds the Fugu server a proxy entry's address points to, using only the nodes' public and private
+// hosts (no DNS, no interface addresses). It returns "" for external or ambiguous entries. The inventory maps
+// with an AddressBook instead (nodeaddr.go), which knows more addresses per node.
 func MapAddress(addr string, proxy *models.Server, servers []*models.Server) string {
-	host, port := SplitAddress(addr)
-	if port == 0 {
-		return ""
+	var nodes []*models.Node
+	for _, s := range append([]*models.Server{proxy}, servers...) {
+		n := s.Node
+		n.ID = NodeIDOf(s)
+		nodes = append(nodes, &n)
 	}
-	nodes := map[uint]bool{}
-	if isLocalHost(host) {
-		nodes[NodeIDOf(proxy)] = true
-	} else {
-		for _, s := range servers {
-			n := s.Node
-			if strings.EqualFold(n.PublicHost, host) || strings.EqualFold(n.PrivateHost, host) {
-				nodes[NodeIDOf(s)] = true
-			}
-		}
-		if strings.EqualFold(proxy.Node.PublicHost, host) || strings.EqualFold(proxy.Node.PrivateHost, host) {
-			nodes[NodeIDOf(proxy)] = true
-		}
-	}
-	for _, s := range servers {
-		if s.Identifier == proxy.Identifier || int(s.Port) != port {
-			continue
-		}
-		if nodes[NodeIDOf(s)] || (!isLocalHost(host) && strings.EqualFold(s.IP, host)) {
-			return s.Identifier
-		}
-	}
-	return ""
+	book := NewAddressBook(context.Background(), nodes, nil, nil, nil)
+	return book.Map(context.Background(), addr, NodeIDOf(proxy), proxy.Identifier, TargetsOf(servers))
 }

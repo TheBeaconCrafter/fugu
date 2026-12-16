@@ -49,6 +49,7 @@ try = ["lobby"]
 func networkFixture(t *testing.T) *networktest.Env {
 	t.Helper()
 	network.InvalidateDetection()
+	stubAddresses(t, nil, nil)
 	env := networktest.NewEnv(t)
 	env.Now = func() time.Time { return time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC) }
 
@@ -276,4 +277,32 @@ func TestDetectionSignals(t *testing.T) {
 			assert.Equal(t, c.confidence, d.Confidence, d.Sources)
 		})
 	}
+}
+
+// proxy entries map through DNS and the local node's interfaces, never through the port alone
+func TestInventoryMapsRemoteEntries(t *testing.T) {
+	env := networkFixture(t)
+	stubAddresses(t, nil, &fakeResolver{hosts: map[string][]string{"eu.example.net": {"10.0.0.2"}}})
+	env.Files.Put("proxy001", "velocity.toml", `
+[servers]
+lobby = "127.0.0.1:25601"
+modded = "eu.example.net:25620"
+fake = "203.0.113.9:25601"
+partner = "play.partner.net:25565"
+try = ["lobby"]
+`)
+	inv, err := network.BuildInventory(context.Background(), env.Env)
+	require.NoError(t, err)
+	byName := map[string]string{}
+	for _, e := range inv.Proxies[0].Servers {
+		byName[e.Name] = e.ServerID
+	}
+	assert.Equal(t, map[string]string{"lobby": "lobby001", "modded": "fabric01", "fake": "", "partner": ""}, byName)
+	require.NotNil(t, inv.Addresses)
+	assert.Equal(t, []network.NodeRoute{{FromNodeID: 1, Host: "eu.example.net"}}, inv.Addresses.Routes(2))
+	var externals []string
+	for _, e := range inv.Externals {
+		externals = append(externals, e.Name)
+	}
+	assert.ElementsMatch(t, []string{"fake", "partner"}, externals)
 }

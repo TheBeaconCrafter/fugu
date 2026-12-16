@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"path"
 	"strconv"
@@ -246,18 +245,6 @@ func findNode(db *gorm.DB, ref string) (*models.Node, error) {
 		return nodes[0], nil
 	}
 	return nil, ErrNodeNotFound
-}
-
-// backendAddress is the address a proxy on proxyNode uses to reach a backend on node.
-func backendAddress(proxyNode uint, node *models.Node, port int) string {
-	host := "127.0.0.1"
-	if proxyNode != node.ID {
-		host = node.PrivateHost
-		if host == "" || host == "127.0.0.1" || host == "localhost" {
-			host = node.PublicHost
-		}
-	}
-	return net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 func memberNode(inv *Inventory, serverID string) (uint, bool) {
@@ -830,8 +817,16 @@ func forwardingChanges(f forwardingStep) []Change {
 
 func planRegister(ctx context.Context, env *Env, inv *Inventory, r *spinUpResolved, p ProxyView) (PlanStep, []string, error) {
 	var warnings []string
-	addr := backendAddress(r.proxyNode(inv, p), r.node, r.port)
+	bh := addressBookFor(ctx, env, inv).BackendAddress(r.proxyNode(inv, p), r.node, r.port)
+	addr := bh.Address
 	st := PlanStep{ServerID: p.ServerID, Name: "register on " + p.Name, Changes: []Change{}}
+	if bh.Source != AddrSourceLoopback {
+		st.Notes = append(st.Notes, fmt.Sprintf("%s reaches %s at %s (%s)", p.Name, r.node.Name, addr, bh.Source))
+	}
+	if bh.Guess {
+		warnings = append(warnings, fmt.Sprintf("%s: no address is known for reaching %s from the proxy's node, %s is a guess; "+
+			"set the node's addresses (PUT /api/network/nodes/%d/addresses)", p.Name, r.node.Name, addr, r.node.ID))
+	}
 	spec := registerStep{Name: r.req.Name, Address: addr, Software: p.Software, Try: r.req.Try, ForcedHosts: r.req.ForcedHosts, Restart: r.req.RestartProxies}
 	switch p.Software {
 	case SoftwareVelocity:

@@ -34,6 +34,8 @@ type Inventory struct {
 	GroupSpecs map[string]GroupSpec `json:"-"`
 	// Servers holds the server records by id.
 	Servers map[string]*models.Server `json:"-"`
+	// Addresses knows which hosts reach which node (and what proxies use per node), see nodeaddr.go.
+	Addresses *AddressBook `json:"-"`
 }
 
 // Member returns the member with a server id, proxy name, slug or name (see Selector), or nil.
@@ -373,12 +375,37 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 	onProxies := map[string][]string{}
 	externals := map[string]bool{}
 	sort.SliceStable(proxyReads, func(i, j int) bool { return proxyReads[i].View.Name < proxyReads[j].View.Name })
+
+	// map the proxy entries: first learn private addresses the entries agree on, then map, then learn which
+	// host each proxy node uses for each other node (registration reuses it)
+	book := LoadAddressBook(ctx, env, servers)
+	inv.Addresses = book
+	targets := TargetsOf(servers)
+	var entries []AddressEntry
+	var entryHosts []string
+	for _, pr := range proxyReads {
+		r := proxyResultFor(proxyResults, pr.View.ServerID)
+		for _, e := range pr.View.Servers {
+			entries = append(entries, AddressEntry{ProxyID: pr.View.ServerID, ProxyNode: NodeIDOf(r.server), Address: e.Address})
+			host, _ := SplitAddress(e.Address)
+			entryHosts = append(entryHosts, host)
+		}
+	}
+	book.Prefetch(ctx, entryHosts)
+	book.LearnHosts(ctx, entries, targets)
+	nodeOf := map[string]uint{}
+	for _, s := range servers {
+		nodeOf[s.Identifier] = NodeIDOf(s)
+	}
+	entries = entries[:0]
+
 	for i, pr := range proxyReads {
 		r := proxyResultFor(proxyResults, pr.View.ServerID)
 		pv := &proxyReads[i].View
 		for j := range pv.Servers {
 			e := &pv.Servers[j]
-			e.ServerID = MapAddress(e.Address, r.server, servers)
+			e.ServerID = book.Map(ctx, e.Address, NodeIDOf(r.server), r.server.Identifier, targets)
+			entries = append(entries, AddressEntry{ProxyID: pv.ServerID, ProxyNode: NodeIDOf(r.server), Address: e.Address, ServerID: e.ServerID})
 			if e.ServerID == "" {
 				key := e.Name + "|" + e.Address
 				if !externals[key] {
@@ -410,6 +437,7 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 		}
 		inv.Proxies = append(inv.Proxies, *pv)
 	}
+	book.LearnRoutes(entries, nodeOf)
 
 	// members
 	for _, r := range results {
