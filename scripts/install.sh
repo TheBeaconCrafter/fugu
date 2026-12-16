@@ -97,7 +97,11 @@ install_file() {
 # fetch <url> <file>
 fetch() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 2 --connect-timeout 15 -o "$2" "$1"
+		local proto=()
+		case "$1" in
+		https://*) proto=(--proto '=https' --proto-redir '=https') ;;
+		esac
+		curl -fsSL ${proto[@]+"${proto[@]}"} --retry 2 --connect-timeout 15 -o "$2" "$1"
 	else
 		wget -q -T 30 -t 2 -O "$2" "$1"
 	fi
@@ -282,12 +286,15 @@ install_from_release() {
 	# SHA256SUMS lines: "<sha256>  <file>" (or " *<file>")
 	local pattern file pkg_version
 	if [ "$FAMILY" = deb ]; then
-		pattern="^fugu_[^_]+_${DEB_ARCH}\\.deb\$"
+		pattern="^fugu_[0-9A-Za-z.+~-]+_${DEB_ARCH}\\.deb\$"
 	else
-		pattern="^fugu-.+\\.${RPM_ARCH}\\.rpm\$"
+		pattern="^fugu-[0-9A-Za-z.+~-]+\\.${RPM_ARCH}\\.rpm\$"
 	fi
 	file=$(awk '{ f = $2; sub(/^\*/, "", f); print f }' "$TMP/SHA256SUMS" | grep -E "$pattern" | head -n 1 || true)
 	[ -n "$file" ] || die "the release has no $FAMILY package for $DEB_ARCH (see $sums_url)"
+	case "$file" in
+	*/* | *..*) die "invalid package filename in SHA256SUMS: $file" ;;
+	esac
 	case "$file" in
 	*.deb) pkg_version=${file#fugu_} pkg_version=${pkg_version%_"$DEB_ARCH".deb} ;;
 	*) pkg_version=${file#fugu-} pkg_version=${pkg_version%."$RPM_ARCH".rpm} ;;
@@ -393,6 +400,11 @@ maybe_migrate() {
 	run "$MIGRATE_SCRIPT" ${args[@]+"${args[@]}"}
 }
 
+TMP=
+cleanup() {
+	[ -n "${TMP:-}" ] && rm -rf -- "$TMP"
+}
+
 # ---- main --------------------------------------------------------------------------
 
 main() {
@@ -435,8 +447,7 @@ main() {
 
 	detect_platform
 	TMP=$(mktemp -d "${TMPDIR:-/tmp}/fugu-install.XXXXXX")
-	# shellcheck disable=SC2064 # expand TMP now
-	trap "rm -rf '$TMP'" EXIT
+	trap cleanup EXIT
 
 	BEFORE=$(installed_version)
 	step "Fugu installer${VERSION:+ (version $VERSION)}"

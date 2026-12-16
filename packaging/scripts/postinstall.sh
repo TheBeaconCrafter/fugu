@@ -64,16 +64,16 @@ if [ ! -e /usr/bin/fugu ] && [ ! -L /usr/bin/fugu ] &&
 	ln -s ../sbin/fugu /usr/bin/fugu || echo "warning: could not link /usr/bin/fugu" >&2
 fi
 chmod 0700 /var/backups/fugu
-if [ ! -f /var/lib/fugu/database.db ]; then
-	touch /var/lib/fugu/database.db
+chown -Rh fugu:fugu /etc/fugu /var/log/fugu /var/lib/fugu /var/www/fugu
+if [ ! -e /var/lib/fugu/database.db ] && [ ! -L /var/lib/fugu/database.db ]; then
+	as_fugu touch /var/lib/fugu/database.db
 fi
-chown -R fugu:fugu /etc/fugu /var/log/fugu /var/lib/fugu /var/www/fugu
 
 rc=0
 as_fugu /usr/sbin/fugu --config=/etc/fugu/config.json db upgrade || rc=$?
 # 9: nothing to do (same as the upstream packages)
 [ $rc -eq 0 ] || [ $rc -eq 9 ] || exit $rc
-chown -R fugu:fugu /var/lib/fugu
+chown -Rh fugu:fugu /var/lib/fugu
 
 chmod o-rx /etc/fugu /var/lib/fugu
 

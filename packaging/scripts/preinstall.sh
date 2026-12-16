@@ -66,7 +66,14 @@ if /usr/sbin/fugu backup --help >/dev/null 2>&1; then
 	ls -1t /var/backups/fugu/pre-upgrade-*.tar.gz 2>/dev/null | tail -n +6 | while IFS= read -r old; do
 		rm -f -- "$old"
 	done
-elif [ -f /var/lib/fugu/database.db ]; then
-	cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db
+elif [ -f /var/lib/fugu/database.db ] && [ ! -L /var/lib/fugu/database.db ]; then
+	rm -f /var/lib/fugu/database-RESTORE.db
+	if command -v runuser >/dev/null 2>&1; then
+		runuser -u fugu -- cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db
+	elif command -v setpriv >/dev/null 2>&1; then
+		setpriv --reuid=fugu --regid=fugu --init-groups -- cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db
+	else
+		cp -P --remove-destination /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db
+	fi
 fi
 exit 0
