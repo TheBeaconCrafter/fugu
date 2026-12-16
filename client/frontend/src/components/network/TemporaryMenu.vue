@@ -1,0 +1,176 @@
+<script setup>
+// The countdown of a temporary server ("goes in 8 min", "when empty for
+// 10 min") as a small button with its actions: extend, change, pause or
+// re-arm, make permanent and tear down now (the last two are confirmed).
+import { computed, inject, nextTick, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import ContextMenu from '@/components/ui/ContextMenu.vue'
+import Btn from '@/components/ui/Btn.vue'
+import Icon from '@/components/ui/Icon.vue'
+import LifetimeField from './LifetimeField.vue'
+import { EXTEND, changeRequest, choiceFromState, countdown, durationText, temporaryActions, temporaryValid } from '@/utils/networkTemporary'
+
+const props = defineProps({
+  member: { type: Object, required: true },
+  // re-rendered by the parent's clock so the countdown moves
+  now: { type: Number, default: () => Date.now() }
+})
+const { net, l, edit, has, refresh, openJob } = inject('network')
+const { t, locale } = useI18n()
+const can = edit && has('network.servers.create')
+
+const state = computed(() => props.member.temporary)
+const left = computed(() => countdown(props.member, props.now))
+const text = computed(() => {
+  const c = left.value
+  if (!c) return ''
+  if (c.kind === 'tearing') return l('tearingDown')
+  if (c.kind === 'paused') return l('teardownPaused')
+  if (c.kind === 'empty') return t('network.whenEmptyFor', { time: durationText(c.minutes, locale.value) })
+  return c.minutes < 1 ? l('goesNow') : t('network.goesIn', { time: durationText(c.minutes, locale.value) })
+})
+const title = computed(() => {
+  const s = state.value || {}
+  const parts = []
+  if (s.expiresAt) parts.push(t('network.lifetimeEnds', { when: new Date(s.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) }))
+  if (s.emptyMinutes) parts.push(t('network.whenEmptyFor', { time: durationText(s.emptyMinutes, locale.value) }))
+  return parts.join(' · ')
+})
+
+const dialog = ref(),
+  mode = ref(''),
+  extend = ref(60),
+  choice = ref({ preset: '', minutes: '', emptyMinutes: '' }),
+  busy = ref(false),
+  error = ref('')
+function show(m) {
+  mode.value = m
+  error.value = ''
+  if (m === 'change' || m === 'rearm-values') choice.value = choiceFromState(state.value)
+  nextTick(() => dialog.value?.showModal())
+}
+async function call(fn, close = true) {
+  busy.value = true
+  error.value = ''
+  try {
+    const res = await fn()
+    if (close) dialog.value?.close()
+    refresh()
+    return res
+  } catch (e) {
+    error.value = e.msg || e.message || l('failed')
+    throw e
+  } finally {
+    busy.value = false
+  }
+}
+const id = () => props.member.serverId
+async function rearm() {
+  try {
+    await call(() => net.resumeTemporary(id()), false)
+  } catch (e) {
+    // a server made permanent, or whose lifetime ended while paused, needs values
+    if (e.status === 400 || e.code === 'ErrInvalidRequest') show('rearm-values')
+  }
+}
+const actions = computed(() =>
+  can
+    ? temporaryActions(state.value).map((a) => ({
+        label: l('temporaryAction.' + a),
+        icon: { extend: 'plus', change: 'edit', pause: 'cancel', rearm: 'play', permanent: 'lock', teardown: 'remove' }[a],
+        class: a === 'teardown' ? 'danger' : '',
+        action: () => (a === 'pause' ? call(() => net.cancelTemporary(id(), false)).catch(() => {}) : a === 'rearm' ? rearm() : show(a))
+      }))
+    : []
+)
+async function submit() {
+  const m = mode.value
+  const run =
+    m === 'extend'
+      ? () => net.updateTemporary(id(), { extendMinutes: extend.value })
+      : m === 'change'
+        ? () => net.updateTemporary(id(), changeRequest(choice.value))
+        : m === 'rearm-values'
+          ? () => net.resumeTemporary(id(), changeRequest(choice.value))
+          : m === 'permanent'
+            ? () => net.cancelTemporary(id(), true)
+            : () => net.teardownTemporary(id())
+  const res = await call(run).catch(() => null)
+  if (m === 'teardown' && res?.id) openJob(res.id)
+}
+const ready = computed(() => !busy.value && (['change', 'rearm-values'].includes(mode.value) ? temporaryValid(choice.value) : true))
+</script>
+<template>
+  <span class="nw-temp" @click.stop>
+    <ContextMenu v-if="actions.length" :title="member.name" :actions="actions" menu-class="nw-temp-menu">
+      <template #activator="menu">
+        <button
+          type="button"
+          class="nw-badge nw-temp-btn"
+          :class="{ warn: left?.kind === 'at' && left.minutes <= 10, muted: left?.kind === 'paused' }"
+          :title="title"
+          :aria-label="member.name + ': ' + text"
+          data-shot="temporary-menu"
+          @click.stop="menu.onClick"
+        >
+          <Icon name="step-wait" />{{ text }}
+        </button>
+      </template>
+    </ContextMenu>
+    <span v-else class="nw-badge" :title="title"><Icon name="step-wait" />{{ text }}</span>
+
+    <dialog v-if="mode" ref="dialog" class="nw-sheet nw-temp-dialog" data-shot="temporary-dialog" @close="mode = ''">
+      <header>
+        <div>
+          <h2>{{ t('network.temporaryTitle.' + mode, { name: member.name }) }}</h2>
+          <p class="nw-meta">{{ text }}<template v-if="title"> · {{ title }}</template></p>
+        </div>
+        <button type="button" class="nw-close" :aria-label="l('close')" @click="dialog.close()"><Icon name="close" /></button>
+      </header>
+      <div class="nw-sheet-body">
+        <div v-if="mode === 'extend'" class="nw-temp-extend" role="radiogroup" :aria-label="l('temporaryAction.extend')">
+          <button v-for="m in EXTEND" :key="m" type="button" class="nw-toggle-chip" role="radio" :aria-checked="extend === m" :aria-pressed="extend === m" @click="extend = m">
+            + {{ durationText(m, locale) }}
+          </button>
+        </div>
+        <p v-if="mode === 'extend' && !state?.expiresAt" class="nw-meta">{{ l('extendStartsNow') }}</p>
+        <LifetimeField v-if="mode === 'change' || mode === 'rearm-values'" v-model="choice" />
+        <p v-if="mode === 'permanent'">{{ l('permanentBody') }}</p>
+        <p v-if="mode === 'teardown'">{{ t('network.teardownBody', { name: member.name }) }}</p>
+        <p v-if="error" class="nw-temp-error" role="alert">{{ error }}</p>
+      </div>
+      <footer>
+        <span class="nw-spacer" />
+        <Btn @click="dialog.close()">{{ l('cancel') }}</Btn>
+        <Btn :color="mode === 'teardown' ? 'error' : 'primary'" :disabled="!ready" @click="submit">{{ l('temporaryConfirm.' + mode) }}</Btn>
+      </footer>
+    </dialog>
+  </span>
+</template>
+<style scoped lang="scss">
+.nw-temp {
+  display: inline-flex;
+  min-width: 0;
+}
+.nw-temp-btn {
+  cursor: pointer;
+}
+.nw-temp :deep(.icon) {
+  font-size: 13px;
+}
+.nw-badge.muted {
+  color: var(--fg-subtle);
+}
+.nw-temp-dialog {
+  width: min(520px, 96vw) !important;
+}
+.nw-temp-extend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nw-temp-error {
+  color: var(--error);
+  margin: 0;
+}
+</style>

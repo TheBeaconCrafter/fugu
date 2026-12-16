@@ -74,15 +74,9 @@ export function firstLine(message = '', max = 110) {
   return short.length > max ? short.slice(0, max - 1) + '…' : short
 }
 
-// isTemporary is true for servers the network tears down on its own.
-export const isTemporary = (r) => !!(r?.temporary || r?.temporaryUntil || r?.teardownWhenEmptyMinutes)
-
-// minutesLeft until a temporary server is torn down, null without a deadline
-export function minutesLeft(r, now = Date.now()) {
-  const until = r?.temporary?.until || r?.temporaryUntil
-  if (!until) return null
-  return Math.max(0, Math.ceil((Date.parse(until) - now) / 60000))
-}
+// isTemporary is true for servers the network tears down on its own: the
+// panel sets `temporary` on them (lifetime, empty timeout or both)
+export const isTemporary = (r) => r?.temporary != null
 
 // serverRows filters the inventory for the server table. Besides the
 // filterRows fields it knows `proxy` (a proxy server id), `status`

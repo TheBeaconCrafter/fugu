@@ -10,7 +10,8 @@ import MemberDrawer from './MemberDrawer.vue'
 import Exclusions from './Exclusions.vue'
 import Btn from '@/components/ui/Btn.vue'
 import { inventoryGroups } from '@/utils/network'
-import { activeFilters, commonVersions, filterOptions, isTemporary, minutesLeft, proxyLabels, serverRows } from '@/utils/networkView'
+import { activeFilters, commonVersions, filterOptions, isTemporary, proxyLabels, serverRows } from '@/utils/networkView'
+import TemporaryMenu from './TemporaryMenu.vue'
 
 const { overview, excluded, rows, l, net, plan, edit, has, name, preview } = inject('network')
 const { t } = useI18n()
@@ -106,7 +107,6 @@ const allChecked = computed(() => !!filtered.value.length && filtered.value.ever
 function toggleAll() {
   selected.value = allChecked.value ? [] : filtered.value.map((r) => r.serverId)
 }
-const left = (r) => (now.value, minutesLeft(r))
 onMounted(() => {
   member.value = rows.value.find((r) => r.serverId === route.query.server)
 })
@@ -192,9 +192,7 @@ onMounted(() => {
                 :title="l(r.running == null ? 'unknown' : r.running ? 'online' : 'offline')"
               />
               <button type="button" class="nw-name" :title="r.name">{{ r.name }}</button>
-              <span v-if="isTemporary(r)" class="nw-badge accent" :title="l('temporary')">{{
-                left(r) != null ? t('network.minutesLeftShort', { n: left(r) }) : l('temporary')
-              }}</span>
+              <TemporaryMenu v-if="isTemporary(r)" :member="r" :now="now" />
               <span v-if="r.role === 'proxy'" class="nw-badge">{{ l('proxy') }}</span>
             </span>
           </td>

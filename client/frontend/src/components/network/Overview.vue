@@ -2,92 +2,156 @@
 // The network at a glance: proxies with their servers, the software in use and
 // what needs attention. Drift is summarised per software; the detail lives on
 // the Software and Plugins screens.
-import { computed, inject, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
-import SoftwareIcon from './SoftwareIcon.vue'
-import ServerMenu from './ServerMenu.vue'
-import MemberDrawer from './MemberDrawer.vue'
-import { attention, firstLine, isTemporary, minutesLeft, versionSpread } from '@/utils/networkView'
+import { computed, inject, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import SoftwareIcon from "./SoftwareIcon.vue";
+import ServerMenu from "./ServerMenu.vue";
+import MemberDrawer from "./MemberDrawer.vue";
+import TemporaryMenu from "./TemporaryMenu.vue";
+import {
+  attention,
+  firstLine,
+  isTemporary,
+  versionSpread,
+} from "@/utils/networkView";
+import { soonest } from "@/utils/networkTemporary";
 
-const { overview, excluded, rows, l, edit } = inject('network')
-const { t } = useI18n()
-const member = ref()
-const members = computed(() => new Map(rows.value.map((r) => [r.serverId, r])))
-const backends = computed(() => rows.value.filter((r) => r.role !== 'proxy'))
-const running = computed(() => rows.value.filter((r) => r.running).length)
-const spread = computed(() => versionSpread(backends.value))
-const issues = computed(() => attention(overview.value.warnings))
-const temporary = computed(() => rows.value.filter(isTemporary))
-const notOnProxy = computed(() => backends.value.filter((r) => !r.onProxies?.length))
+const { overview, excluded, rows, l, edit } = inject("network");
+const { t } = useI18n();
+const member = ref();
+const members = computed(() => new Map(rows.value.map((r) => [r.serverId, r])));
+const backends = computed(() => rows.value.filter((r) => r.role !== "proxy"));
+const running = computed(() => rows.value.filter((r) => r.running).length);
+const spread = computed(() => versionSpread(backends.value));
+const issues = computed(() => attention(overview.value.warnings));
+const now = ref(Date.now());
+const clock = setInterval(() => (now.value = Date.now()), 30000);
+onUnmounted(() => clearInterval(clock));
+const temporary = computed(() =>
+  soonest(rows.value.filter(isTemporary), now.value),
+);
+const notOnProxy = computed(() =>
+  backends.value.filter((r) => !r.onProxies?.length),
+);
 const quiet = computed(
-  () => !issues.value.errors.length && !issues.value.other.length && !issues.value.pluginDrift.length && !notOnProxy.value.length
-)
+  () =>
+    !issues.value.errors.length &&
+    !issues.value.other.length &&
+    !issues.value.pluginDrift.length &&
+    !notOnProxy.value.length &&
+    !temporary.value.length,
+);
 
 function proxyStats(p) {
-  const list = (p.servers || []).filter((e) => e.serverId && !e.excluded)
+  const list = (p.servers || []).filter((e) => e.serverId && !e.excluded);
   return {
     servers: list.length,
     running: list.filter((e) => members.value.get(e.serverId)?.running).length,
     external: (p.servers || []).filter((e) => !e.serverId).length,
-    max: members.value.get(p.serverId)?.maxPlayers
-  }
+    max: members.value.get(p.serverId)?.maxPlayers,
+  };
 }
-const open = (id) => (member.value = members.value.get(id))
+const open = (id) => (member.value = members.value.get(id));
 </script>
 <template>
   <div class="nw-overview">
     <p class="nw-totals">
-      <span>{{ t('network.serverCount', backends.length) }}</span>
-      <span>{{ t('network.runningCount', running) }}</span>
-      <span>{{ t('network.proxyCount', overview.proxies?.length || 0) }}</span>
-      <router-link v-if="excluded.length" class="nw-link quiet" :to="{ path: '/network/servers', hash: '#excluded' }">{{
-        t('network.excludedCount', excluded.length)
-      }}</router-link>
+      <span>{{ t("network.serverCount", backends.length) }}</span>
+      <span>{{ t("network.runningCount", running) }}</span>
+      <span>{{ t("network.proxyCount", overview.proxies?.length || 0) }}</span>
+      <router-link
+        v-if="excluded.length"
+        class="nw-link quiet"
+        :to="{ path: '/network/servers', hash: '#excluded' }"
+        >{{ t("network.excludedCount", excluded.length) }}</router-link
+      >
       <span class="nw-spacer" />
-      <router-link class="nw-link" to="/network/servers">{{ l('viewServers') }}</router-link>
+      <router-link class="nw-link" to="/network/servers">{{
+        l("viewServers")
+      }}</router-link>
     </p>
 
     <section class="nw-proxies" :aria-label="l('proxies')">
-      <p v-if="!overview.proxies?.length" class="nw-panel nw-empty">{{ l('noProxies') }}</p>
-      <article v-for="p in overview.proxies" :key="p.serverId" class="nw-panel nw-proxy">
+      <p v-if="!overview.proxies?.length" class="nw-panel nw-empty">
+        {{ l("noProxies") }}
+      </p>
+      <article
+        v-for="p in overview.proxies"
+        :key="p.serverId"
+        class="nw-panel nw-proxy"
+      >
         <header class="nw-proxy-head">
-          <SoftwareIcon :software="p.software" :version="p.version" :size="22" />
+          <SoftwareIcon
+            :software="p.software"
+            :version="p.version"
+            :size="22"
+          />
           <div class="nw-row-main">
             <h2 class="nw-row-title">
-              <span class="nw-dot" :class="{ up: p.running, error: !!p.error }" />
+              <span
+                class="nw-dot"
+                :class="{ up: p.running, error: !!p.error }"
+              />
               <span :title="p.name">{{ p.name }}</span>
             </h2>
-            <span class="nw-meta nw-ellipsis">{{ [p.software + ' ' + (p.version || ''), p.publicHostname].filter(Boolean).join(' · ') }}</span>
+            <span class="nw-meta nw-ellipsis">{{
+              [p.software + " " + (p.version || ""), p.publicHostname]
+                .filter(Boolean)
+                .join(" · ")
+            }}</span>
           </div>
           <ServerMenu v-if="edit" :server="p" />
         </header>
         <dl class="nw-stats">
           <div>
-            <dt>{{ l('players') }}</dt>
-            <dd>{{ p.players ?? '—' }}<small v-if="proxyStats(p).max"> / {{ proxyStats(p).max }}</small></dd>
+            <dt>{{ l("players") }}</dt>
+            <dd>
+              {{ p.players ?? "—"
+              }}<small v-if="proxyStats(p).max">
+                / {{ proxyStats(p).max }}</small
+              >
+            </dd>
           </div>
           <div>
-            <dt>{{ l('servers') }}</dt>
-            <dd>{{ proxyStats(p).servers }}<small> · {{ t('network.runningCount', proxyStats(p).running) }}</small></dd>
+            <dt>{{ l("servers") }}</dt>
+            <dd>
+              {{ proxyStats(p).servers
+              }}<small>
+                · {{ t("network.runningCount", proxyStats(p).running) }}</small
+              >
+            </dd>
           </div>
           <div v-if="p.beaconlabs">
             <dt>BeaconLabs</dt>
             <dd>{{ p.beaconlabs.version }}</dd>
           </div>
         </dl>
-        <p v-if="p.error" class="nw-proxy-error" :title="p.error">{{ firstLine(p.error) }}</p>
+        <p v-if="p.error" class="nw-proxy-error" :title="p.error">
+          {{ firstLine(p.error) }}
+        </p>
         <details v-if="p.servers?.length" class="nw-disclosure">
-          <summary>{{ l('showServers') }}</summary>
+          <summary>{{ l("showServers") }}</summary>
           <ul class="nw-proxy-servers">
             <li v-for="e in p.servers" :key="e.name">
-              <button v-if="members.has(e.serverId) && !e.excluded" type="button" @click="open(e.serverId)">
-                <span class="nw-dot" :class="{ up: members.get(e.serverId)?.running }" />
-                <span class="nw-ellipsis">{{ members.get(e.serverId).name }}</span>
+              <button
+                v-if="members.has(e.serverId) && !e.excluded"
+                type="button"
+                @click="open(e.serverId)"
+              >
+                <span
+                  class="nw-dot"
+                  :class="{ up: members.get(e.serverId)?.running }"
+                />
+                <span class="nw-ellipsis">{{
+                  members.get(e.serverId).name
+                }}</span>
                 <span class="nw-meta">{{ e.name }}</span>
               </button>
               <span v-else class="nw-external" :title="e.address">
                 <span class="nw-ellipsis">{{ e.name }}</span>
-                <span class="nw-meta">{{ e.excluded ? l('excludedTag') : l('external') }}</span>
+                <span class="nw-meta">{{
+                  e.excluded ? l("excludedTag") : l("external")
+                }}</span>
               </span>
             </li>
           </ul>
@@ -98,48 +162,101 @@ const open = (id) => (member.value = members.value.get(id))
     <div class="nw-overview-grid">
       <section class="nw-panel">
         <header class="nw-panel-head">
-          <h2>{{ l('attention') }}</h2>
+          <h2>{{ l("attention") }}</h2>
         </header>
-        <p v-if="quiet" class="nw-empty">{{ l('allClear') }}</p>
+        <p v-if="quiet" class="nw-empty">{{ l("allClear") }}</p>
         <ul v-else class="nw-rows">
           <li v-for="(w, i) in issues.errors" :key="'e' + i" class="nw-issue">
             <span class="nw-dot error" />
             <details class="nw-issue-detail">
               <summary>
                 <span class="nw-issue-text">{{ firstLine(w.message) }}</span>
-                <span class="nw-meta">{{ l('details') }}</span>
+                <span class="nw-meta">{{ l("details") }}</span>
               </summary>
               <p>{{ w.message }}</p>
             </details>
           </li>
           <li v-if="notOnProxy.length" class="nw-issue">
             <span class="nw-dot warn" />
-            <span class="nw-issue-text">{{ t('network.notOnProxy', notOnProxy.length) }}</span>
-            <router-link class="nw-link" :to="{ path: '/network/servers', query: { proxy: 'none' } }">{{ l('show') }}</router-link>
+            <span class="nw-issue-text">{{
+              t("network.notOnProxy", notOnProxy.length)
+            }}</span>
+            <router-link
+              class="nw-link"
+              :to="{ path: '/network/servers', query: { proxy: 'none' } }"
+              >{{ l("show") }}</router-link
+            >
           </li>
-          <li v-for="(w, i) in issues.other.filter((w) => w.kind !== 'not-on-proxy' && !w.kind?.startsWith('temporary'))" :key="'o' + i" class="nw-issue">
+          <li
+            v-for="(w, i) in issues.other.filter(
+              (w) =>
+                w.kind !== 'not-on-proxy' && !w.kind?.startsWith('temporary'),
+            )"
+            :key="'o' + i"
+            class="nw-issue"
+          >
             <span class="nw-dot warn" />
-            <span class="nw-issue-text" :title="w.message">{{ w.message }}</span>
+            <span class="nw-issue-text" :title="w.message">{{
+              w.message
+            }}</span>
           </li>
           <li v-if="issues.pluginDrift.length" class="nw-issue">
             <span class="nw-dot" />
-            <span class="nw-issue-text">{{ t('network.pluginDriftCount', issues.pluginDrift.length) }}</span>
-            <router-link class="nw-link" :to="{ path: '/network/plugins', query: { show: 'drift' } }">{{ l('view') }}</router-link>
+            <span class="nw-issue-text">{{
+              t("network.pluginDriftCount", issues.pluginDrift.length)
+            }}</span>
+            <router-link
+              class="nw-link"
+              :to="{ path: '/network/plugins', query: { show: 'drift' } }"
+              >{{ l("view") }}</router-link
+            >
           </li>
-          <li v-if="temporary.length" class="nw-issue">
-            <span class="nw-dot" />
-            <span class="nw-issue-text">{{ t('network.temporaryCount', temporary.length) }}<template v-if="temporary.some((r) => minutesLeft(r) != null)">
-                · {{ t('network.nextTeardown', { name: [...temporary].sort((a, b) => (minutesLeft(a) ?? 1e9) - (minutesLeft(b) ?? 1e9))[0].name, n: Math.min(...temporary.map((r) => minutesLeft(r) ?? 1e9)) }) }}</template></span>
-            <router-link class="nw-link" :to="{ path: '/network/servers', query: { temporary: '1' } }">{{ l('show') }}</router-link>
+          <li
+            v-if="temporary.length"
+            class="nw-issue nw-issue-temp"
+            data-shot="overview-temporary"
+          >
+            <div class="nw-issue-head">
+              <span class="nw-dot" />
+              <span class="nw-issue-text">{{
+                t("network.temporaryCount", temporary.length)
+              }}</span>
+              <router-link
+                class="nw-link"
+                :to="{ path: '/network/servers', query: { temporary: '1' } }"
+                >{{
+                  temporary.length > 3
+                    ? t("network.showAllN", temporary.length)
+                    : l("show")
+                }}</router-link
+              >
+            </div>
+            <ul class="nw-temp-list">
+              <li v-for="r in temporary.slice(0, 3)" :key="r.serverId">
+                <button
+                  type="button"
+                  class="nw-link quiet nw-ellipsis"
+                  @click="open(r.serverId)"
+                >
+                  {{ r.name }}
+                </button>
+                <TemporaryMenu :member="r" :now="now" />
+              </li>
+            </ul>
           </li>
         </ul>
       </section>
 
       <section class="nw-panel">
         <header class="nw-panel-head">
-          <h2>{{ l('softwareInUse') }}</h2>
+          <h2>{{ l("softwareInUse") }}</h2>
           <span class="nw-spacer" />
-          <router-link v-if="spread.some((s) => s.drift)" class="nw-link" to="/network/software">{{ l('upgradeServers') }}</router-link>
+          <router-link
+            v-if="spread.some((s) => s.drift)"
+            class="nw-link"
+            to="/network/software"
+            >{{ l("upgradeServers") }}</router-link
+          >
         </header>
         <ul class="nw-rows">
           <li v-for="s in spread" :key="s.software" class="nw-software">
@@ -147,22 +264,36 @@ const open = (id) => (member.value = members.value.get(id))
               <summary>
                 <SoftwareIcon :software="s.software" :size="18" />
                 <span class="nw-software-name">{{ s.software }}</span>
-                <span class="nw-meta">{{ t('network.serverCount', s.total) }}</span>
+                <span class="nw-meta">{{
+                  t("network.serverCount", s.total)
+                }}</span>
                 <span class="nw-spacer" />
-                <span v-if="s.drift" class="nw-badge warn">{{ t('network.versionCount', s.versions.length) }}</span>
-                <span v-else class="nw-meta">{{ s.versions[0]?.version || '—' }}</span>
+                <span v-if="s.drift" class="nw-badge warn">{{
+                  t("network.versionCount", s.versions.length)
+                }}</span>
+                <span v-else class="nw-meta">{{
+                  s.versions[0]?.version || "—"
+                }}</span>
               </summary>
               <ul class="nw-version-list">
                 <li v-for="v in s.versions" :key="v.version">
-                  <span class="nw-version">{{ v.version || l('unknown') }}</span>
+                  <span class="nw-version">{{
+                    v.version || l("unknown")
+                  }}</span>
                   <span class="nw-version-servers">
                     <button
-                      v-for="r in backends.filter((r) => r.software === s.software && (r.version || '') === v.version)"
+                      v-for="r in backends.filter(
+                        (r) =>
+                          r.software === s.software &&
+                          (r.version || '') === v.version,
+                      )"
                       :key="r.serverId"
                       type="button"
                       class="nw-badge"
                       @click="open(r.serverId)"
-                    >{{ r.name }}</button>
+                    >
+                      {{ r.name }}
+                    </button>
                   </span>
                 </li>
               </ul>
@@ -297,6 +428,37 @@ const open = (id) => (member.value = members.value.get(id))
   flex: 1;
   min-width: 0;
   color: var(--fg);
+}
+.nw-issue-temp {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 6px !important;
+}
+.nw-issue-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.nw-temp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.nw-temp-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.nw-temp-list .nw-link {
+  min-width: 0;
+  text-align: left;
 }
 .nw-issue-detail {
   flex: 1;

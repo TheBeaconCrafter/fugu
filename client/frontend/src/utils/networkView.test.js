@@ -5,7 +5,6 @@ import {
   attention,
   firstLine,
   isTemporary,
-  minutesLeft,
   serverRows,
   activeFilters,
   filterOptions,
@@ -77,24 +76,19 @@ describe('firstLine', () => {
 })
 
 describe('temporary servers', () => {
-  it('recognises the temporary field and the inventory deadline', () => {
-    expect(isTemporary({ temporary: { until: 'x' } })).toBe(true)
-    expect(isTemporary({ temporaryUntil: '2026-01-01T00:00:00Z' })).toBe(true)
-    expect(isTemporary({ teardownWhenEmptyMinutes: 5 })).toBe(true)
-    expect(isTemporary({ name: 'x' })).toBe(false)
-  })
-  it('counts minutes left', () => {
-    const now = Date.parse('2026-01-01T00:00:00Z')
-    expect(minutesLeft({ temporaryUntil: '2026-01-01T00:10:30Z' }, now)).toBe(11)
-    expect(minutesLeft({ temporary: { until: '2025-12-31T00:00:00Z' } }, now)).toBe(0)
-    expect(minutesLeft({}, now)).toBe(null)
+  it('uses the temporary state the panel sets', () => {
+    expect(isTemporary({ temporary: { emptyMinutes: 10 } })).toBe(true)
+    expect(isTemporary({ temporary: { paused: true } })).toBe(true)
+    // the old fields alone (permanent again, or an older panel) are not enough
+    expect(isTemporary({ temporaryUntil: '2026-01-01T00:00:00Z' })).toBe(false)
+    expect(isTemporary({ name: 'x', temporary: null })).toBe(false)
   })
 })
 
 describe('serverRows', () => {
   const rows = [
     { serverId: '1', name: 'lobby', software: 'paper', onProxies: ['eu', 'na'], running: true },
-    { serverId: '2', name: 'event', software: 'paper', onProxies: ['eu'], temporaryUntil: '2030-01-01T00:00:00Z' },
+    { serverId: '2', name: 'event', software: 'paper', onProxies: ['eu'], temporary: { expiresAt: '2030-01-01T00:00:00Z' } },
     { serverId: '3', name: 'solo', software: 'fabric', onProxies: [] }
   ]
   const names = (f) => serverRows(rows, f).map((r) => r.name)
