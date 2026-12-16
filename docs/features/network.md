@@ -45,7 +45,8 @@ Everything is additive (AGENTS.md section 3):
 | --- | --- | --- |
 | `panel.network.enable` | `false` | Shows "Network" in the sidebar's Overview group. |
 | `panel.network.portRange` | `"25600-25799"` | Ports the network picks for new servers. |
-| `panel.network.artifactCacheMB` | `2048` | Panel disk cache for downloaded jars. |
+| `panel.network.artifactCacheMB` | `2048` | Panel disk cache for downloaded jars (also the upload limit). |
+| `panel.network.artifactsFolder` | `"network-artifacts"` | Folder of the jar cache; relative paths resolve against `daemon.data.root`. |
 | `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
 
 All four are panel settings (settings UI group "Minecraft network"). The
@@ -129,6 +130,111 @@ are shown as external servers.
 BeaconLabs: the proxy's `plugins/beaconlabsvelocity/servers.yml` (server
 guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 
+### Inventory details (as built)
+
+- **Who is a member:** every server whose type contains `minecraft` (not
+  `bedrock`) or is a software name (`paper`, `velocity`, ...), plus any server
+  with a `network_members` row (set one with `PUT /members/:id`).
+- **Detection order:** run command (`-jar <file>`, variables resolved;
+  `@libraries/net/minecraftforge|neoforged/...` args, also read from `run.sh`),
+  then the jar itself (manifest `Main-Class` / `Implementation-*`, bundled
+  `version.json`, paperclip `META-INF/versions.list`, Fabric
+  `install.properties`; ASP/Pufferfish/Leaf count as `paper`), the jar file
+  name, marker files, `version_history.json` / `version.json`, the first 64 KB
+  of `logs/latest.log`, the template display name and `version` variable.
+  Without `-jar`, the first root jar matching `server.jar`,
+  `fabric-server-launch.jar`, `velocity*.jar`, `paper*.jar`, ... is used.
+  Confidence: `high` when the jar (or Forge libraries) named software and
+  version, `medium` for marker/log/file-name versions, `low` for template only.
+  `detection.build` carries the Paper build, Velocity build or Fabric loader.
+- **Jar reading:** through the daemon file API; jars up to 16 MB in memory,
+  bigger ones spooled to a temp file, over 128 MB not read. Parsed jars are
+  cached in `network_plugin_cache` (server, file, size, mtime); detections are
+  cached in memory for 20 s.
+- **Timeouts:** 5 s per daemon call (60 s per jar read), 8 servers at a time.
+  A connection error or timeout marks the node unreachable for that build, so
+  its other servers fail at once; errors show up as warnings.
+- **Roles:** stored role, else proxy software → `proxy`, NanoLimbo → `limbo`,
+  listed by a proxy → `backend`, else `standalone`. `proxyName` defaults to
+  the first proxy (by name) that lists the server.
+- **Warnings** (`kind`, `severity` info/warning/error): `proxy-error`,
+  `server-error`, `not-on-proxy` (only when there is a proxy),
+  `version-drift` (per software), `plugin-drift`, `temporary-expiring`
+  (within 24 h), `temporary-expired`.
+- `ProxyServerEntry.tryIndex` is `-1` when the server is not in `try`.
+  `member.access` is the BeaconLabs guard rule (`always`, `permission`,
+  `blocked`, `open`) on the first listing proxy with BeaconLabs.
+- `POST /members/refresh` is **synchronous**: it drops the cached detections
+  and jar descriptors (of `servers`, or all) and answers the fresh overview.
+
+### Inventory API shapes
+
+- `GET /` → `Overview` `{ enabled, proxies[], members[], groups[],
+  externals[], warnings[], jobs[] }` (active jobs only).
+- `GET /members/:id` (id, slug, proxy name or name) → `{ member, detection,
+  proxyEntries: [{ proxyServerId, proxyName, entry, access }], proxy? }`.
+- `PUT /members/:id` `{ role?, proxyName?, software?, notes?, groups? }`:
+  omitted fields stay, `""` goes back to detection; `groups` replaces the
+  explicit memberships (dynamic matches unaffected). Role and software must be
+  known values, proxyName `[A-Za-z0-9_.-]{1,100}`, groups must exist (400).
+- Groups: `POST /groups` and `PUT /groups/:name` take `{ name, display,
+  description, color, servers, match, vars }` (name `[a-z0-9][a-z0-9-]{0,62}`,
+  ignored by PUT; servers by any reference, stored as ids; duplicate → 409
+  `ErrNetworkGroupExists`, missing → 404 `ErrNetworkGroupNotFound`) and answer
+  `GroupView` `{ name, display, description, color, servers, match, vars,
+  members }`. `DELETE` → 204.
+- `GET /plugins?servers=a,b` → `{ servers: [{ serverId, name, software,
+  version }], plugins: [{ id, name, kind (plugin|mod), platforms, versions
+  (newest first), latest, drift, installs: [{ serverId, version, file,
+  platform, error? }] }] }`.
+- Catalog: `GET /catalog/software/:type` → `[{ version, stable }]` for paper,
+  folia, velocity, waterfall (fill v3), purpur, fabric, vanilla (Mojang),
+  nanolimbo (GitHub); spigot, bungeecord, forge, neoforge → 400
+  `ErrNetworkCatalogUnsupported`. `GET /catalog/software/:type/:version` →
+  `[{ type, version, build, channel, fileName, url, size, time, sha256,
+  sha512, sha1, md5 }]`. `GET /catalog/plugins/search?q=&source=modrinth|hangar
+  &platform=&mc=` → `[{ source, id, slug, name, description, author,
+  downloads, iconUrl, platforms, gameVersions }]`.
+  `GET /catalog/plugins/:source/:id/versions?platform=&mc=&asset=` → `[{ source,
+  projectId, id, name, version, channel, platforms, gameVersions, published,
+  fileName, url, size, sha256|sha512|sha1 }]`; a GitHub id is `owner:repo`.
+  Upstream failures → 502 `ErrNetworkCatalogUpstream`; unknown version → 404.
+  Requests send `User-Agent: Fugu/<version> (network catalog)` and are cached
+  10 minutes.
+- Artifacts: `GET /artifacts` → `[{ sha256, kind (software|plugin|mod|other),
+  name, version, source, sourceRef, fileName, size, descriptor, createdAt,
+  lastUsedAt }]`; `POST /artifacts` multipart `file` (+ optional `name`,
+  `version`, `sha256` to verify) → 201; not a jar → 400 `ErrNetworkNotAJar`,
+  too big → 413 `ErrNetworkArtifactTooLarge`; `DELETE /artifacts/:sha256` → 204.
+  Jars live at `<artifactsFolder>/<sha256>.jar`; the least recently used are
+  evicted beyond `artifactCacheMB`.
+
+### Upgrade action requests
+
+- `software-upgrade`: `{ selector, target: { type, version ("" or latest),
+  build ("" or latest) } | { artifact: sha256 }, restart, whenEmptyTimeoutMinutes }`.
+  Skips servers already on the target (same type, version and build when
+  given), proxies vs game servers, Forge/NeoForge, servers without a jar.
+  Writes the jar under the name the run command uses, sets the template's
+  `version` variable, keeps the old jar in `.fugu/previous/<timestamp>/`.
+  Catalog jars are downloaded into the cache when the step runs.
+- `plugin-install`, `plugin-upgrade`, `plugin-remove`: `{ selector, plugin
+  (id, for upgrade/remove), source: { type: artifact|modrinth|hangar|github|url,
+  id, version, platform, mc, asset, url, artifact, sha256, sha512 },
+  restart, whenEmptyTimeoutMinutes }`. Their **plans download the jar into the
+  panel cache** (never onto servers) to read its descriptor. Incompatible
+  platforms are skipped with a warning; catalog Minecraft versions that do not
+  list the server's version are warned about. New files are named
+  `<Name>-<version>.jar` in `plugins/` (or `mods/`, or the installed jar's
+  folder). A plugin whose jar disappeared after the plan fails its step.
+- `restart`: `none` (default; the plan says the running server's files are
+  replaced and the change applies on its next restart), `restart`, or
+  `when-empty` (polls the query until 0 players, at most
+  `whenEmptyTimeoutMinutes`, default 60, then restarts anyway; the log says
+  which). Stopping waits up to 2 minutes, then kills.
+- Undo moves the backups back, deletes new files, restores variables and
+  restarts per policy (`when-empty` restarts without waiting).
+
 ## Spin-up
 
 `POST /api/network/servers` with a blueprint, a name and options. As a job:
@@ -202,7 +308,7 @@ run command uses; for Paper/Purpur clear nothing else; set the template
 `version` variable when the server has one; start again if it was running.
 
 Plugin upgrade step: find the installed jar by plugin id (not by file name),
-move it to `.fugu/previous/plugins/`, write the new jar (keeping a stable file
+move it to `.fugu/previous/<timestamp>/plugins/`, write the new jar (keeping a stable file
 name pattern `<Name>-<version>.jar`), then restart per policy. Installing a
 plugin that is not present and removing one are the same job type.
 

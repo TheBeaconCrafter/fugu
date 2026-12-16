@@ -89,8 +89,10 @@ type PluginInfo struct {
 
 // Detection is what the network found out about a server's software.
 type Detection struct {
-	Software   string       `json:"software"`
-	Version    string       `json:"version"`
+	Software string `json:"software"`
+	Version  string `json:"version"`
+	// Build is the software build when known (Paper build, Velocity build, Fabric loader, Forge version).
+	Build      string       `json:"build,omitempty"`
 	Jar        string       `json:"jar"`
 	Confidence string       `json:"confidence"`
 	Sources    []string     `json:"sources,omitempty"`

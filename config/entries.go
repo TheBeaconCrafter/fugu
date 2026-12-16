@@ -44,6 +44,9 @@ var NetworkPortRange = asString("panel.network.portRange", "25600-25799")
 var NetworkArtifactCacheMB = asInt("panel.network.artifactCacheMB", 2048)
 var NetworkJobConcurrency = asInt("panel.network.jobConcurrency", 4)
 
+// NetworkArtifactsFolder is the panel's jar cache for network upgrades (downloads and uploads).
+var NetworkArtifactsFolder = asDataFolder("panel.network.artifactsFolder", "network-artifacts")
+
 // LocalNodeNickname is the nickname of the panel's own node (Fugu addition). That node is not stored in the
 // database, so its nickname lives here; empty means no nickname.
 var LocalNodeNickname = asString("panel.localNode.nickname", "")
