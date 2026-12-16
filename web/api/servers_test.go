@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"testing"
 
@@ -178,6 +179,42 @@ func TestSearchServers_CanGetStatus(t *testing.T) {
 		assert.True(t, res.Servers[0].CanGetStatus)
 		assert.False(t, res.Servers[1].CanGetStatus)
 	})
+}
+
+func TestProxyDaemonPath(t *testing.T) {
+	tests := []struct {
+		name     string
+		rawURL   string
+		serverId string
+		want     string
+		wantErr  bool
+	}{
+		{"normal file", "/api/servers/srvA/file/world/level.dat", "srvA", "/daemon/server/srvA/file/world/level.dat", false},
+		{"trailing slash", "/api/servers/srvA/file/", "srvA", "/daemon/server/srvA/file/", false},
+		{"with query", "/api/servers/srvA/file/sub?folder=true", "srvA", "/daemon/server/srvA/file/sub?folder=true", false},
+		{"filename with double dots inside name", "/api/servers/srvA/file/my..file.txt", "srvA", "/daemon/server/srvA/file/my..file.txt", false},
+		{"encoded question mark stays in path", "/api/servers/srvA/file/what%3Ffolder=true", "srvA", "/daemon/server/srvA/file/what%3Ffolder=true", false},
+		{"encoded hash stays in path", "/api/servers/srvA/file/a%23b.txt", "srvA", "/daemon/server/srvA/file/a%23b.txt", false},
+		{"cross-server traversal", "/api/servers/srvA/file/../../srvB/definition", "srvA", "", true},
+		{"same-server scope escalation", "/api/servers/srvA/file/../definition", "srvA", "", true},
+		{"encoded traversal", "/api/servers/srvA/file/..%2F..%2FsrvB%2Fconsole", "srvA", "", true},
+		{"daemon overview traversal", "/api/servers/srvA/file/../../../overview", "srvA", "", true},
+		{"backslash rejected", "/api/servers/srvA/file/a%5Cb", "srvA", "", true},
+		{"mismatched server id", "/api/servers/srvB/file/a.txt", "srvA", "", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u, err := url.ParseRequestURI(tt.rawURL)
+			require.NoError(t, err)
+			got, err := proxyDaemonPath(u, tt.serverId)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 // BenchmarkSearchServers is a regular user listing a full page of servers (the server list page).

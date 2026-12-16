@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strconv"
 	"strings"
 
@@ -1083,7 +1084,7 @@ func createBackup(c *gin.Context) {
 		}
 	}
 
-	resolvedPath := "/daemon/server/" + strings.TrimPrefix(c.Request.URL.Path, "/api/servers/")
+	resolvedPath := "/daemon/server/" + url.PathEscape(server.Identifier) + "/backup/create"
 	if c.Request.URL.RawQuery != "" {
 		resolvedPath += "?" + c.Request.URL.RawQuery
 	}
@@ -1145,7 +1146,7 @@ func deleteBackup(c *gin.Context) {
 		return
 	}
 
-	resolvedPath := "/daemon/server/" + server.Identifier + "/backup" + "?fileName=" + backup.FileName
+	resolvedPath := "/daemon/server/" + url.PathEscape(server.Identifier) + "/backup?fileName=" + url.QueryEscape(backup.FileName)
 
 	callResponse, err := ns.CallNode(node, "DELETE", resolvedPath, nil, nil)
 	defer utils.CloseResponse(callResponse)
@@ -1201,7 +1202,7 @@ func restoreBackup(c *gin.Context) {
 		return
 	}
 
-	resolvedPath := "/daemon/server/" + server.Identifier + "/backup/restore" + "?fileName=" + backup.FileName
+	resolvedPath := "/daemon/server/" + url.PathEscape(server.Identifier) + "/backup/restore?fileName=" + url.QueryEscape(backup.FileName)
 
 	callResponse, err := ns.CallNode(node, "POST", resolvedPath, nil, nil)
 	defer utils.CloseResponse(callResponse)
@@ -1248,7 +1249,7 @@ func downloadBackup(c *gin.Context) {
 		return
 	}
 
-	resolvedPath := "/daemon/server/" + server.Identifier + "/backup/download" + "?fileName=" + backup.FileName
+	resolvedPath := "/daemon/server/" + url.PathEscape(server.Identifier) + "/backup/download?fileName=" + url.QueryEscape(backup.FileName)
 
 	callResponse, err := ns.CallNode(node, "GET", resolvedPath, nil, nil)
 	defer utils.CloseResponse(callResponse)
@@ -1280,18 +1281,50 @@ func getFromDataOrDefault(variables map[string]pufferpanel.Variable, key string,
 	return val, nil
 }
 
+func proxyDaemonPath(reqURL *url.URL, serverId string) (string, error) {
+	if reqURL == nil || serverId == "" || strings.ContainsAny(serverId, "/\\\x00") || serverId == "." || serverId == ".." {
+		return "", pufferpanel.ErrInvalidField("path")
+	}
+	prefix := "/api/servers/" + serverId
+	reqPath := reqURL.Path
+	if reqPath != prefix && !strings.HasPrefix(reqPath, prefix+"/") {
+		return "", pufferpanel.ErrInvalidField("path")
+	}
+	suffix := strings.TrimPrefix(reqPath, prefix)
+	if strings.ContainsAny(suffix, "\\\x00") {
+		return "", pufferpanel.ErrInvalidField("path")
+	}
+	for _, seg := range strings.Split(suffix, "/") {
+		if seg == ".." {
+			return "", pufferpanel.ErrInvalidField("path")
+		}
+	}
+	daemonPrefix := "/daemon/server/" + serverId
+	daemonPath := daemonPrefix + suffix
+	cleaned := path.Clean(daemonPath)
+	if cleaned != daemonPrefix && !strings.HasPrefix(cleaned, daemonPrefix+"/") {
+		return "", pufferpanel.ErrInvalidField("path")
+	}
+	// Preserve path escaping so literal '?' or '#' in filenames cannot inject query parameters or fragments.
+	escaped := (&url.URL{Path: daemonPath}).EscapedPath()
+	if reqURL.RawQuery != "" {
+		escaped += "?" + reqURL.RawQuery
+	}
+	return escaped, nil
+}
+
 func proxyServerRequest(c *gin.Context) {
 	db := middleware.GetDatabase(c)
 	ns := &services.Node{DB: db}
 
-	resolvedPath := "/daemon/server/" + strings.TrimPrefix(c.Request.URL.Path, "/api/servers/")
-	if c.Request.URL.RawQuery != "" {
-		resolvedPath += "?" + c.Request.URL.RawQuery
-	}
-
 	user := c.MustGet("user").(*models.User)
 	server := c.MustGet("server").(*models.Server)
 	node := &server.Node
+
+	resolvedPath, err := proxyDaemonPath(c.Request.URL, server.Identifier)
+	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
 
 	ts, err := services.NewTokenService()
 	if response.HandleError(c, err, http.StatusInternalServerError) {
