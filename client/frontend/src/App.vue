@@ -128,6 +128,7 @@ ${body ? 'Request Body: ' + body : ''}`
 }
 
 api._errorHandler = e => {
+  if ([409, 501].includes(e.status) && /\/api\/(network|restic)(?:\/|$)/.test(e.request?.url)) return
   if (e.status === 401) {
     // session expired, save route and return to login
     sessionStorage.setItem('returnTo', JSON.stringify({
