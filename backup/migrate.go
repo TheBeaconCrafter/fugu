@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -373,7 +374,7 @@ func Migrate(o MigrateOptions) (*MigrateReport, error) {
 		case (resume || unusedCopy) && !o.Force:
 			// our own partial or unused copy, replaced as it is
 		case !restoreOpts.Force:
-			if ok, reason := pristineTarget(preview); ok {
+			if ok, reason := pristineTarget(preview, packageDatabase(o.ToConfig)); ok {
 				// nothing worth keeping: replaced without a backup or a moved-aside copy
 				o.logf("target only holds the defaults of a fresh Fugu package install, replacing them")
 				rep.ReplacedPristine = true
@@ -696,14 +697,37 @@ func firstNonEmpty(s ...string) string {
 	return ""
 }
 
+// packageDatabase returns the sqlite file the Fugu config at configPath uses (for a fresh
+// package install /var/lib/fugu/database.db), or "" if there is none. The migrated config
+// may keep the database somewhere else (PufferPanel installs with a relative
+// "file:pufferpanel.db" end up with /etc/fugu/pufferpanel.db), and the package's own empty
+// database must still count as a default file then.
+func packageDatabase(configPath string) string {
+	if _, err := os.Stat(configPath); err != nil {
+		return ""
+	}
+	l, err := LoadLayout(configPath, "")
+	if err != nil || l.DBDialect != "sqlite3" {
+		return ""
+	}
+	return l.SQLitePath
+}
+
 // pristineTarget reports whether every conflicting path of plan only holds what a fresh
 // install of the fugu package creates: the packaged config.json (no keys generated yet), a
 // sqlite database without user data (plus the copies "db upgrade" leaves next to it),
-// empty folders and copies of /etc/skel files. reason names the first offending path.
-func pristineTarget(plan *RestorePlan) (ok bool, reason string) {
+// empty folders and copies of /etc/skel files. pkgDB is the database of the Fugu config
+// being replaced, if it differs from the one in plan. reason names the first offending path.
+func pristineTarget(plan *RestorePlan, pkgDB string) (ok bool, reason string) {
 	l := plan.Layout
 	if l == nil {
 		return false, "no target layout"
+	}
+	dbs := []string{}
+	for _, p := range []string{l.SQLitePath, pkgDB} {
+		if p != "" && !slices.Contains(dbs, p) {
+			dbs = append(dbs, p)
+		}
 	}
 	for _, c := range plan.Conflicts {
 		switch {
@@ -713,12 +737,12 @@ func pristineTarget(plan *RestorePlan) (ok bool, reason string) {
 			if !pristineConfig(c) {
 				return false, c + " has generated keys or node credentials"
 			}
-		case l.SQLitePath != "" && c == l.SQLitePath:
-			if !pristineSQLite(l.SQLitePath) {
+		case slices.Contains(dbs, c):
+			if !pristineSQLite(c) {
 				return false, c + " holds data"
 			}
 		default:
-			if ok, reason := pristineDir(c, l); !ok {
+			if ok, reason := pristineDir(c, dbs); !ok {
 				return false, reason
 			}
 		}
@@ -773,12 +797,12 @@ func isSQLiteCompanion(suffix string) (sideFile, upgradeCopy bool) {
 	return false, false
 }
 
-func pristineDir(dir string, l *Layout) (bool, string) {
+func pristineDir(dir string, dbs []string) (bool, string) {
 	fi, err := os.Lstat(dir)
 	if err != nil || !fi.IsDir() {
 		return false, dir + " is not a directory"
 	}
-	sqliteChecked := false
+	checked := map[string]bool{}
 	reason := ""
 	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -787,24 +811,29 @@ func pristineDir(dir string, l *Layout) (bool, string) {
 		if d.IsDir() {
 			return nil
 		}
-		if l.SQLitePath != "" && strings.HasPrefix(p, l.SQLitePath) && d.Type().IsRegular() {
-			side, upgradeCopy := isSQLiteCompanion(strings.TrimPrefix(p, l.SQLitePath))
-			switch {
-			case side:
-				if !sqliteChecked {
-					sqliteChecked = true
-					if !pristineSQLite(l.SQLitePath) {
-						reason = l.SQLitePath + " holds data"
+		if d.Type().IsRegular() {
+			for _, db := range dbs {
+				if !strings.HasPrefix(p, db) {
+					continue
+				}
+				side, upgradeCopy := isSQLiteCompanion(strings.TrimPrefix(p, db))
+				switch {
+				case side:
+					if !checked[db] {
+						checked[db] = true
+						if !pristineSQLite(db) {
+							reason = db + " holds data"
+							return filepath.SkipAll
+						}
+					}
+					return nil
+				case upgradeCopy:
+					if !pristineSQLite(p) {
+						reason = p + " holds data"
 						return filepath.SkipAll
 					}
+					return nil
 				}
-				return nil
-			case upgradeCopy:
-				if !pristineSQLite(p) {
-					reason = p + " holds data"
-					return filepath.SkipAll
-				}
-				return nil
 			}
 		}
 		if filepath.Dir(p) == dir && d.Type().IsRegular() && sameAsSkel(p) {

@@ -553,3 +553,58 @@ func TestIsSQLiteCompanion(t *testing.T) {
 		}
 	}
 }
+
+// A PufferPanel install with "url": "file:pufferpanel.db" keeps its database next to the
+// config, so the migrated config points at <fugu config dir>/pufferpanel.db. The package's
+// own empty /var/lib/fugu/database.db (and its -shm/-wal files) must still count as fresh.
+func TestMigrateOverFreshPackageInstallWithRelativeDatabase(t *testing.T) {
+	e := newMigrateEnv(t)
+	cfgDir := filepath.Dir(e.src.ConfigPath)
+	relDB := filepath.Join(cfgDir, "pufferpanel.db")
+	if err := os.Rename(e.src.DBPath, relDB); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ParseConfig([]byte(readFile(t, e.src.ConfigPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Set(KeyDBURL, "file:pufferpanel.db")
+	b, _ := cfg.Marshal()
+	writeFile(t, e.src.ConfigPath, string(b), 0600)
+	e.opts.FromBaseDir = cfgDir
+
+	freshPackageInstall(t, e)
+	// side files of the package database, as left by "db upgrade" or an earlier attempt
+	writeFile(t, filepath.Join(e.opts.ToRoot, "database.db-shm"), "", 0644)
+	writeFile(t, filepath.Join(e.opts.ToRoot, "database.db-wal"), "", 0644)
+
+	rep, err := Migrate(e.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.ReplacedPristine {
+		t.Fatalf("expected the fresh install to be replaced: %+v", rep)
+	}
+	if dbCounts(t, e.opts.ToConfig)["users"] != 1 {
+		t.Fatal("users not migrated")
+	}
+}
+
+func TestPristineIgnoresPackageDatabaseWithData(t *testing.T) {
+	e := newMigrateEnv(t)
+	freshPackageInstall(t, e)
+	l, _ := LoadLayout(e.opts.ToConfig, "")
+	db, err := OpenDatabase(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO users (username, email, password, otp_active, allow_passwordless_login) VALUES ('someone', 's@x.y', 'x', 0, 0)").Error; err != nil {
+		t.Fatal(err)
+	}
+	CloseDatabase(db)
+	// the migrated database lives elsewhere: the used package database must still block
+	ok, reason := pristineDir(e.opts.ToRoot, []string{filepath.Join(e.dst, "elsewhere.db"), l.SQLitePath})
+	if ok || !strings.Contains(reason, "holds data") {
+		t.Fatalf("expected the package database to count as data, got ok=%v %q", ok, reason)
+	}
+}
