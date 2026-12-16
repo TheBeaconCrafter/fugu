@@ -36,17 +36,24 @@ export default async () => {
 
 const rtl = ['ar_SA', 'he_IL']
 const files = ['common', 'env', 'errors', 'files', 'hotkeys', 'nodes', 'oauth', 'operators', 'scopes', 'servers', 'settings', 'templates', 'users','backup','automations','backups', 'beaconlabs', 'status']
+// Fugu: the files are fetched in parallel (they were awaited one after the
+// other, one round trip each before the first page could render)
+export async function loadMessages(locale, load = (l, f) => import(`../lang/${l}/${f}.json`)) {
+  const loaded = await Promise.all(files.map(async file => {
+    try {
+      return (await load(locale, file)).default
+    } catch (_) {
+      return (await load(fallback, file)).default
+    }
+  }))
+  const messages = {}
+  files.forEach((file, i) => { messages[file] = loaded[i] })
+  return messages
+}
+
 export async function updateLocale(locale, save = true) {
   if (save) localStorage.setItem('locale', locale)
-  const messages = {}
-  for (let i = 0; i < files.length; i++) {
-    const file = files[i]
-    try {
-      messages[file] = (await import(`../lang/${locale}/${file}.json`)).default
-    } catch (_) {
-      messages[file] = (await import(`../lang/${fallback}/${file}.json`)).default
-    }
-  }
+  const messages = await loadMessages(locale)
 
   i18n.global.setLocaleMessage(locale, messages)
   i18n.global.locale.value = locale

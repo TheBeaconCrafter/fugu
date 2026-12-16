@@ -16,7 +16,6 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/models"
-	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/spf13/cast"
 	"gorm.io/gorm"
 )
@@ -206,6 +205,7 @@ func (ns *Node) CallNodeContext(ctx context.Context, node *models.Node, method s
 	}
 
 	response, err := pufferpanel.Http().Do(request)
+	forgetStaleScheme(node, response, err)
 	return response, err
 }
 
@@ -252,7 +252,9 @@ func (ns *Node) CallNodeStream(ctx context.Context, client *http.Client, node *m
 		return w.Result(), nil
 	}
 
-	return client.Do(request)
+	res, err := client.Do(request)
+	forgetStaleScheme(node, res, err)
+	return res, err
 }
 
 func (ns *Node) OpenSocket(node *models.Node, path string, writer http.ResponseWriter, request *http.Request) error {
@@ -287,8 +289,9 @@ func (ns *Node) OpenSocket(node *models.Node, path string, writer http.ResponseW
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+token)
 
-	c, _, err := websocket.DefaultDialer.Dial(u, header)
+	c, res, err := websocket.DefaultDialer.Dial(u, header)
 	if err != nil {
+		forgetStaleScheme(node, res, err)
 		//close the connection, because it failed
 		_ = conn.Close()
 		return err
@@ -313,37 +316,31 @@ func (ns *Node) OpenSocket(node *models.Node, path string, writer http.ResponseW
 	return nil
 }
 
+// doesDaemonUseSSL reports whether a remote node's daemon speaks https. Fugu: the answer of the OPTIONS probe is
+// cached per node address (nodeScheme, see nodecall.go) instead of probing before every proxied request, which cost
+// one or two extra round trips (a failed TLS handshake and an OPTIONS request for http daemons) per call. Calls that
+// fail at the transport level drop the cached scheme (forgetStaleScheme).
 func doesDaemonUseSSL(node *models.Node) (bool, error) {
 	if node.IsLocal() {
 		return false, nil
 	}
 
-	path := fmt.Sprintf("://%s:%d/daemon", node.PrivateHost, node.PrivatePort)
-
-	//we want to do options so we can avoid auth
-	u, err := url.Parse("https" + path)
+	scheme, err := nodeScheme(context.Background(), node)
 	if err != nil {
 		return false, err
 	}
+	return scheme == "https", nil
+}
 
-	request := &http.Request{Method: http.MethodOptions, URL: u}
-	var r *http.Response
-	r, err = pufferpanel.Http().Do(request)
-	utils.CloseResponse(r)
-
-	if err != nil {
-		u, err = url.Parse("http" + path)
-		if err != nil {
-			return false, err
-		}
-
-		request = &http.Request{Method: http.MethodOptions, URL: u}
-		r, err = pufferpanel.Http().Do(request)
-		utils.CloseResponse(r)
-		return false, err
+// forgetStaleScheme drops the cached scheme of node after a call that suggests it changed: a transport error, or the
+// "HTTP/1.0 400" a Go TLS server sends to a plain http request (the daemon was switched to https).
+func forgetStaleScheme(node *models.Node, res *http.Response, err error) {
+	if node.IsLocal() {
+		return
 	}
-
-	return true, nil
+	if err != nil || (res != nil && res.StatusCode == http.StatusBadRequest && res.ProtoMajor == 1 && res.ProtoMinor == 0) {
+		forgetNodeScheme(node)
+	}
 }
 
 func createNodeURL(node *models.Node, path string) (string, error) {
