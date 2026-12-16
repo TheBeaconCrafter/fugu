@@ -17,7 +17,23 @@ const server = shallowRef(null)
 const serverComponent = shallowRef(Loader)
 let unmounted = false
 
+// Fugu: the code for the page and its first tab is fetched while the server
+// is resolved instead of one chunk after the other once it is known. Every
+// server type renders the generic view, the console is the default tab.
+const tabPrefetch = {
+  '': () => import('../components/server/Console.vue'),
+  '#console': () => import('../components/server/Console.vue'),
+  '#files': () => import('../components/server/Files.vue')
+}
+
+function prefetchCode() {
+  import('../components/serverTypes/generic.vue').catch(() => {})
+  const tab = tabPrefetch[route.hash || '']
+  if (tab) tab().catch(() => {})
+}
+
 onMounted(async () => {
+  prefetchCode()
   // the route segment is a server id or (Fugu) a slug
   const s = await api.server.resolve(route.params.id)
   if (!s) {
