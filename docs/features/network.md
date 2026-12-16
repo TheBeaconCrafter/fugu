@@ -686,6 +686,58 @@ into the artifact cache (`source: artifact`). If the cache refuses a jar,
 the blueprint gets a `copy` reference pinned by sha256 instead, with a
 warning. The answer is `{ files, plugins, warnings, blueprint }`.
 
+**Secrets in blueprint templates.** Blueprint file contents and config patch
+values may use `{{ secret "name" }}`. Spin-up checks at plan time that the
+secret exists (otherwise the plan fails with
+`secret "name" is not set (PUT /api/network/secrets/name)`), but the plan and
+the job only store the placeholder `${fugu-secret:name}`. The job step that
+writes files and patches replaces the placeholder with the real value just
+before writing, so secret values never show up in plans, job logs or job
+records.
+
+### Built-in blueprint templates
+
+Fugu ships ready-made blueprints that can be copied into the database. They
+are embedded in the binary (`network/blueprint_templates/*.json`) and never
+change stored blueprints.
+
+`GET /api/network/blueprint-templates` (`network.view`) →
+
+```jsonc
+[
+  {
+    "id": "paper-velocity-backend",          // stable template id
+    "name": "paper-backend",                  // default blueprint name
+    "display": "Paper backend behind Velocity",
+    "description": "…",
+    "secrets": ["velocity-forwarding-secret"], // network secrets the template references; set them first
+    "notes": ["…"],                           // optional hints for the UI
+    "spec": { /* BlueprintSpec, same shape as a blueprint's spec */ },
+    "files": [ /* optional, same shape as blueprint files */ ]
+  }
+]
+```
+
+`POST /api/network/blueprint-templates/:id` (`network.edit`), body optional:
+`{ "name"?: "…", "display"?: "…" }` (defaults: the template's name and
+display). Creates a normal blueprint and answers `201` with the
+`BlueprintView` (the same shape `GET /blueprints/:id` returns). An unknown
+template id is `404` `ErrNetworkBlueprintTemplateNotFound`; a name that is
+already taken or invalid is `400`. The template's secrets do not have to exist
+to create the blueprint, only to spin up servers from it.
+
+`paper-velocity-backend` is a Paper server for a Velocity network with modern
+forwarding: latest stable Paper, `role backend`, `autoUpdate` on for its
+catalog plugins (LuckPerms and PlaceholderAPI from Modrinth, TAB-Bridge from
+GitHub `NEZNAMY/TAB-Bridge`), `server.properties` with `online-mode=false`,
+`prevent-proxy-connections=false`, `enable-status=true` and view/simulation
+distance 10, `config/paper-global.yml` `proxies.velocity` enabled with
+`online-mode: true` and `secret: {{ secret "velocity-forwarding-secret" }}`,
+`spigot.yml` `settings.bungeecord: false` and `bukkit.yml`
+`settings.update-folder: update` (so auto-updates can be staged while the
+server runs). Set the secret to the proxy's `forwarding.secret` content with
+`PUT /api/network/secrets/velocity-forwarding-secret` before spinning up.
+
 ### Plugin auto-update
 
 Blueprints can keep the catalog plugins of their servers on the newest
@@ -1053,6 +1105,7 @@ Read (`network.view`):
 | GET | `/excluded` | servers hidden from the network screen (see Excluded servers) |
 | GET | `/autoupdate` | plugin auto-update status (see Plugin auto-update) |
 | GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
+| GET | `/blueprint-templates` | built-in blueprint templates (see Built-in blueprint templates) |
 | GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
 | POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
 | GET | `/keyfiles/:serverId` | known config files on the server with editor fields (`network.edit`) |
@@ -1078,6 +1131,7 @@ Write (`network.edit`, plans first):
 | POST/PUT/DELETE | `/groups[/:name]` | |
 | POST/PUT/DELETE | `/blueprints[/:id]` | `{ name, display, description, spec, files? }`; create `201`, delete `204` |
 | POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids], template? }` copy from a server |
+| POST | `/blueprint-templates/:id` | `{ name?, display? }` create a blueprint from a template → `201` blueprint |
 | POST/PUT/DELETE | `/configsets[/:id]` | `{ name, description, selector, files, vars?, serverVars? }`; create `201`, delete `204` |
 | PUT/DELETE | `/secrets/:name` | `{ value }`; `204` |
 | POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |

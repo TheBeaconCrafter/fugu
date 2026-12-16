@@ -255,6 +255,11 @@ add a note saying so.
   `plugin-autoupdate` action every `panel.network.pluginAutoUpdateHours`
   (new config key, default 24) using Paper's update folder, and
   `GET /api/network/autoupdate` reports pending and held updates.
+- Built-in blueprint templates (`GET /api/network/blueprint-templates`,
+  `POST /api/network/blueprint-templates/:id`), starting with a Paper backend
+  behind Velocity. Spin-up templates may now reference network secrets; plans
+  and jobs store a placeholder and the value is filled in when files are
+  written.
 
 ### Restic backups and network backups
 

@@ -233,6 +233,30 @@ func TestNetworkInventoryAPI(t *testing.T) {
 		assert.Nil(t, cleared.Member.BlueprintID)
 	})
 
+	t.Run("BlueprintTemplates", func(t *testing.T) {
+		res := CallAPI("GET", "/api/network/blueprint-templates", nil, admin)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		var list []network.BlueprintTemplate
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
+		require.NotEmpty(t, list)
+		assert.Equal(t, "paper-velocity-backend", list[0].ID)
+		assert.Equal(t, []string{"velocity-forwarding-secret"}, list[0].Secrets)
+
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", nil, user)
+		assert.Equal(t, http.StatusForbidden, res.Code)
+		res = CallAPI("POST", "/api/network/blueprint-templates/nope", nil, admin)
+		assert.Equal(t, http.StatusNotFound, res.Code)
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", map[string]any{"name": "tmpl-backend"}, admin)
+		require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+		var bp network.BlueprintView
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &bp))
+		t.Cleanup(func() { _ = network.DeleteBlueprint(db, bp.ID) })
+		assert.Equal(t, "tmpl-backend", bp.Name)
+		assert.Equal(t, "paper", bp.Spec.Software.Type)
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", map[string]any{"name": "tmpl-backend"}, admin)
+		assert.Equal(t, http.StatusBadRequest, res.Code, "the name is taken")
+	})
+
 	t.Run("Members", func(t *testing.T) {
 		res := CallAPI("GET", "/api/network/members/lobby", nil, admin)
 		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
