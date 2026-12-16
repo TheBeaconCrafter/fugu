@@ -133,6 +133,91 @@ remaining time is downloads (JDK about 50 s, three server jars about 15 s
 each), Minecraft starts in the restart test (5 restarts of about 13 s) and the
 1 GiB archive test (about 15 s per node).
 
+## Page loads and node calls
+
+The second round looked at what a browser waits for rather than at server CPU
+per request (which the first round had already cut and which is 0.3-0.5 ms per
+API call on sqlite). Measured on 2026-12-16 against the seeded demo (`make
+demo`, 6 servers, local node plus an offline remote node).
+
+**Waterfalls.** The built `dist` was served by a small Node proxy that adds
+40 ms to every request (a simulated round trip; static files brotli, API
+requests forwarded to the demo panel), the page opened in Chromium, the times
+read from the proxy's request log. Times are from the HTML request, with warm
+proxy caches and no browser cache.
+
+| Page | Milestone | Before | After |
+|---|---|---:|---:|
+| Server list | `GET /api/servers?page=1` sent | 1,126 ms | 406 ms |
+| Server view (console tab) | `GET .../console` sent | 1,266 ms | 470 ms |
+| Every first load | bytes downloaded before the page settles (server list) | 1.82 MB | 0.20 MB |
+| Every first load | requests to `/api/self` | 2 | 1 |
+| Files tab | listings of the opened folder | 2 | 1 |
+| Panel search | requests per query after the first (admin, within 30 s) | 7 | 3 |
+
+What made the difference:
+
+- `plugins/i18n.js` awaited the 18 locale files one after the other, 18 round
+  trips before anything rendered (about 900 ms at 40 ms). They now load in
+  parallel, started together with `/api/config`.
+- `plugins/conditions.js` fetched and compiled the 1.6 MB (318 KB brotli)
+  `pufferpanel-conditions` wasm on every page load. Only variable forms with
+  conditional groups use it; it now loads on their first evaluation.
+- The server view waited for the server before fetching the code of the page,
+  then of the tab bar, then of the console (three chained chunk requests). The
+  page code and the first tab's chunk are now fetched while the server
+  resolves.
+
+**Payloads.** Same endpoints on the demo, `Accept-Encoding: gzip, deflate,
+br` (what browsers send), before = the running demo build, after = this round:
+
+| Endpoint | Before | After |
+|---|---:|---:|
+| `GET /api/templates/1` (community repo) | 18,472 B | 1,529 B |
+| `GET /api/servers/{id}/console` | 17,292 B | 779 B |
+| `GET /api/settings` | 5,517 B | 1,536 B |
+| `GET /api/templates/0` | 2,388 B | 347 B |
+| `GET /api/servers` (6 servers) | 1,658 B | 375 B |
+| Icon font (first load of any page) | 354,984 B | 10,028 B |
+
+`BenchmarkCompressResponses` (100-server list through gin): 26,022 B and
+192 µs per response without compression, 1,575 B and 237 µs with it.
+
+**Stats.** `GET /api/servers/{id}/stats` of a running host server took 1.01 s
+on every call: the tty environment measured CPU by sleeping one second
+(`process.Percent(time.Second)`), and its 5 second cache never applied because
+it did not store the sample time. It now keeps the process handle and reports
+the usage since the previous sample (`process.Percent(0)`, the same formula);
+only the first sample of a process, or one more than 30 s after the last,
+still measures over a second. On the demo: 1.015 s, 1.017 s, 1.016 s before;
+1.007 s, 0.009 s, 0.009 s after (requests 4 s apart). `BenchmarkTtyStats`:
+1,006 ms vs 0.12 ms per call. Docker servers are unchanged (Docker samples for
+about a second itself).
+
+**Remote nodes.** Every proxied request to a remote daemon (file listings,
+status, stats, console, server actions, websockets) first sent an OPTIONS
+probe over https and, for plain http daemons, a second one over http, each
+https attempt on a new connection. The status page already cached the result
+(`nodeScheme`); all node calls use it now. `BenchmarkCallNodeRemote` (http
+daemon, 2 ms added per round trip): 12.4 ms per call before, 5.9 ms after.
+The demo's remote node is offline, so there is no end-to-end number.
+
+Left alone:
+
+- The theme CSS (391 KB, 52 KB gzip) is inlined in the main chunk as a string
+  (`theme.scss?inline`) because the theme switcher replaces it at runtime.
+  Moving it to a stylesheet would not reduce bytes and would change how custom
+  themes replace it.
+- The game banners are 1920x620 JPEGs (110-890 KB) also used as 300 px wide
+  card backgrounds. Smaller card variants would save most of that on the first
+  visit of the server list, but change pixels on high density phones; they are
+  cached (ETag) after the first load.
+- The per-server status and stats polling of the server list (one request per
+  server per 10-30 s) would need a new batch endpoint; with 20 servers per
+  page it is not the bottleneck.
+- Authenticated API requests run five small queries (session, user, client,
+  two-factor state, permissions), about 0.2 ms together on sqlite.
+
 ## Measuring again
 
 The tools are in [tools/loadtest](../tools/loadtest/README.md): `seed` fills a

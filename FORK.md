@@ -338,6 +338,25 @@ add a note saying so.
 - The one-query permission check also covers routes that accept several
   scopes and feeds the global set to the admin two-factor check
   (`services.Permission.HasAnyPermission`). Merged into `v3` on 2026-12-15.
+- Second round (page loads and node calls, numbers in
+  [docs/performance.md](docs/performance.md#page-loads-and-node-calls)): the
+  locale files load in parallel and at the same time as `/api/config`; the
+  1.6 MB condition evaluator wasm loads when a form with conditional variable
+  groups first needs it; `/api/self` is requested once on startup; the server
+  view fetches its code while the server resolves; the panel search reuses the
+  node list and template catalog for 30 s; the file manager lists a folder
+  once when it opens; the theme's 161 icons come from a 10 KB subset of the
+  icon font (`yarn subset-icons`, the full font stays the fallback for other
+  glyphs via `unicode-range`).
+- Panel API responses (`/api`, `/auth`, `/oauth2`) are gzipped for clients
+  that accept it (JSON of 1 KB or more, `web/compress.go`); daemon responses
+  are not, so panels that read daemon answers themselves keep working.
+- Proxied calls to remote nodes reuse the cached http/https probe instead of
+  probing before every request; a transport error or a daemon that switched
+  to https drops it.
+- Host (tty) servers report CPU usage since the previous sample instead of
+  sleeping one second per stats request, and the intended stats cache works
+  (it never stored its time).
 
 ### Server start commands
 
