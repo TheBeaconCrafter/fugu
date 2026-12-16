@@ -162,6 +162,17 @@ func updateNode(c *gin.Context) {
 		return
 	}
 
+	//the panel's own node takes its address from the panel settings; only its nickname can be changed here
+	if node.IsLocal() {
+		if viewModel.Nickname != nil {
+			if err = ns.SetLocalNodeNickname(*viewModel.Nickname); response.HandleError(c, err, http.StatusInternalServerError) {
+				return
+			}
+		}
+		c.Status(http.StatusNoContent)
+		return
+	}
+
 	viewModel.CopyToModel(node)
 	if err = ns.Update(node); response.HandleError(c, err, http.StatusInternalServerError) {
 		return

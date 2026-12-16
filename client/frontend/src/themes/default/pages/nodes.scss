@@ -176,6 +176,10 @@
   .form-actions {
     margin-top: var(--space-2);
   }
+  .local-node-address {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
 }
 
 .node-create {

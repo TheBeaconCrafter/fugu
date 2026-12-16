@@ -37,6 +37,10 @@ var CompanyName = asString("panel.settings.companyName", "Fugu")
 var DefaultTheme = asString("panel.settings.defaultTheme", "PufferPanel")
 var ThemeSettings = asString("panel.settings.themeSettings", "{}")
 var MasterUrl = asString("panel.settings.masterUrl", "http://localhost:8080")
+
+// LocalNodeNickname is the nickname of the panel's own node (Fugu addition). That node is not stored in the
+// database, so its nickname lives here; empty means no nickname.
+var LocalNodeNickname = asString("panel.localNode.nickname", "")
 var SessionKey = asString("panel.sessionKey", "")
 var RegistrationEnabled = asBool("panel.registrationEnabled", true)
 var PrivateKey = asString("panel.token", "")

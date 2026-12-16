@@ -41,7 +41,9 @@ Setting it: `PUT /api/nodes/{id}` (scope `nodes.edit`) or `POST /api/nodes`
   (any language and emoji are fine; control characters and newlines are not).
   Errors: 400 with `ErrFieldMustBePrintable` or `ErrFieldLength`
   (`metadata.field = "nickname"`).
-- The local node (id 0) can't be edited, as before.
+- The local node (id 0) accepts only `nickname`: it is saved to the config key
+  `panel.localNode.nickname` (the node isn't stored in the database). Its other
+  fields come from the panel settings (master URL, SFTP host) and are ignored.
 
 JS: `api.node.setNickname(id, nickname)`, `api.node.getDisplayName(node)`;
 `api.node.update(id, node)` passes `nickname` through as well.

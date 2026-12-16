@@ -36,6 +36,7 @@ func init() {
 func SyncNodeToConfig() {
 	var masterUrl = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(config.MasterUrl.Value(), "http://"), "https://"), "/")
 	var masterParts = strings.SplitN(masterUrl, ":", 2)
+	SyncLocalNodeNickname()
 	models.LocalNode.PublicHost = strings.Split(masterUrl, ":")[0]
 	models.LocalNode.PrivateHost = strings.Split(masterUrl, ":")[0]
 
@@ -65,6 +66,11 @@ func SyncNodeToConfig() {
 			models.LocalNode.SFTPPort = port
 		}
 	}
+}
+
+// SyncLocalNodeNickname loads the local node's nickname from the config.
+func SyncLocalNodeNickname() {
+	models.LocalNode.Nickname = strings.TrimSpace(config.LocalNodeNickname.Value())
 }
 
 type Node struct {
@@ -105,6 +111,17 @@ func (ns *Node) Update(model *models.Node) error {
 
 	res := ns.DB.Save(model)
 	return res.Error
+}
+
+// SetLocalNodeNickname changes the nickname of the panel's own node, which is not stored in the database, and saves
+// it to the config file. Validate it with models.ValidateNickname first.
+func (ns *Node) SetLocalNodeNickname(nickname string) error {
+	nickname = strings.TrimSpace(nickname)
+	if err := config.LocalNodeNickname.Set(nickname, true); err != nil {
+		return err
+	}
+	models.LocalNode.Nickname = nickname
+	return nil
 }
 
 func (ns *Node) Delete(id uint) error {

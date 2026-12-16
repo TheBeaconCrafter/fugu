@@ -2,7 +2,6 @@
 import { ref, computed, inject, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import markdown from '@/utils/markdownLazy.js'
 import Btn from '@/components/ui/Btn.vue'
 import CopyButton from '@/components/server/CopyButton.vue'
 import Icon from '@/components/ui/Icon.vue'
@@ -98,6 +97,8 @@ function openSetup() {
 
 function canSubmit() {
   if (nicknameProblem.value) return false
+  // the local node's address comes from the panel settings, only its nickname is editable
+  if (!isRemote.value) return true
   if (!name.value) return false
   if (!publicHost.value) return false
   if (!publicPort.value) return false
@@ -111,14 +112,16 @@ function canSubmit() {
 
 async function submit() {
   if (!canSubmit()) return
-  const update = {
+  const update = !isRemote.value ? { nickname: nickname.value.trim() } : {
     nickname: nickname.value.trim(),
     name: name.value,
     publicHost: publicHost.value,
     publicPort: publicPort.value,
     sftpPort: sftpPort.value
   }
-  if (withPrivateHost.value) {
+  if (!isRemote.value) {
+    // nothing else to send for the local node
+  } else if (withPrivateHost.value) {
     update.privateHost = privateHost.value
     update.privatePort = privatePort.value
   } else {
@@ -320,8 +323,13 @@ function downloadConfig() {
             <btn color="error" @click="deleteNode()"><icon name="remove" />{{ t('nodes.Delete') }}</btn>
           </div>
         </form>
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div v-else class="edit markdown" v-html="markdown(t('nodes.LocalNodeEdit'))" />
+        <form v-else class="edit node-form" @submit.prevent="submit()">
+          <text-field v-model="nickname" class="nickname" :label="t('nodes.Nickname')" :hint="t('nodes.NicknameHint')" :error="nicknameProblem" />
+          <p class="local-node-address text-subtle" v-text="t('nodes.LocalNodeAddress')" />
+          <div class="form-actions">
+            <btn :disabled="!canSubmit() || saving" color="primary" @click="submit()"><icon name="save" />{{ t('nodes.Update') }}</btn>
+          </div>
+        </form>
       </section>
     </div>
 

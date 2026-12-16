@@ -149,6 +149,7 @@ func internalRun() (terminate chan bool, success bool) {
 		if config.DaemonEnabled.Value() {
 			services.SyncNodeToConfig()
 		}
+		services.SyncLocalNodeNickname()
 
 		startBackupRunner(db)
 	}

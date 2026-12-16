@@ -369,6 +369,11 @@ add a note saying so.
   `server.identity.edit`, optional config key `panel.data.images`.
   `POST /api/nodes` now returns the created node view instead of `{}`.
   See `docs/features/identity.md` (`identity/`, `web/api/identity.go`).
+- The local node (the panel's own node, which is not stored in the database)
+  can have a nickname too: `PUT /api/nodes/0` saves `nickname` to the new
+  config key `panel.localNode.nickname`; its other fields still come from the
+  panel settings and are now ignored there (upstream changed them in memory
+  until the next restart). The node page shows only the nickname field for it.
 - The JS API client (`client/api/src`) gains `getBySlug`, `setSlug`,
   `removeSlug`, `uploadImage`/`resetImage` and exposes `slug`, `bannerUrl`,
   `iconUrl` and `defaultBannerUrl` on opened servers. Merged into `v3` on
