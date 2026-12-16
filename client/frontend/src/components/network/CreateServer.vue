@@ -1,20 +1,24 @@
 <script setup>
-// Create server: blueprint, name and node up front; proxies and a temporary
-// lifetime next; port, groups, access and custom software under Advanced.
+// Create server: blueprint, its inputs, name and node up front; proxies and a
+// temporary lifetime next; port, groups, access, extra variables and custom
+// software under Advanced. "Create another like this" (?like=<serverId>)
+// starts from a member's blueprint, inputs and variables.
 import { computed, inject, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import Btn from '@/components/ui/Btn.vue'
 import Toggle from '@/components/ui/Toggle.vue'
+import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
-import { defaultProxies, split, spinRequest, valid } from '@/utils/network'
+import LifetimeField from './LifetimeField.vue'
+import BlueprintInputsForm from './BlueprintInputsForm.vue'
+import { defaultProxies, split, spinReady, spinRequest } from '@/utils/network'
 import { useI18n } from 'vue-i18n'
-import { LIFETIMES, lifetimeUnit } from '@/utils/networkCreate'
+import { prefillFrom } from '@/utils/networkCreate'
+import { initialValues, NAME } from '@/utils/networkBlueprintInputs'
 
 const { rows, overview, l, edit, net, run, plan } = inject('network')
 const { t } = useI18n()
-const lifetimeLabel = (m) => {
-  const [key, n] = lifetimeUnit(m)
-  return t('network.' + key, n)
-}
+const route = useRoute()
 const SOFTWARE = ['paper', 'purpur', 'folia', 'spigot', 'vanilla', 'fabric', 'forge', 'neoforge', 'velocity', 'bungeecord', 'waterfall', 'nanolimbo']
 
 const form = ref({
@@ -28,24 +32,47 @@ const form = ref({
   proxies: [],
   groups: [],
   access: { mode: 'default', groups: [] },
-  durationMinutes: 240,
-  teardownWhenEmptyMinutes: undefined
+  temporary: { preset: '', minutes: '', emptyMinutes: '' },
+  inputs: {},
+  variables: []
 })
 const temporary = ref(false),
-  lifetime = ref('240'),
   blueprints = ref([]),
   versions = ref([]),
   builds = ref([]),
-  luck = ref('')
+  luck = ref(''),
+  advanced = ref(false)
 const nodes = computed(() => [...new Map(rows.value.map((r) => [r.nodeId, r.nodeName]))].filter(([id]) => id != null))
 const blueprint = computed(() => blueprints.value.find((b) => b.id === form.value.blueprintId))
+const inputs = computed(() => blueprint.value?.spec?.inputs || [])
 const custom = computed(() => !form.value.blueprintId)
+
+// "Create another like this": the member's values, applied once the blueprints are known
+const like = computed(() => rows.value.find((r) => r.serverId === route.query.like))
+let prefill = prefillFrom(like.value)
 
 onMounted(() =>
   run(async () => {
     blueprints.value = (await net.getBlueprints()) || []
-    if (blueprints.value.length && !form.value.blueprintId) form.value.blueprintId = blueprints.value[0].id
+    if (prefill && blueprints.value.some((b) => b.id === prefill.blueprintId)) {
+      const { blueprintId, nodeId, groups, name, variables } = prefill
+      Object.assign(form.value, { blueprintId, nodeId, groups, name, variables })
+      if (variables.length) advanced.value = true
+    } else if (blueprints.value.length && !form.value.blueprintId) {
+      prefill = null
+      form.value.blueprintId = blueprints.value[0].id
+    }
   })
+)
+// inputs start at their defaults (or the member's values) whenever the blueprint changes
+watch(
+  blueprint,
+  (bp) => {
+    const fromMember = prefill && bp?.id === prefill.blueprintId ? prefill.inputs : {}
+    form.value.inputs = initialValues(bp?.spec?.inputs || [], fromMember)
+    prefill = null
+  },
+  { immediate: true }
 )
 watch(
   () => [form.value.software, custom.value],
@@ -75,9 +102,6 @@ watch(
     })
   }
 )
-watch(lifetime, (v) => {
-  if (v !== 'custom') form.value.durationMinutes = Number(v)
-})
 watch(luck, (v) => (form.value.access.groups = split(v)))
 
 const versionId = (v) => (v == null ? '' : String(v.id || v.version || v))
@@ -97,20 +121,17 @@ function toggle(list, value) {
   i < 0 ? list.push(value) : list.splice(i, 1)
 }
 const nameOk = computed(() => !form.value.name || /^[a-z0-9_-]+$/.test(form.value.name))
-const ready = computed(
-  () =>
-    valid(form.value.name, form.value.port) &&
-    (!custom.value || form.value.version) &&
-    (!temporary.value || form.value.durationMinutes > 0)
-)
+const ready = computed(() => spinReady(form.value, temporary.value, inputs.value))
+const variableOk = (v) => !v.name || NAME.test(v.name)
 const advancedCount = computed(
   () =>
     (form.value.port ? 1 : 0) +
     form.value.groups.length +
     (form.value.access.mode !== 'default' ? 1 : 0) +
-    form.value.access.groups.length
+    form.value.access.groups.length +
+    form.value.variables.filter((v) => v.name).length
 )
-const submit = () => plan('spinup', spinRequest(form.value, temporary.value))
+const submit = () => plan('spinup', spinRequest(form.value, temporary.value, inputs.value))
 </script>
 <template>
   <form class="nw-create" @submit.prevent="ready && submit()">
@@ -151,8 +172,12 @@ const submit = () => plan('spinup', spinRequest(form.value, temporary.value))
           </label>
         </div>
 
-        <!-- Blueprint inputs go here once blueprints can declare them. -->
-        <div v-if="blueprint?.inputs?.length" class="nw-create-inputs" data-slot="blueprint-inputs" />
+        <p v-if="like && form.blueprintId === like.blueprintId" class="nw-meta nw-like">{{ t('network.likeServer', { name: like.name }) }}</p>
+
+        <section v-if="inputs.length" class="nw-create-inputs">
+          <h3 class="nw-section-title">{{ t('network.blueprintOptions', { name: blueprint.display || blueprint.name }) }}</h3>
+          <BlueprintInputsForm v-model="form.inputs" :inputs="inputs" :software="blueprint.spec?.software?.type" :disabled="!edit" />
+        </section>
 
         <div class="nw-form-grid">
           <label class="nw-field">
@@ -197,26 +222,10 @@ const submit = () => plan('spinup', spinRequest(form.value, temporary.value))
 
         <div class="nw-create-temp">
           <Toggle v-model="temporary" :label="l('temporary')" :disabled="!edit" data-shot="temporary" />
-          <div v-if="temporary" class="nw-form-grid">
-            <label class="nw-field">
-              <span>{{ l('lifetime') }}</span>
-              <select v-model="lifetime" :disabled="!edit">
-                <option v-for="m in LIFETIMES" :key="m" :value="String(m)">{{ lifetimeLabel(m) }}</option>
-                <option value="custom">{{ l('customLifetime') }}</option>
-              </select>
-            </label>
-            <label v-if="lifetime === 'custom'" class="nw-field">
-              <span>{{ l('durationMinutes') }}</span>
-              <input v-model.number="form.durationMinutes" type="number" min="1" :disabled="!edit" />
-            </label>
-            <label class="nw-field">
-              <span>{{ l('teardownWhenEmptyMinutes') }}</span>
-              <input v-model.number="form.teardownWhenEmptyMinutes" type="number" min="1" :placeholder="l('never')" :disabled="!edit" />
-            </label>
-          </div>
+          <LifetimeField v-if="temporary" v-model="form.temporary" :disabled="!edit" />
         </div>
 
-        <details class="nw-disclosure nw-create-advanced" data-shot="advanced">
+        <details class="nw-disclosure nw-create-advanced" data-shot="advanced" :open="advanced" @toggle="advanced = $event.target.open">
           <summary>
             {{ l('advanced') }}<span v-if="advancedCount" class="nw-count">{{ advancedCount }}</span>
           </summary>
@@ -239,6 +248,20 @@ const submit = () => plan('spinup', spinRequest(form.value, temporary.value))
                 >
                   {{ g.display || g.name }}
                 </button>
+              </div>
+            </fieldset>
+            <fieldset class="nw-field nw-vars">
+              <legend>{{ l('extraVariables') }}</legend>
+              <div v-for="(v, i) in form.variables" :key="i" class="nw-var">
+                <input v-model.trim="v.name" :aria-label="l('variableName')" placeholder="greeting" spellcheck="false" :aria-invalid="!variableOk(v)" :disabled="!edit" />
+                <input v-model="v.value" :aria-label="l('value')" :placeholder="l('value')" spellcheck="false" :disabled="!edit" />
+                <button type="button" class="nw-link quiet nw-var-remove" :aria-label="l('remove')" :disabled="!edit" @click="form.variables.splice(i, 1)">
+                  <Icon name="close" />
+                </button>
+              </div>
+              <div class="nw-var-foot">
+                <button type="button" class="nw-link" :disabled="!edit" @click="form.variables.push({ name: '', value: '' })">+ {{ l('addVariable') }}</button>
+                <small class="nw-meta">{{ l('variablesHint') }}</small>
               </div>
             </fieldset>
             <div class="nw-form-grid">
@@ -330,6 +353,33 @@ fieldset.nw-field legend {
 }
 .nw-port {
   max-width: 180px;
+}
+.nw-create-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--border);
+}
+.nw-like {
+  margin: -8px 0 0;
+}
+.nw-var {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) 32px;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.nw-var-remove {
+  display: grid;
+  place-items: center;
+  height: var(--control-height);
+}
+.nw-var-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .nw-create-foot {
   display: flex;

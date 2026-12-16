@@ -1,3 +1,6 @@
+import { spinTemporary, temporaryValid } from './networkTemporary'
+import { inputsRequest, inputsValid, variablesRequest, variablesValid } from './networkBlueprintInputs'
+
 export const pages = {
   overview: 'status',
   servers: 'server',
@@ -276,7 +279,11 @@ export function defaultProxies(proxies, blueprint) {
     .map((p) => p.serverId)
 }
 
-export function spinRequest(f, temporary) {
+// spinRequest is the spin-up request of the Create server form. `temporary`
+// switches the lifetime choice on (networkTemporary.js); `inputs` are the
+// selected blueprint's spec.inputs (only values that differ from the
+// defaults are sent); `variables` is a key/value list.
+export function spinRequest(f, temporary, inputs = []) {
   return {
     name: f.name,
     node: f.nodeId == null || f.nodeId === '' ? undefined : String(f.nodeId),
@@ -288,10 +295,23 @@ export function spinRequest(f, temporary) {
     register: f.proxies.length ? undefined : false,
     groups: f.groups.length ? f.groups : undefined,
     access: f.blueprintId && f.access.mode === 'default' && !f.access.groups.length ? undefined : f.access,
-    temporary: temporary
-      ? { minutes: f.durationMinutes, teardownWhenEmptyMinutes: f.teardownWhenEmptyMinutes || 0 }
-      : undefined
+    temporary: temporary ? spinTemporary(f.temporary) : undefined,
+    inputs: f.blueprintId ? inputsRequest(inputs, f.inputs) : undefined,
+    variables: variablesRequest(f.variables)
   }
+}
+
+// spinReady is true when the form can be planned: a valid name and port, a
+// version for custom software, a complete lifetime choice when temporary,
+// valid blueprint inputs and extra variables
+export function spinReady(f, temporary, inputs = []) {
+  return (
+    valid(f.name, f.port) &&
+    (!!f.blueprintId || !!f.version) &&
+    (!temporary || temporaryValid(f.temporary)) &&
+    (!f.blueprintId || inputsValid(inputs, f.inputs || {})) &&
+    variablesValid(f.variables)
+  )
 }
 export function accessRow(entry) {
   return {
@@ -325,10 +345,6 @@ export function appendPatch(spec, blueprint, path, key, value) {
   if (!Array.isArray(file.patches)) return false
   file.patches.push({ op: 'set', path: key, value })
   return true
-}
-
-export function pluginRow(plugin) {
-  return { ...plugin, servers: Object.fromEntries((plugin.installs || []).map((i) => [i.serverId, i])) }
 }
 
 export function inventoryGroups(rows, field) {

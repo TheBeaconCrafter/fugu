@@ -8,6 +8,7 @@ import Ace from '@/components/ui/Ace.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
 import AutoUpdateEditor from './AutoUpdateEditor.vue'
+import BlueprintInputsEditor from './BlueprintInputsEditor.vue'
 import AutoUpdateStatus from './AutoUpdateStatus.vue'
 import BlueprintTemplates from './BlueprintTemplates.vue'
 import { appendPatch } from '@/utils/network'
@@ -154,11 +155,12 @@ function importFiles() {
         <Icon name="chevron-left" />{{ l('blueprints') }}
       </button>
       <div class="nw-bp-title">
-        <h2>{{ draft.display || draft.name || l('newBlueprint') }}</h2>
-        <span class="nw-spacer" />
-        <Btn v-if="edit && draft.id" @click="source(''); dialog.showModal()">{{ l('import') }}</Btn>
-        <Btn @click="draft = null">{{ l(edit ? 'cancel' : 'close') }}</Btn>
-        <Btn v-if="edit" color="primary" :disabled="!validName || !spec" @click="save">{{ l('review') }}</Btn>
+        <h2 class="nw-ellipsis">{{ draft.display || draft.name || l('newBlueprint') }}</h2>
+        <div class="nw-bp-title-actions">
+          <Btn v-if="edit && draft.id" class="nw-bp-import" @click="source(''); dialog.showModal()">{{ l('import') }}</Btn>
+          <Btn class="nw-bp-cancel" @click="draft = null">{{ l(edit ? 'cancel' : 'close') }}</Btn>
+          <Btn v-if="edit" color="primary" :disabled="!validName || !spec" @click="save">{{ l('review') }}</Btn>
+        </div>
       </div>
     </header>
 
@@ -230,6 +232,8 @@ function importFiles() {
         </form>
       </template>
     </section>
+
+    <BlueprintInputsEditor v-model="text" class="nw-bp-section" />
 
     <AutoUpdateEditor v-model="text" class="nw-bp-auto" />
 
@@ -328,12 +332,22 @@ function importFiles() {
 .nw-bp-title {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-width: 0;
 }
 .nw-bp-title h2 {
   margin: 0;
   font-size: var(--text-md);
+  flex: 1;
+  min-width: 0;
+}
+.nw-bp-title-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.nw-bp-section {
+  margin-bottom: 16px;
 }
 .nw-bp-fields {
   grid-template-columns: 1fr 2fr;
@@ -414,16 +428,51 @@ function importFiles() {
   .nw-bp-add {
     grid-template-columns: 1fr;
   }
+  .nw-bp-title {
+    flex-wrap: wrap;
+  }
+  .nw-bp-title h2 {
+    flex-basis: 100%;
+  }
+  .nw-bp-title-actions {
+    width: 100%;
+  }
+  .nw-bp-title-actions :deep(.button) {
+    flex: 1;
+  }
+  // the back link above already leaves the editor
+  .nw-bp-cancel {
+    display: none;
+  }
+  .nw-bp-file {
+    padding: 8px 12px 8px 16px;
+  }
   .nw-bp-patches li {
     grid-template-columns: minmax(0, 1fr) auto auto;
+    column-gap: 8px;
+    row-gap: 0;
+    padding: 6px 0;
+    min-height: 0;
+  }
+  .nw-bp-patches li + li {
+    border-top: 1px solid var(--border);
   }
   .nw-bp-key {
     grid-column: 1;
+    grid-row: 1;
+    font-size: var(--text-xs);
   }
   .nw-bp-value {
     grid-column: 1;
     grid-row: 2;
-    margin-bottom: 6px;
+  }
+  .nw-bp-patches .nw-badge {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .nw-bp-remove {
+    grid-column: 3;
+    grid-row: 1 / span 2;
   }
 }
 </style>

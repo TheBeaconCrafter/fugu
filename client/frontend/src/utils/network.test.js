@@ -8,7 +8,6 @@ import {
   sentence,
   matchVersion,
   versionLines,
-  pluginRow,
   inventoryGroups,
   resolve,
   filterRows,
@@ -151,14 +150,16 @@ it('nests software and lifetime and sends only the edited access entry', async (
       version: '1.21',
       proxies: [],
       groups: [],
-      durationMinutes: 60,
+      temporary: { preset: 'custom', minutes: 60, emptyMinutes: '' },
       access: { mode: 'open' }
     },
     true
   )
   expect(data.spec.software.type).toBe('paper')
   expect(data.node).toBe('2')
-  expect(data.temporary.minutes).toBe(60)
+  expect(data.temporary).toEqual({ minutes: 60 })
+  expect(data.inputs).toBeUndefined()
+  expect(data.variables).toBeUndefined()
   // no proxy chosen registers nowhere instead of falling back to every proxy
   expect(data.proxies).toBeUndefined()
   expect(data.register).toBe(false)
@@ -190,10 +191,6 @@ it('adds blueprint patches to spec.config', async () => {
   expect(spec.patches).toBeUndefined()
 })
 
-it('indexes plugin installs by member', () => {
-  const install = { serverId: 'a', version: '2' }
-  expect(pluginRow({ installs: [install] }).servers).toEqual({ a: install })
-})
 it('shows shared backends under each proxy and preserves unassigned rows', () => {
   const shared = { onProxies: ['na', 'eu'] }
   expect(inventoryGroups([shared, {}], 'onProxies')).toEqual([
@@ -353,4 +350,74 @@ it('starts with the blueprint proxies, else every proxy', async () => {
   expect(defaultProxies(proxies, { spec: { proxy: { register: ['na'] } } })).toEqual(['bb22'])
   expect(defaultProxies(proxies, { spec: { proxy: { register: ['aa11'] } } })).toEqual(['aa11'])
   expect(defaultProxies(undefined, undefined)).toEqual([])
+})
+
+const form = (extra = {}) => ({
+  name: 'bw1',
+  blueprintId: 3,
+  proxies: [],
+  groups: [],
+  access: { mode: 'default', groups: [] },
+  temporary: { preset: '', minutes: '', emptyMinutes: '' },
+  inputs: {},
+  variables: [],
+  ...extra
+})
+const inputs = [
+  { name: 'paperVersion', type: 'version', default: 'latest', versionOf: 'software' },
+  { name: 'difficulty', type: 'select', options: ['peaceful', 'easy', 'hard'], default: 'easy' },
+  { name: 'pvp', type: 'bool', default: true },
+  { name: 'viewDistance', type: 'number', default: 10, min: 2, max: 32 }
+]
+
+it('sends a temporary preset, or a lifetime and/or an empty timeout', async () => {
+  const { spinRequest } = await import('./network')
+  expect(spinRequest(form({ temporary: { preset: '4h-or-empty-30m' } }), true).temporary).toEqual({ preset: '4h-or-empty-30m' })
+  expect(spinRequest(form({ temporary: { preset: 'empty', emptyMinutes: 10 } }), true).temporary).toEqual({ teardownWhenEmptyMinutes: 10 })
+  expect(spinRequest(form({ temporary: { preset: 'custom', minutes: 90, emptyMinutes: 15 } }), true).temporary).toEqual({
+    minutes: 90,
+    teardownWhenEmptyMinutes: 15
+  })
+  // the toggle off sends nothing even with a choice made
+  expect(spinRequest(form({ temporary: { preset: '1h' } }), false).temporary).toBeUndefined()
+})
+
+it('sends changed blueprint inputs and the extra variables', async () => {
+  const { spinRequest } = await import('./network')
+  const data = spinRequest(
+    form({
+      inputs: { paperVersion: '1.21.4', difficulty: 'easy', pvp: false, viewDistance: 10 },
+      variables: [{ name: 'greeting', value: 'Hi' }, { name: '', value: 'dropped' }]
+    }),
+    false,
+    inputs
+  )
+  expect(data.inputs).toEqual({ paperVersion: '1.21.4', pvp: false })
+  expect(data.variables).toEqual({ greeting: 'Hi' })
+  // inputs belong to a blueprint: custom software sends none
+  expect(spinRequest(form({ blueprintId: '', software: 'paper', version: '1', inputs: { pvp: false } }), false, inputs).inputs).toBeUndefined()
+})
+
+it.each([
+  ['a valid blueprint form', {}, false, true],
+  ['a bad name', { name: 'Bad Name' }, false, false],
+  ['custom software without a version', { blueprintId: '', version: '' }, false, false],
+  ['custom software with a version', { blueprintId: '', version: '1.21' }, false, true],
+  ['temporary without a choice', {}, true, false],
+  ['temporary with a preset', { temporary: { preset: '1h' } }, true, true],
+  ['only when empty without minutes', { temporary: { preset: 'empty', emptyMinutes: '' } }, true, false],
+  ['only when empty with minutes', { temporary: { preset: 'empty', emptyMinutes: 10 } }, true, true],
+  ['custom with only a lifetime', { temporary: { preset: 'custom', minutes: 30 } }, true, true],
+  ['custom with only an empty timeout', { temporary: { preset: 'custom', minutes: '', emptyMinutes: 5 } }, true, true],
+  ['custom with neither', { temporary: { preset: 'custom', minutes: 0, emptyMinutes: 0 } }, true, false],
+  ['a number input out of range', { inputs: { viewDistance: 64 } }, false, false],
+  ['a select value not offered', { inputs: { difficulty: 'brutal', viewDistance: 10 } }, false, false],
+  ['a duplicate variable', { variables: [{ name: 'a', value: '1' }, { name: 'a', value: '2' }] }, false, false],
+  ['a bad variable name', { variables: [{ name: '1a', value: '' }] }, false, false]
+])('readiness: %s', async (_, extra, temporary, ok) => {
+  const { spinReady } = await import('./network')
+  const { initialValues } = await import('./networkBlueprintInputs')
+  const f = form(extra)
+  f.inputs = { ...initialValues(inputs), ...(extra.inputs || {}) }
+  expect(spinReady(f, temporary, inputs)).toBe(ok)
 })
