@@ -416,10 +416,9 @@ func readTemplateFromRoot(root *os.Root, name, relPath string) (*models.Template
 	return template, err
 }
 
+// validateRepoOnDisk clones or refreshes a repo. It does not re-run ValidateTemplateRepo:
+// repos added before that check existed (ssh or local path URLs) must keep loading.
 func validateRepoOnDisk(repo *models.TemplateRepo) (string, error) {
-	if err := ValidateTemplateRepo(repo); err != nil {
-		return "", err
-	}
 	//temp locations!!!
 	pathLock.Lock()
 	defer pathLock.Unlock()
