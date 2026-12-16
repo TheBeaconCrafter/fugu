@@ -5,7 +5,7 @@ import { computed, inject, onMounted, ref, watch } from 'vue'
 import Btn from '@/components/ui/Btn.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
-import { split, spinRequest, valid } from '@/utils/network'
+import { defaultProxies, split, spinRequest, valid } from '@/utils/network'
 import { useI18n } from 'vue-i18n'
 import { LIFETIMES, lifetimeUnit } from '@/utils/networkCreate'
 
@@ -82,7 +82,17 @@ watch(luck, (v) => (form.value.access.groups = split(v)))
 
 const versionId = (v) => (v == null ? '' : String(v.id || v.version || v))
 const buildId = (b) => String(b.build || b.id || b)
+// the proxy chips start with the blueprint's proxies (or all) until the user changes them
+const proxiesTouched = ref(false)
+watch(
+  () => [overview.value?.proxies, blueprint.value],
+  ([proxies, bp]) => {
+    if (!proxiesTouched.value) form.value.proxies = defaultProxies(proxies, bp)
+  },
+  { immediate: true }
+)
 function toggle(list, value) {
+  if (list === form.value.proxies) proxiesTouched.value = true
   const i = list.indexOf(value)
   i < 0 ? list.push(value) : list.splice(i, 1)
 }

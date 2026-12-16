@@ -264,6 +264,18 @@ export function loadOverview(load, receive, fail, delay = 3000, tries = 20) {
   }, fail, delay)
 }
 
+// defaultProxies is the proxy selection a new server starts with: the proxies the blueprint registers on
+// (by server id, BeaconLabs proxy id or name), else every proxy, like the backend's default.
+export function defaultProxies(proxies, blueprint) {
+  const all = (proxies || []).map((p) => p.serverId)
+  const wanted = blueprint?.spec?.proxy?.register
+  if (!wanted?.length) return all
+  const keys = new Set(wanted.map(String))
+  return (proxies || [])
+    .filter((p) => [p.serverId, p.proxyId, p.name].some((k) => k && keys.has(String(k))))
+    .map((p) => p.serverId)
+}
+
 export function spinRequest(f, temporary) {
   return {
     name: f.name,
@@ -271,7 +283,9 @@ export function spinRequest(f, temporary) {
     port: f.port || undefined,
     blueprintId: f.blueprintId || undefined,
     spec: f.blueprintId ? undefined : { software: { type: f.software, version: f.version, build: f.build } },
+    // no proxy chosen means none: the backend registers on every proxy when proxies is left out
     proxies: f.proxies.length ? f.proxies : undefined,
+    register: f.proxies.length ? undefined : false,
     groups: f.groups.length ? f.groups : undefined,
     access: f.blueprintId && f.access.mode === 'default' && !f.access.groups.length ? undefined : f.access,
     temporary: temporary

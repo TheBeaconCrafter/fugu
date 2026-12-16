@@ -159,6 +159,15 @@ it('nests software and lifetime and sends only the edited access entry', async (
   expect(data.spec.software.type).toBe('paper')
   expect(data.node).toBe('2')
   expect(data.temporary.minutes).toBe(60)
+  // no proxy chosen registers nowhere instead of falling back to every proxy
+  expect(data.proxies).toBeUndefined()
+  expect(data.register).toBe(false)
+  const chosen = spinRequest(
+    { name: 'x', proxies: ['p1'], groups: [], access: { mode: 'default', groups: [] }, blueprintId: 1 },
+    false
+  )
+  expect(chosen.proxies).toEqual(['p1'])
+  expect(chosen.register).toBeUndefined()
   expect(accessRequest({ name: 'new', rule: 'open', proxies: ['eu'] })).toEqual({
     entries: [{ name: 'new', mode: 'open' }]
   })
@@ -331,4 +340,17 @@ it('preserves address preference, allows clearing and identifies guessed routes'
   expect(addressRequest('')).toEqual({ addresses: [] })
   expect(guessedAddress('10.0.0.1 is a guess; set an address')).toBe(true)
   expect(guessedAddress('missing plugin')).toBe(false)
+})
+
+it('starts with the blueprint proxies, else every proxy', async () => {
+  const { defaultProxies } = await import('./network')
+  const proxies = [
+    { serverId: 'aa11', name: 'Proxy EU', proxyId: 'eu' },
+    { serverId: 'bb22', name: 'Proxy NA', proxyId: 'na' }
+  ]
+  expect(defaultProxies(proxies, undefined)).toEqual(['aa11', 'bb22'])
+  expect(defaultProxies(proxies, { spec: { proxy: {} } })).toEqual(['aa11', 'bb22'])
+  expect(defaultProxies(proxies, { spec: { proxy: { register: ['na'] } } })).toEqual(['bb22'])
+  expect(defaultProxies(proxies, { spec: { proxy: { register: ['aa11'] } } })).toEqual(['aa11'])
+  expect(defaultProxies(undefined, undefined)).toEqual([])
 })
