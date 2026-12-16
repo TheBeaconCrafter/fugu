@@ -69,6 +69,8 @@
     "beaconlabs-manage": "Run BeaconLabs actions and edit its config",
     "beaconlabs-settings": "Configure the BeaconLabs integration",
     "server-backup-schedule": "Edit the backup schedule and retention",
+    "server-software-view": "See the server software and its plugins",
+    "server-software-edit": "Update the server software and add, update or remove plugins",
     "backups-targets-view": "View backup targets",
     "backups-targets-edit": "Create/Edit/Delete backup targets",
     "backups-panel": "Manage and download panel backups",
@@ -90,7 +92,9 @@
     "network-view": "Shows proxies, servers, plugins, plans and job history of the network screen",
     "network-edit": "Allows changing groups, blueprints, config sets and proxy access, and upgrading or reconfiguring many servers at once",
     "network-servers-create": "Allows creating and deleting servers from the network screen. Also needs Create new servers",
-    "backups-restic": "Restic profiles hold repository passwords. Meant for admins"
+    "backups-restic": "Restic profiles hold repository passwords. Meant for admins",
+    "server-software-view": "Shows the Software tab on Minecraft servers",
+    "server-software-edit": "Changes files on the server and may restart it. Taking a backup first also needs Create a new backup"
   },
   "ServersEdit": "Edit the server",
   "ServersInstall": "Install the server",

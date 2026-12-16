@@ -574,7 +574,10 @@
       "template_delete": "Template deleted",
       "template_repo_create": "Template repo added",
       "template_repo_delete": "Template repo removed",
-      "settings_update": "Settings changed"
+      "settings_update": "Settings changed",
+      "server_software_apply": "Server software changed",
+      "server_software_rollback": "Server software change undone",
+      "server_software_finalize": "Server software change confirmed"
     },
     "targetType": {
       "user": "User",

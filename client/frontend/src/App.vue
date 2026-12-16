@@ -34,7 +34,8 @@ const pageTitle = ref('')
 provide('pageTitle', pageTitle)
 // the server that is open (ServerView sets it) and its run state, read by
 // the contextual sidebar
-const shellServer = reactive({ server: null, status: null })
+// software: the server Software tab is shown (supported Minecraft server, set by serverTypes/generic.vue)
+const shellServer = reactive({ server: null, status: null, software: false })
 provide('shellServer', shellServer)
 const preferences = inject('preferences')
 // contextual sidebar: account and server pages swap the main navigation for
@@ -129,6 +130,10 @@ ${body ? 'Request Body: ' + body : ''}`
 
 api._errorHandler = e => {
   if ([409, 501].includes(e.status) && /\/api\/(network|restic)(?:\/|$)/.test(e.request?.url)) return
+  // Fugu: the server Software tab shows its own conflicts (busy, plan changed); its status call only decides
+  // whether the tab is shown and stays quiet
+  if (e.status === 409 && /\/api\/servers\/[^/]+\/software(?:\/|$)/.test(e.request?.url)) return
+  if (e.status !== 401 && /\/api\/servers\/[^/]+\/software\/status$/.test(e.request?.url)) return
   if (e.status === 401) {
     // session expired, save route and return to login
     sessionStorage.setItem('returnTo', JSON.stringify({

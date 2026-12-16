@@ -48,6 +48,7 @@ onMounted(async () => {
   server.value = s
   if (shellServer) {
     shellServer.status = null
+    shellServer.software = false
     shellServer.server = markRaw(s)
   }
   // show the friendly address once the server is known
@@ -66,6 +67,7 @@ onUnmounted(() => {
   if (shellServer && shellServer.server === server.value) {
     shellServer.server = null
     shellServer.status = null
+    shellServer.software = false
   }
   if (server.value) server.value.closeSocket()
 })

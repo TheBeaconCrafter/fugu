@@ -50,6 +50,8 @@ const perms = [
 	'server.backup.create',
 	'server.backup.restore',
 	'server.backup.delete',
+	'server.software.view',
+	'server.software.edit',
 ].map(scope => {
   const res = {
     label: t('scopes.name.' + scope.replace(/\./g, '-')),

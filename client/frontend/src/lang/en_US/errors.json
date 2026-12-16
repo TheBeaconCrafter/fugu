@@ -98,5 +98,8 @@
   "ErrBeaconLabsNotFound": "Not found",
   "ErrBeaconLabsUnknownAction": "Unknown BeaconLabs action",
   "ErrBeaconLabsTableMissing": "The plugin has not created this table",
-  "ErrBeaconLabsDaemon": "Could not reach the proxy server"
+  "ErrBeaconLabsDaemon": "Could not reach the proxy server",
+  "ErrServerSoftwareUnsupported": "This server's software can't be managed here",
+  "ErrServerSoftwareBusy": "Another change is still running on this server",
+  "ErrServerSoftwareBackupDenied": "You are not allowed to take a backup of this server"
 }

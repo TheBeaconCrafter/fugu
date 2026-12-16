@@ -1,5 +1,5 @@
 <script>
-import { ref, onMounted, onUnmounted, provide, nextTick, watch, Fragment } from 'vue'
+import { ref, onMounted, onUnmounted, onUpdated, provide, nextTick, watch, Fragment } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from './Icon.vue'
 
@@ -26,8 +26,13 @@ export default {
     const router = props.anchors ? useRouter() : null
     const ownPath = route ? route.path : null
 
+    // a location hash naming a tab that is not there yet (Fugu: the Software tab appears once the server's
+    // status is known); it is opened when it appears unless another tab was picked in the meantime
+    let pendingKey = ''
+
     function setActive(key, fromRoute = false) {
       activeKey.value = key
+      if (!fromRoute) pendingKey = ''
 
       if (props.anchors && !fromRoute && route.hash !== '#' + key) {
         router.replace({ path: route.path, query: route.query, hash: '#' + key })
@@ -77,6 +82,38 @@ export default {
       })
     }
 
+    // reads the tab list from the slot; tabs behind a v-if that turns true later are picked up in onUpdated
+    function scan() {
+      // v-for renders the tabs inside a fragment: look into it
+      const flatten = nodes => nodes.flatMap(n => (n && n.type === Fragment && Array.isArray(n.children)) ? flatten(n.children) : [n])
+      const next = flatten(slots.default ? slots.default() : [])
+        .filter(e => e && e.props && e.props.title)
+        .map(e => {
+          return {
+            key: e.props.id || e.props.title.toLowerCase().replace(/ /g, '-'),
+            title: e.props.title,
+            icon: e.props.icon,
+            hotkey: e.props.hotkey
+          }
+        })
+      const same = next.length === tabs.value.length &&
+        next.every((tab, i) => tab.key === tabs.value[i].key && tab.title === tabs.value[i].title && tab.icon === tabs.value[i].icon)
+      if (!same) tabs.value = next
+      return !same
+    }
+
+    onUpdated(() => {
+      if (!scan()) return
+      if (pendingKey && tabs.value.find(e => e.key === pendingKey)) {
+        const key = pendingKey
+        pendingKey = ''
+        setActive(key)
+      } else if (activeKey.value && !tabs.value.find(e => e.key === activeKey.value) && tabs.value.length > 0) {
+        setActive(tabs.value[0].key)
+      }
+      nextTick(onResizeOrScroll)
+    })
+
     // the element is kept here because template refs are already cleared
     // when onUnmounted runs
     let buttonsEl = null
@@ -90,26 +127,17 @@ export default {
         onResizeOrScroll()
       })
 
-      // v-for renders the tabs inside a fragment: look into it
-      const flatten = nodes => nodes.flatMap(n => (n && n.type === Fragment && Array.isArray(n.children)) ? flatten(n.children) : [n])
-      tabs.value = flatten(slots.default())
-        .filter(e => e && e.props && e.props.title)
-        .map(e => {
-          return {
-            key: e.props.id || e.props.title.toLowercase().replace(/ /g, '-'),
-            title: e.props.title,
-            icon: e.props.icon,
-            hotkey: e.props.hotkey
-          }
-        })
+      scan()
 
       if (props.anchors && tabs.value.length > 0 && location.hash) {
-        const tab = tabs.value.find(e => e.key === location.hash.substring(1))
-        if (tab) setActive(tab.key)
+        const key = location.hash.substring(1)
+        if (tabs.value.find(e => e.key === key)) setActive(key)
+        else pendingKey = key
       }
 
       if (tabs.value.length > 0 && !activeKey.value) {
-        setActive(tabs.value[0].key)
+        // keep the hash while a tab it names may still appear
+        setActive(tabs.value[0].key, !!pendingKey)
       }
     })
 
