@@ -74,11 +74,14 @@ export function filterRows(rows, f, key = 'name', direction = 1) {
               : String(r[k]) === v)
       )
     )
-    .sort((a, b) => direction * String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true }))
+    .sort(
+      (a, b) => direction * String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true })
+    )
 }
 export function valid(name, port) {
   return (
-    /^[a-z0-9_-]+$/.test(name) && ((!port && port !== 0) || (Number.isInteger(+port) && +port > 0 && +port <= 65535))
+    /^[a-z0-9_-]+$/.test(name) &&
+    ((!port && port !== 0) || (Number.isInteger(+port) && +port > 0 && +port <= 65535))
   )
 }
 export const groupSteps = (steps) => Object.groupBy(steps || [], (s) => s.serverId || s.name)
@@ -116,9 +119,9 @@ export function poll(load, receive, fail, delay = 1500) {
 export function spinRequest(f, temporary) {
   return {
     name: f.name,
-    node: f.nodeId == null ? undefined : String(f.nodeId),
+    node: f.nodeId == null || f.nodeId === '' ? undefined : String(f.nodeId),
     port: f.port || undefined,
-    blueprintId: f.blueprintId,
+    blueprintId: f.blueprintId || undefined,
     spec: f.blueprintId ? undefined : { software: { type: f.software, version: f.version, build: f.build } },
     proxies: f.proxies.length ? f.proxies : undefined,
     groups: f.groups.length ? f.groups : undefined,
@@ -142,4 +145,21 @@ export function appendPatch(spec, blueprint, path, key, value) {
   if (!Array.isArray(file.patches)) return false
   file.patches.push({ op: 'set', path: key, value })
   return true
+}
+
+export function pluginRow(plugin) {
+  return { ...plugin, servers: Object.fromEntries((plugin.installs || []).map((i) => [i.serverId, i])) }
+}
+
+export function inventoryGroups(rows, field) {
+  if (!field) return [['', rows]]
+  const groups = new Map()
+  for (const row of rows) {
+    const keys = row[field]?.length ? row[field] : ['']
+    for (const key of keys) {
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(row)
+    }
+  }
+  return [...groups]
 }

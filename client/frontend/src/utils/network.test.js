@@ -1,5 +1,17 @@
 import { expect, it, vi } from 'vitest'
-import { resolve, filterRows, diff, groupSteps, active, poll, valid, visiblePages, legacyTarget } from './network'
+import {
+  pluginRow,
+  inventoryGroups,
+  resolve,
+  filterRows,
+  diff,
+  groupSteps,
+  active,
+  poll,
+  valid,
+  visiblePages,
+  legacyTarget
+} from './network'
 import { sidebarContextFor } from './contextNav'
 const rows = [
   {
@@ -27,7 +39,11 @@ const rows = [
 it('unions explicit and group members before filtering and deduplicating', () => {
   expect(resolve(rows, {})).toEqual([])
   expect(
-    resolve(rows, { servers: ['a', 'b'], groups: ['eu'], match: { name: 'H?b', node: ['2'], software: ['Paper'] } })
+    resolve(rows, {
+      servers: ['a', 'b'],
+      groups: ['eu'],
+      match: { name: 'H?b', node: ['2'], software: ['Paper'] }
+    })
   ).toEqual(['b'])
   expect(resolve(rows, { match: { name: 'lobby*', role: ['backend'] } })).toEqual(['a', 'b'])
   expect(resolve(rows, { groups: ['na'], match: { software: ['paper'] } })).toEqual([])
@@ -113,4 +129,17 @@ it('combines patches for one file and preserves templates', async () => {
     expect(appendPatch(spec, false, 'server.properties', key, 'value')).toBe(true)
   expect(spec.files).toHaveLength(2)
   expect(spec.files[1].patches).toHaveLength(2)
+})
+
+it('indexes plugin installs by member', () => {
+  const install = { serverId: 'a', version: '2' }
+  expect(pluginRow({ installs: [install] }).servers).toEqual({ a: install })
+})
+it('shows shared backends under each proxy and preserves unassigned rows', () => {
+  const shared = { onProxies: ['na', 'eu'] }
+  expect(inventoryGroups([shared, {}], 'onProxies')).toEqual([
+    ['na', [shared]],
+    ['eu', [shared]],
+    ['', [{}]]
+  ])
 })
