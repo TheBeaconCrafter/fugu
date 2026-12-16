@@ -266,6 +266,12 @@ func startNetwork(db *gorm.DB) {
 	resticpanel.Default(db).StartScheduler()
 	// tears temporary servers down; idle while the screen is disabled
 	network.StartDefaultTicker(runner, config.NetworkEnabled.Value)
+	// detect the servers once the nodes are up, so the first visit of the network screen is quick
+	time.AfterFunc(15*time.Second, func() {
+		if config.NetworkEnabled.Value() {
+			network.WarmInventory(runner.Env)
+		}
+	})
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).

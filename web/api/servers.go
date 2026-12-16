@@ -22,6 +22,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
+	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/services"
@@ -320,6 +321,8 @@ func getServer(c *gin.Context) {
 // @Router /api/servers/{id} [put]
 // @Security OAuth2Application[server.create]
 func createServer(c *gin.Context) {
+	//Fugu: the network screen's snapshot must show the change
+	defer network.InvalidateInventory()
 	var err error
 	db := middleware.GetDatabase(c)
 	ss := &services.Server{DB: db}
@@ -462,6 +465,8 @@ func createServer(c *gin.Context) {
 // @Router /api/servers/{id}/definition [put]
 // @Security OAuth2Application[server.definition.edit]
 func editServer(c *gin.Context) {
+	//Fugu: the network screen's snapshot must show the change
+	defer network.InvalidateInventory()
 	var err error
 	db := middleware.GetDatabase(c)
 	ss := &services.Server{DB: db}
@@ -541,6 +546,8 @@ func editServer(c *gin.Context) {
 // @Router /api/servers/{id} [delete]
 // @Security OAuth2Application[server.delete]
 func deleteServer(c *gin.Context) {
+	//Fugu: the network screen's snapshot must show the change
+	defer network.InvalidateInventory()
 	var err error
 
 	db := middleware.GetDatabase(c)
@@ -893,6 +900,8 @@ func removeServerUser(c *gin.Context) {
 // @Router /api/servers/{id}/name/{name} [put]
 // @Security OAuth2Application[server.name.edit]
 func renameServer(c *gin.Context) {
+	//Fugu: the network screen's snapshot must show the change
+	defer network.InvalidateInventory()
 	server := getServerFromGin(c)
 	db := middleware.GetDatabase(c)
 	ss := &services.Server{DB: db}

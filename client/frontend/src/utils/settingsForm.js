@@ -13,7 +13,8 @@ export const TABS = ['general', 'security', 'email', 'servers', 'integrations', 
 // Backend groups without a tab of their own, and the tab that shows them.
 export const GROUP_TABS = {
   audit: 'security',
-  backups: 'servers'
+  backups: 'servers',
+  network: 'integrations'
 }
 
 // Where a setting is shown when it differs from its backend group.
@@ -351,7 +352,9 @@ export const TAB_SECTIONS = {
     { id: 'creation', keys: ['panel.servers.allowedTypes'] },
     { id: 'backups', keys: ['panel.backups.maxPerServer'] }
   ],
-  integrations: [],
+  integrations: [
+    { id: 'network', keys: ['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency'] }
+  ],
   appearance: [
     { id: 'theme', keys: ['panel.settings.defaultTheme', 'panel.settings.themeSettings'] },
     { id: 'profiles', keys: ['panel.appearance.allowUserAvatars'] }

@@ -210,6 +210,10 @@ type Overview struct {
 	Externals []ProxyServerEntry `json:"externals"`
 	Warnings  []Warning          `json:"warnings"`
 	Jobs      []JobView          `json:"jobs"`
+	// DetectedAt is when the servers were last detected (the overview is served from a recent snapshot).
+	DetectedAt *time.Time `json:"detectedAt,omitempty"`
+	// Refreshing is true while a newer detection runs; ask again shortly for it.
+	Refreshing bool `json:"refreshing,omitempty"`
 }
 
 // Change is one thing a plan step would change.

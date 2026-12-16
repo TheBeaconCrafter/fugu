@@ -88,6 +88,7 @@ describe('tabForSetting', () => {
     [{ key: 'panel.backups.maxPerServer', group: 'backups' }, 'servers'],
     [{ key: 'panel.backups.maxPerServer', group: '' }, 'servers'],
     [{ key: 'panel.integrations.beaconlabs', group: 'integrations' }, 'integrations'],
+    [{ key: 'panel.network.enable', group: 'network' }, 'integrations'],
     [{ key: 'panel.something', group: 'unknown' }, 'general']
   ])('%o goes to %s', (setting, tab) => {
     expect(tabForSetting(setting)).toBe(tab)
@@ -260,6 +261,21 @@ describe('layoutTab', () => {
     expect(sections.map(s => s.id)).toEqual(['passwords', 'logins', 'other'])
     expect(sections[0].settings.map(s => s.key)).toEqual(['panel.security.passwordMinLength', 'panel.security.passwordComplexity'])
     expect(sections[2].settings.map(s => s.key)).toEqual(['panel.security.brandNew'])
+  })
+
+  it('shows the network settings as their own Integrations section', () => {
+    const network = normalizeSchema({
+      settings: [
+        { key: 'panel.network.jobConcurrency', group: 'network', type: 'int' },
+        { key: 'panel.network.enable', group: 'network', type: 'bool' },
+        { key: 'panel.network.portRange', group: 'network', type: 'string' },
+        { key: 'panel.network.artifactCacheMB', group: 'network', type: 'int' }
+      ]
+    })
+    expect(layoutTab(network, 'general')).toEqual([])
+    const sections = layoutTab(network, 'integrations')
+    expect(sections.map(s => s.id)).toEqual(['network'])
+    expect(sections[0].settings.map(s => s.key)).toEqual(['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency'])
   })
 
   it('returns nothing for an empty tab', () => {
