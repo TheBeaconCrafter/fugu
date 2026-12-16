@@ -29,6 +29,9 @@ type tty struct {
 	statLocker   sync.Mutex
 	lastStats    *pufferpanel.ServerStats
 	lastStatTime time.Time
+	// Fugu: the process handle of the last CPU sample, see cpuPercent
+	cpuProc     *process.Process
+	cpuSampleAt time.Time
 	//disableStdin        bool
 	disableSpecialStats bool
 	tmpDirFD            int
@@ -117,18 +120,17 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 	t.statLocker.Lock()
 	defer t.statLocker.Unlock()
 
-	//only fetch stats once every 5 seconds, to avoid excessive spam
-	if t.lastStatTime.Add(5 * time.Second).After(time.Now()) {
+	//only fetch stats once every few seconds (statCacheFor), to avoid excessive spam
+	if t.lastStats != nil && t.lastStatTime.Add(statCacheFor).After(time.Now()) {
 		return t.lastStats, nil
 	}
 
-	pr, err := process.NewProcess(int32(t.mainProcess.Process.Pid))
+	pr, cpu, err := t.cpuPercent(int32(t.mainProcess.Process.Pid))
 	if err != nil {
 		return nil, err
 	}
 
 	memMap, _ := pr.MemoryInfo()
-	cpu, _ := pr.Percent(time.Second * 1)
 
 	stats := &pufferpanel.ServerStats{
 		Cpu:    cpu,
@@ -162,8 +164,46 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 	}
 
 	t.lastStats = stats
+	t.lastStatTime = time.Now()
 
 	return stats, nil
+}
+
+// statCacheFor is how long GetStats answers from the last sample (upstream meant to, for 5 seconds, but never stored
+// the time). Below the 5 second stats ticker (server.go), so every tick still gets a fresh sample.
+var statCacheFor = 4 * time.Second
+
+// cpuSampleMaxAge is the longest gap between two samples that is still reported as the CPU usage between them.
+var cpuSampleMaxAge = 30 * time.Second
+
+// cpuPercent returns the process and its CPU usage in percent. Fugu: upstream measured every call over one second
+// of sleep (process.Percent(time.Second)), so every stats request took more than a second. The process handle is
+// kept instead, and a call within cpuSampleMaxAge of the previous sample reports the usage since that sample without
+// waiting (process.Percent(0), the same calculation). The first sample of a process, or one after a long gap, still
+// measures over one second.
+func (t *tty) cpuPercent(pid int32) (*process.Process, float64, error) {
+	if t.cpuProc != nil && t.cpuProc.Pid == pid && time.Since(t.cpuSampleAt) < cpuSampleMaxAge {
+		cpu, err := t.cpuProc.Percent(0)
+		if err == nil {
+			t.cpuSampleAt = time.Now()
+			return t.cpuProc, cpu, nil
+		}
+	}
+
+	pr, err := process.NewProcess(pid)
+	if err != nil {
+		t.cpuProc = nil
+		return nil, 0, err
+	}
+	cpu, err := pr.Percent(time.Second * 1)
+	if err != nil {
+		// as before: the stats are still reported, with 0 CPU
+		t.cpuProc = nil
+		return pr, 0, nil
+	}
+	t.cpuProc = pr
+	t.cpuSampleAt = time.Now()
+	return pr, cpu, nil
 }
 
 func (t *tty) SendCodeImpl(environment *pufferpanel.Environment, code int) error {
