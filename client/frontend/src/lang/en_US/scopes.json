@@ -72,7 +72,11 @@
     "backups-targets-view": "View backup targets",
     "backups-targets-edit": "Create/Edit/Delete backup targets",
     "backups-panel": "Manage and download panel backups",
-    "status-view": "View the installation status page"
+    "status-view": "View the installation status page",
+    "network-view": "View the Minecraft network screen",
+    "network-edit": "Manage the Minecraft network and run network jobs",
+    "network-servers-create": "Spin up and tear down network servers",
+    "backups-restic": "Manage restic backups"
   },
   "hint": {
     "admin": "Grants all permissions",
@@ -82,7 +86,11 @@
     "beaconlabs-ips-view": "Shows players' IP history and the anti-abuse IP cache",
     "beaconlabs-manage": "Allows punishing players, changing reports, whitelist and maintenance, and editing the plugin's config files",
     "beaconlabs-settings": "Allows changing the proxy servers, database credentials and read-only mode",
-    "status-view": "Shows every node and server with host usage and players. Meant for admins"
+    "status-view": "Shows every node and server with host usage and players. Meant for admins",
+    "network-view": "Shows proxies, servers, plugins, plans and job history of the network screen",
+    "network-edit": "Allows changing groups, blueprints, config sets and proxy access, and upgrading or reconfiguring many servers at once",
+    "network-servers-create": "Allows creating and deleting servers from the network screen. Also needs Create new servers",
+    "backups-restic": "Restic profiles hold repository passwords. Meant for admins"
   },
   "ServersEdit": "Edit the server",
   "ServersInstall": "Install the server",

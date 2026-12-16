@@ -294,6 +294,7 @@
       "automations": "Automations",
       "backups": "Backups",
       "beaconlabs": "BeaconLabs",
+      "network": "Minecraft network",
       "audit": "Audit log",
       "other": "Other"
     }
