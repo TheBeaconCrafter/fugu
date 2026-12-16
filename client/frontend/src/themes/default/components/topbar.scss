@@ -444,6 +444,21 @@
       .search-shortcut {
         display: none;
       }
+      // collapsed to a square button: only the centred icon, the input keeps no width until focused
+      &:not(:focus-within) .input-field-wrapper .input-field {
+        justify-content: center;
+        .icon.pre {
+          padding: 0;
+        }
+        input {
+          flex: 0 0 0;
+          width: 0;
+          padding: 0;
+        }
+        .icon.post {
+          display: none;
+        }
+      }
       &:focus-within {
         position: absolute;
         left: var(--space-2);
