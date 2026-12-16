@@ -463,6 +463,10 @@ It refuses content that does not parse, keeps the previous file under
 `.fugu/previous/`, and answers the new view with `backup` set. Paths are
 relative to the server folder; `..` and absolute paths are refused.
 
+Both reads need `network.edit`, not `network.view`: the raw content of these
+files holds passwords (database credentials in the BeaconLabs `config.yml`,
+the Velocity forwarding secret), so viewers of the network screen cannot read them.
+
 ### Blueprints
 
 A blueprint is a reusable server recipe that spin-up uses
@@ -757,7 +761,7 @@ Read (`network.view`):
 | GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
 | GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
 | POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
-| GET | `/keyfiles/:serverId` | known config files on the server with editor fields |
+| GET | `/keyfiles/:serverId` | known config files on the server with editor fields (`network.edit`) |
 | GET | `/secrets` | `[{ name, updatedAt }]`, never values |
 | GET | `/declarative` | YAML export |
 | GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on |
@@ -767,7 +771,7 @@ Read (`network.view`):
 | GET | `/catalog/plugins/search?q=&source=&platform=&mc=` | |
 | GET | `/catalog/plugins/:source/:id/versions?platform=&mc=` | |
 | GET | `/jobs`, `/jobs/:id` | jobs with per-server steps and log |
-| GET | `/files/:serverId?path=` | key file parsed: `{ path, format, exists, raw, tree, editor, error? }` |
+| GET | `/files/:serverId?path=` | key file parsed: `{ path, format, exists, raw, tree, editor, error? }` (`network.edit`) |
 
 Write (`network.edit`, plans first):
 

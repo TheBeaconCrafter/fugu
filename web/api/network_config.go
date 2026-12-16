@@ -316,7 +316,7 @@ func netImportBlueprint(c *gin.Context) {
 // @Success 200 {object} []network.KeyFileEntry
 // @Param serverId path string true "Server ID"
 // @Router /api/network/keyfiles/{serverId} [get]
-// @Security OAuth2Application[network.view]
+// @Security OAuth2Application[network.edit]
 func netListKeyFiles(c *gin.Context) {
 	id, ok := netServer(c)
 	if !ok {
@@ -335,7 +335,7 @@ func netListKeyFiles(c *gin.Context) {
 // @Param serverId path string true "Server ID"
 // @Param path query string true "File path in the server folder"
 // @Router /api/network/files/{serverId} [get]
-// @Security OAuth2Application[network.view]
+// @Security OAuth2Application[network.edit]
 func netGetKeyFile(c *gin.Context) {
 	id, ok := netServer(c)
 	if !ok {

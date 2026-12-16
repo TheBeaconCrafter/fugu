@@ -13,6 +13,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
+	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/web/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -76,6 +77,24 @@ func TestNetworkConfigAPI(t *testing.T) {
 		} {
 			res := CallAPI(r.method, r.path, map[string]any{}, user)
 			assert.Equal(t, http.StatusForbidden, res.Code, r.method+" "+r.path)
+		}
+	})
+
+	t.Run("ViewerCannotReadFiles", func(t *testing.T) {
+		viewer := &models.User{Username: "networkViewer", Email: "network-viewer@example.com"}
+		require.NoError(t, viewer.SetPassword("viewer-password"))
+		require.NoError(t, db.Create(viewer).Error)
+		perms := &models.Permissions{UserId: &viewer.ID, Scopes: []*scopes.Scope{scopes.ScopeLogin, scopes.ScopeNetworkView}}
+		require.NoError(t, db.Create(perms).Error)
+		t.Cleanup(func() {
+			db.Delete(perms)
+			db.Delete(viewer)
+		})
+		session, err := createSession(db, viewer)
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, CallAPI("GET", "/api/network/configsets", nil, session).Code, "viewers still see the network")
+		for _, path := range []string{"/api/network/files/cfglob01?path=velocity.toml", "/api/network/keyfiles/cfglob01"} {
+			assert.Equal(t, http.StatusForbidden, CallAPI("GET", path, nil, session).Code, "raw server files may hold secrets: "+path)
 		}
 	})
 
