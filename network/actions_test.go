@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
 	"github.com/stretchr/testify/assert"
@@ -162,10 +164,18 @@ func TestSoftwareUpgradeWhenEmptyAndFailure(t *testing.T) {
 	a, err := store.Put(strings.NewReader(string(networktest.PaperJar("paper", "1.21.5"))), network.ArtifactMeta{}, network.Checksums{})
 	require.NoError(t, err)
 	env.Servers.SetRunning("lobby001", true, 2)
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		env.Servers.SetRunning("lobby001", true, 0)
-	}()
+	// the players leave once the action has seen them (a sleep raced with slow job starts)
+	var seen atomic.Bool
+	env.Servers.OnQuery = func(id string, answer network.QueryResult) {
+		var running int64
+		env.DB.Model(&models.NetworkJobStep{}).Where("status = ?", network.StatusRunning).Count(&running)
+		if id == "lobby001" && answer.Players == 2 && running > 0 && seen.CompareAndSwap(false, true) {
+			go func() {
+				time.Sleep(20 * time.Millisecond)
+				env.Servers.SetRunning("lobby001", true, 0)
+			}()
+		}
+	}
 	req := map[string]any{"selector": map[string]any{"servers": []string{"lobby001"}}, "target": map[string]any{"artifact": a.SHA256}, "restart": "when-empty"}
 	_, job := runJob(t, env, "software-upgrade", req)
 	step := stepFor(job, "lobby001")
@@ -175,6 +185,8 @@ func TestSoftwareUpgradeWhenEmptyAndFailure(t *testing.T) {
 	assert.Equal(t, []string{"lobby001:stop", "lobby001:start"}, env.Servers.PowerLog)
 
 	// the wait ends at the timeout and restarts anyway
+	prevTimeout := network.DefaultWhenEmptyTimeout
+	t.Cleanup(func() { network.DefaultWhenEmptyTimeout = prevTimeout })
 	network.DefaultWhenEmptyTimeout = 30 * time.Millisecond
 	network.InvalidateDetection()
 	b, err := store.Put(strings.NewReader(string(networktest.PaperJar("paper", "1.21.6"))), network.ArtifactMeta{}, network.Checksums{})

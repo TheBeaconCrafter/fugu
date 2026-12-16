@@ -269,6 +269,9 @@ type Servers struct {
 	Deleted []string
 	// OnCommand, when set, is called for each console command (e.g. to simulate plugin output).
 	OnCommand func(serverID, command string)
+	// OnQuery, when set, is called after each Query with the answer given (e.g. to empty a server after the
+	// first look).
+	OnQuery func(serverID string, answer network.QueryResult)
 	// FailPower makes power actions on a server fail.
 	FailPower map[string]error
 	nextID    int
@@ -425,8 +428,13 @@ func (s *Servers) Running(_ context.Context, id string) (bool, error) {
 
 func (s *Servers) Query(_ context.Context, id string) (network.QueryResult, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.query[id], nil
+	answer := s.query[id]
+	cb := s.OnQuery
+	s.mu.Unlock()
+	if cb != nil {
+		cb(id, answer)
+	}
+	return answer, nil
 }
 
 func (s *Servers) Create(_ context.Context, req network.CreateServerRequest) (string, error) {
