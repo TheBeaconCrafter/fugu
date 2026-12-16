@@ -266,6 +266,7 @@ describe('layoutTab', () => {
   it('shows the network settings as their own Integrations section', () => {
     const network = normalizeSchema({
       settings: [
+        { key: 'panel.network.pluginAutoUpdateHours', group: 'network', type: 'int' },
         { key: 'panel.network.jobConcurrency', group: 'network', type: 'int' },
         { key: 'panel.network.enable', group: 'network', type: 'bool' },
         { key: 'panel.network.portRange', group: 'network', type: 'string' },
@@ -275,7 +276,7 @@ describe('layoutTab', () => {
     expect(layoutTab(network, 'general')).toEqual([])
     const sections = layoutTab(network, 'integrations')
     expect(sections.map(s => s.id)).toEqual(['network'])
-    expect(sections[0].settings.map(s => s.key)).toEqual(['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency'])
+    expect(sections[0].settings.map(s => s.key)).toEqual(['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency', 'panel.network.pluginAutoUpdateHours'])
   })
 
   it('returns nothing for an empty tab', () => {

@@ -145,6 +145,7 @@
     "network_enable": "Show the Network screen",
     "network_portRange": "Ports for new servers",
     "network_artifactCacheMB": "Jar cache (MB)",
+    "network_pluginAutoUpdateHours": "Plugin auto-update interval (hours)",
     "network_jobConcurrency": "Servers worked on at once"
   },
   "hints": {
@@ -167,6 +168,7 @@
     "network_enable": "Adds Network to the sidebar. BeaconLabs then opens from there.",
     "network_portRange": "New network servers get a free port from this range, like 25600-25799.",
     "network_artifactCacheMB": "Disk space for downloaded server and plugin jars, also the upload limit.",
+    "network_pluginAutoUpdateHours": "Hours between checks for blueprint plugin updates. Set to 0 to turn off automatic checks.",
     "network_jobConcurrency": "How many servers an upgrade, config or backup job handles at the same time."
   },
   "options": {

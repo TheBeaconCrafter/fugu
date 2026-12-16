@@ -353,7 +353,7 @@ export const TAB_SECTIONS = {
     { id: 'backups', keys: ['panel.backups.maxPerServer'] }
   ],
   integrations: [
-    { id: 'network', keys: ['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency'] }
+    { id: 'network', keys: ['panel.network.enable', 'panel.network.portRange', 'panel.network.artifactCacheMB', 'panel.network.jobConcurrency', 'panel.network.pluginAutoUpdateHours'] }
   ],
   appearance: [
     { id: 'theme', keys: ['panel.settings.defaultTheme', 'panel.settings.themeSettings'] },
