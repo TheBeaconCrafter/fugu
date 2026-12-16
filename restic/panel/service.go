@@ -233,8 +233,8 @@ func retention(p *models.ResticProfile) restic.Retention {
 }
 
 func (s *Service) nodeName(id uint) string {
-	var n models.Node
-	if s.DB.Select("id", "name").First(&n, id).Error != nil {
+	n, err := s.node(id)
+	if err != nil {
 		return ""
 	}
 	return n.Name
@@ -325,11 +325,8 @@ func (s *Service) apply(p *models.ResticProfile, req *ProfileRequest) error {
 	if name == "" || len(name) > 100 {
 		return restic.Invalid("name is required (at most 100 characters)")
 	}
-	if req.NodeID == 0 {
-		return restic.Invalid("nodeId is required")
-	}
-	var node models.Node
-	if err := s.DB.Select("id").First(&node, req.NodeID).Error; err != nil {
+	// node 0 is the panel's own node (upstream convention)
+	if _, err := s.node(req.NodeID); err != nil {
 		return restic.Invalid("node %d does not exist", req.NodeID)
 	}
 	sp, err := restic.Spec{Repository: req.Repository, Host: req.Host, Paths: req.Paths, AllowedRoots: req.AllowedRoots,

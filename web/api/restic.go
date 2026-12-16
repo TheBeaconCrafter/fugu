@@ -82,7 +82,8 @@ func resticError(c *gin.Context, err error) bool {
 
 func resticID(c *gin.Context, name string) (uint, bool) {
 	id, err := strconv.ParseUint(c.Param(name), 10, 32)
-	if err != nil || id == 0 {
+	// node 0 is the panel's own node; profiles and runs start at 1
+	if err != nil || (id == 0 && name != "nodeId") {
 		response.HandleError(c, pufferpanel.ErrFieldInvalid(name, "not a number"), http.StatusBadRequest)
 		return 0, false
 	}

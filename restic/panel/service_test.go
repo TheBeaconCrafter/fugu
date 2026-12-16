@@ -153,7 +153,6 @@ func TestProfileValidation(t *testing.T) {
 	s, _ := newService(t)
 	cases := map[string]func(r *ProfileRequest){
 		"no name":        func(r *ProfileRequest) { r.Name = " " },
-		"no node":        func(r *ProfileRequest) { r.NodeID = 0 },
 		"unknown node":   func(r *ProfileRequest) { r.NodeID = 99 },
 		"no password":    func(r *ProfileRequest) { r.Password = nil },
 		"empty password": func(r *ProfileRequest) { r.Password = str("") },

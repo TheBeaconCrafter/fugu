@@ -61,14 +61,15 @@ func StopRestic() {
 func registerRestic(e *gin.RouterGroup) {
 	g := e.Group("/restic", middleware.ValidateJWT)
 	g.GET("/capabilities", getResticCapabilities)
-	g.Handle("OPTIONS", "/capabilities", response.CreateOptions("GET"))
 	g.GET("/runs", listResticRuns)
 	g.POST("/runs", startResticRun)
-	g.Handle("OPTIONS", "/runs", response.CreateOptions("GET", "POST"))
 	g.GET("/runs/:id", getResticRun)
-	g.Handle("OPTIONS", "/runs/:id", response.CreateOptions("GET"))
 	g.POST("/runs/:id/cancel", cancelResticRun)
-	g.Handle("OPTIONS", "/runs/:id/cancel", response.CreateOptions("POST"))
+
+	e.Handle("OPTIONS", "/restic/capabilities", response.CreateOptions("GET"))
+	e.Handle("OPTIONS", "/restic/runs", response.CreateOptions("GET", "POST"))
+	e.Handle("OPTIONS", "/restic/runs/:id", response.CreateOptions("GET"))
+	e.Handle("OPTIONS", "/restic/runs/:id/cancel", response.CreateOptions("POST"))
 }
 
 func resticStatus(err error) int {
