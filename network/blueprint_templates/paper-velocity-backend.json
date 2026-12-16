@@ -2,53 +2,189 @@
   "id": "paper-velocity-backend",
   "name": "paper-backend",
   "display": "Paper backend behind Velocity",
-  "description": "Latest stable Paper behind a Velocity proxy with modern forwarding. LuckPerms, PlaceholderAPI and TAB-Bridge are kept up to date.",
-  "secrets": ["velocity-forwarding-secret"],
+  "description": "Paper behind a Velocity proxy with modern forwarding; the Paper version (latest stable by default), difficulty, game mode, PvP and distances are asked at spin-up. LuckPerms, PlaceholderAPI and TAB-Bridge are kept up to date.",
+  "secrets": [
+    "velocity-forwarding-secret"
+  ],
   "notes": [
     "Set the network secret velocity-forwarding-secret to the content of the proxy's forwarding.secret before spinning up a server.",
     "online-mode is off: only the proxy authenticates players. Keep the backend port closed to the internet.",
     "TAB-Bridge only does something when the proxy runs TAB."
   ],
   "spec": {
-    "software": { "type": "paper", "version": "latest" },
+    "software": {
+      "type": "paper",
+      "version": "{{ .Inputs.paperVersion }}"
+    },
     "role": "backend",
-    "autoUpdate": { "enabled": true, "plugins": true },
+    "autoUpdate": {
+      "enabled": true,
+      "plugins": true
+    },
     "plugins": [
-      { "source": "modrinth", "id": "luckperms", "name": "LuckPerms" },
-      { "source": "modrinth", "id": "placeholderapi", "name": "PlaceholderAPI" },
-      { "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Bukkit\\.jar$", "name": "TAB-Bridge" }
+      {
+        "source": "modrinth",
+        "id": "luckperms",
+        "name": "LuckPerms"
+      },
+      {
+        "source": "modrinth",
+        "id": "placeholderapi",
+        "name": "PlaceholderAPI"
+      },
+      {
+        "source": "github",
+        "id": "NEZNAMY/TAB-Bridge",
+        "asset": "Bukkit\\.jar$",
+        "name": "TAB-Bridge"
+      }
     ],
     "config": [
       {
         "path": "server.properties",
         "patches": [
-          { "op": "set", "path": "online-mode", "value": "false" },
-          { "op": "set", "path": "prevent-proxy-connections", "value": "false" },
-          { "op": "set", "path": "enable-status", "value": "true" },
-          { "op": "set", "path": "view-distance", "value": "10" },
-          { "op": "set", "path": "simulation-distance", "value": "10" }
+          {
+            "op": "set",
+            "path": "online-mode",
+            "value": "false"
+          },
+          {
+            "op": "set",
+            "path": "prevent-proxy-connections",
+            "value": "false"
+          },
+          {
+            "op": "set",
+            "path": "enable-status",
+            "value": "true"
+          },
+          {
+            "op": "set",
+            "path": "difficulty",
+            "value": "{{ .Inputs.difficulty }}"
+          },
+          {
+            "op": "set",
+            "path": "gamemode",
+            "value": "{{ .Inputs.gamemode }}"
+          },
+          {
+            "op": "set",
+            "path": "pvp",
+            "value": "{{ .Inputs.pvp }}"
+          },
+          {
+            "op": "set",
+            "path": "view-distance",
+            "value": "{{ .Inputs.viewDistance }}"
+          },
+          {
+            "op": "set",
+            "path": "simulation-distance",
+            "value": "{{ .Inputs.simulationDistance }}"
+          }
         ]
       },
       {
         "path": "config/paper-global.yml",
         "patches": [
-          { "op": "set", "path": "proxies.velocity.enabled", "value": true },
-          { "op": "set", "path": "proxies.velocity.online-mode", "value": true },
-          { "op": "set", "path": "proxies.velocity.secret", "value": "{{ secret \"velocity-forwarding-secret\" }}" }
+          {
+            "op": "set",
+            "path": "proxies.velocity.enabled",
+            "value": true
+          },
+          {
+            "op": "set",
+            "path": "proxies.velocity.online-mode",
+            "value": true
+          },
+          {
+            "op": "set",
+            "path": "proxies.velocity.secret",
+            "value": "{{ secret \"velocity-forwarding-secret\" }}"
+          }
         ]
       },
       {
         "path": "spigot.yml",
-        "patches": [ { "op": "set", "path": "settings.bungeecord", "value": false } ]
+        "patches": [
+          {
+            "op": "set",
+            "path": "settings.bungeecord",
+            "value": false
+          }
+        ]
       },
       {
         "path": "bukkit.yml",
-        "patches": [ { "op": "set", "path": "settings.update-folder", "value": "update" } ]
+        "patches": [
+          {
+            "op": "set",
+            "path": "settings.update-folder",
+            "value": "update"
+          }
+        ]
       }
     ],
     "proxy": {},
     "access": {},
-    "temporary": {}
+    "temporary": {},
+    "inputs": [
+      {
+        "name": "paperVersion",
+        "label": "Paper (Minecraft) version",
+        "type": "version",
+        "default": "latest",
+        "versionOf": "software",
+        "description": "Minecraft version of Paper; latest is the newest stable one."
+      },
+      {
+        "name": "difficulty",
+        "label": "Difficulty",
+        "type": "select",
+        "options": [
+          "peaceful",
+          "easy",
+          "normal",
+          "hard"
+        ],
+        "default": "easy"
+      },
+      {
+        "name": "gamemode",
+        "label": "Default game mode",
+        "type": "select",
+        "options": [
+          "survival",
+          "creative",
+          "adventure",
+          "spectator"
+        ],
+        "default": "survival"
+      },
+      {
+        "name": "pvp",
+        "label": "PvP",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "viewDistance",
+        "label": "View distance",
+        "type": "number",
+        "default": 10,
+        "min": 2,
+        "max": 32
+      },
+      {
+        "name": "simulationDistance",
+        "label": "Simulation distance",
+        "type": "number",
+        "default": 10,
+        "min": 2,
+        "max": 32
+      }
+    ]
   },
   "files": []
 }

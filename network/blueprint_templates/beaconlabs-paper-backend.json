@@ -1,0 +1,222 @@
+{
+  "id": "beaconlabs-paper-backend",
+  "name": "beaconlabs-backend",
+  "display": "BeaconLabs Paper backend",
+  "description": "Paper behind Velocity proxies running BeaconLabsVelocity, with BeaconLabsCore and BeaconLabsVelocityLink from their GitHub releases. The Paper version and the BeaconLabs plugin versions (latest by default) and gameplay options are asked at spin-up; plugins on latest are kept up to date (never across a major version).",
+  "secrets": [
+    "velocity-forwarding-secret"
+  ],
+  "notes": [
+    "Set the network secret velocity-forwarding-secret to the content of the proxy's forwarding.secret before spinning up a server.",
+    "online-mode is off: only the proxy authenticates players. Keep the backend port closed to the internet.",
+    "BeaconLabsCore and BeaconLabsVelocityLink come from github.com/TheBeaconCrafter; pick a version at spin-up to pin one (pinned plugins are not auto-updated).",
+    "TAB-Bridge only does something when the proxy runs TAB."
+  ],
+  "spec": {
+    "software": {
+      "type": "paper",
+      "version": "{{ .Inputs.paperVersion }}"
+    },
+    "role": "backend",
+    "autoUpdate": {
+      "enabled": true,
+      "plugins": true
+    },
+    "plugins": [
+      {
+        "source": "auto",
+        "id": "luckperms",
+        "name": "LuckPerms"
+      },
+      {
+        "source": "auto",
+        "id": "placeholderapi",
+        "name": "PlaceholderAPI"
+      },
+      {
+        "source": "auto",
+        "id": "tab-bridge",
+        "name": "TAB-Bridge"
+      },
+      {
+        "source": "github",
+        "id": "TheBeaconCrafter/BeaconLabsCore",
+        "asset": "^BeaconLabsCore-.*\\.jar$",
+        "name": "BeaconLabsCore",
+        "version": "{{ .Inputs.beaconlabsCoreVersion }}",
+        "autoUpdate": true
+      },
+      {
+        "source": "github",
+        "id": "TheBeaconCrafter/BeaconLabsVelocityLink",
+        "asset": "^BeaconLabsVelocityLink-.*\\.jar$",
+        "name": "BeaconLabsVelocityLink",
+        "version": "{{ .Inputs.beaconlabsVelocityLinkVersion }}",
+        "autoUpdate": true
+      }
+    ],
+    "config": [
+      {
+        "path": "server.properties",
+        "patches": [
+          {
+            "op": "set",
+            "path": "online-mode",
+            "value": "false"
+          },
+          {
+            "op": "set",
+            "path": "prevent-proxy-connections",
+            "value": "false"
+          },
+          {
+            "op": "set",
+            "path": "enable-status",
+            "value": "true"
+          },
+          {
+            "op": "set",
+            "path": "difficulty",
+            "value": "{{ .Inputs.difficulty }}"
+          },
+          {
+            "op": "set",
+            "path": "gamemode",
+            "value": "{{ .Inputs.gamemode }}"
+          },
+          {
+            "op": "set",
+            "path": "pvp",
+            "value": "{{ .Inputs.pvp }}"
+          },
+          {
+            "op": "set",
+            "path": "view-distance",
+            "value": "{{ .Inputs.viewDistance }}"
+          },
+          {
+            "op": "set",
+            "path": "simulation-distance",
+            "value": "{{ .Inputs.simulationDistance }}"
+          }
+        ]
+      },
+      {
+        "path": "config/paper-global.yml",
+        "patches": [
+          {
+            "op": "set",
+            "path": "proxies.velocity.enabled",
+            "value": true
+          },
+          {
+            "op": "set",
+            "path": "proxies.velocity.online-mode",
+            "value": true
+          },
+          {
+            "op": "set",
+            "path": "proxies.velocity.secret",
+            "value": "{{ secret \"velocity-forwarding-secret\" }}"
+          }
+        ]
+      },
+      {
+        "path": "spigot.yml",
+        "patches": [
+          {
+            "op": "set",
+            "path": "settings.bungeecord",
+            "value": false
+          }
+        ]
+      },
+      {
+        "path": "bukkit.yml",
+        "patches": [
+          {
+            "op": "set",
+            "path": "settings.update-folder",
+            "value": "update"
+          }
+        ]
+      }
+    ],
+    "proxy": {},
+    "access": {},
+    "temporary": {},
+    "inputs": [
+      {
+        "name": "paperVersion",
+        "label": "Paper (Minecraft) version",
+        "type": "version",
+        "default": "latest",
+        "versionOf": "software",
+        "description": "Minecraft version of Paper; latest is the newest stable one."
+      },
+      {
+        "name": "beaconlabsCoreVersion",
+        "label": "BeaconLabsCore version",
+        "type": "version",
+        "default": "latest",
+        "versionOf": "plugin:github:TheBeaconCrafter/BeaconLabsCore",
+        "description": "A release tag (1.3.1) or latest."
+      },
+      {
+        "name": "beaconlabsVelocityLinkVersion",
+        "label": "BeaconLabsVelocityLink version",
+        "type": "version",
+        "default": "latest",
+        "versionOf": "plugin:github:TheBeaconCrafter/BeaconLabsVelocityLink",
+        "description": "A release tag (1.1.3) or latest."
+      },
+      {
+        "name": "difficulty",
+        "label": "Difficulty",
+        "type": "select",
+        "options": [
+          "peaceful",
+          "easy",
+          "normal",
+          "hard"
+        ],
+        "default": "easy"
+      },
+      {
+        "name": "gamemode",
+        "label": "Default game mode",
+        "type": "select",
+        "options": [
+          "survival",
+          "creative",
+          "adventure",
+          "spectator"
+        ],
+        "default": "survival"
+      },
+      {
+        "name": "pvp",
+        "label": "PvP",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "viewDistance",
+        "label": "View distance",
+        "type": "number",
+        "default": 10,
+        "min": 2,
+        "max": 32
+      },
+      {
+        "name": "simulationDistance",
+        "label": "Simulation distance",
+        "type": "number",
+        "default": 10,
+        "min": 2,
+        "max": 32
+      }
+    ]
+  },
+  "files": []
+}
