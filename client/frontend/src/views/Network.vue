@@ -12,7 +12,8 @@ import Nodes from '@/components/network/Nodes.vue'
 import Overview from '@/components/network/Overview.vue'
 import Servers from '@/components/network/Servers.vue'
 import Plugins from '@/components/network/Plugins.vue'
-import Deployment from '@/components/network/Deployment.vue'
+import SoftwareUpgrade from '@/components/network/SoftwareUpgrade.vue'
+import CreateServer from '@/components/network/CreateServer.vue'
 import Definitions from '@/components/network/Definitions.vue'
 import Btn from '@/components/ui/Btn.vue'
 
@@ -265,9 +266,11 @@ provide('network', {
               ? Servers
               : page === 'plugins'
                 ? Plugins
-                : ['software', 'spinup'].includes(page)
-              ? Deployment
-              : Definitions
+                : page === 'software'
+                  ? SoftwareUpgrade
+                  : page === 'spinup'
+                    ? CreateServer
+                    : Definitions
         "
         v-else-if="overview"
         :key="page"
