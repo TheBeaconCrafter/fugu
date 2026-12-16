@@ -87,6 +87,7 @@ func runMigrate(cmd *cobra.Command, args []string) {
 		return
 	}
 	if !copyOnly {
+		requireRoot(cmd)
 		if cmd.Flags().Changed("stop-service") && !migrateOpts.StopService {
 			fail("use --copy-only to migrate without stopping PufferPanel")
 		}

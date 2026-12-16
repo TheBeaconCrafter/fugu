@@ -85,6 +85,7 @@ func rollbackArgs(exe string, r rollbackSettings) []string {
 // runRollback replaces the CLI process with the rollback script, so that
 // signals reach the script's revert trap directly.
 func runRollback(cmd *cobra.Command, args []string) {
+	requireRoot(cmd)
 	if noBackup, err := cmd.Flags().GetBool("no-backup"); err == nil && cmd.Flags().Changed("no-backup") && noBackup {
 		rollbackOpts.backup = false
 	}
