@@ -3,7 +3,7 @@ import { computed, ref, provide, inject, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { featureFlags } from '@/plugins/featureFlags'
-import { poll, active } from '@/utils/network'
+import { poll, active, loadOverview } from '@/utils/network'
 import BeaconLabs from './BeaconLabs.vue'
 import PlanReview from '@/components/network/PlanReview.vue'
 import JobProgress from '@/components/network/JobProgress.vue'
@@ -48,9 +48,31 @@ async function run(fn) {
     fail(e)
   }
 }
+// the panel answers from a recent snapshot and says when a newer detection
+// runs; follow it until it is current
+let stopOverview
 const refresh = () =>
-  run(async () => {
-    overview.value = await net.getOverview()
+  new Promise((resolve) => {
+    stopOverview?.()
+    error.value = ''
+    let first = true
+    const settle = () => {
+      if (first) {
+        first = false
+        resolve()
+      }
+    }
+    stopOverview = loadOverview(
+      () => net.getOverview(),
+      (o) => {
+        overview.value = o
+        settle()
+      },
+      (e) => {
+        fail(e)
+        settle()
+      }
+    )
   })
 let stop
 watch(
@@ -71,7 +93,10 @@ watch(
   },
   { immediate: true }
 )
-onUnmounted(() => stop?.())
+onUnmounted(() => {
+  stop?.()
+  stopOverview?.()
+})
 function openJob(id) {
   job.value = id
 }

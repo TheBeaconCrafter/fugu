@@ -250,6 +250,19 @@ export function poll(load, receive, fail, delay = 1500) {
   }
 }
 
+// loadOverview loads the overview and, while the panel reports a detection
+// running in the background (`refreshing`), loads it again every `delay` ms
+// (at most `tries` times) so the page catches up without a reload. Returns
+// the stop function of the poll.
+export function loadOverview(load, receive, fail, delay = 3000, tries = 20) {
+  let count = 0
+  return poll(load, (o) => {
+    receive(o)
+    count++
+    return !!o?.refreshing && count < tries
+  }, fail, delay)
+}
+
 export function spinRequest(f, temporary) {
   return {
     name: f.name,

@@ -335,6 +335,8 @@ func (r *Runner) runStep(ctx context.Context, a Action, jobID uint, step PlanSte
 	log := &stepLog{}
 	run := &StepRun{JobID: jobID, Step: step, Request: req, Logf: log.printf}
 	undo, err := safeRun(func() (json.RawMessage, error) { return a.RunStep(ctx, r.Env, run) })
+	// a step may have started, stopped, created or changed servers
+	InvalidateInventory()
 
 	updates := map[string]any{"finished_at": r.Env.now(), "log": log.String()}
 	switch {
@@ -455,6 +457,7 @@ func (r *Runner) Rollback(ctx context.Context, jobID uint, stepIDs []uint) (*Job
 		}
 		db.Model(&models.NetworkJobStep{}).Where("id = ?", row.ID).Updates(updates)
 	}
+	InvalidateInventory()
 	return r.View(jobID, true)
 }
 
