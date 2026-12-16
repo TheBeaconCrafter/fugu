@@ -24,14 +24,34 @@ import (
 //     blueprint's software and Minecraft version; artifact and url plugins are used as they are; copy plugins
 //     are read from their server into the artifact cache now, checked against their sha256;
 //   - files are written as they are (template files are rendered with the new server's data);
-//   - config entries become patches, or files for template and raw entries.
-func BlueprintSpinUpSpec(ctx context.Context, env *Env, id uint) (*SpinUpSpec, error) {
+//   - config entries become patches, or files for template and raw entries;
+//   - the request's inputs are checked against the blueprint's (blueprint_inputs.go) and, with its variables,
+//     render the software version and build and the plugin versions now; files and patches get them as
+//     {{ .Inputs.x }} and {{ .Vars.x }} when they are rendered for the new server.
+func BlueprintSpinUpSpec(ctx context.Context, env *Env, id uint, args SpinUpArgs) (*SpinUpSpec, error) {
 	bp, files, err := LoadBlueprint(env.DB, id)
 	if err != nil {
 		return nil, err
 	}
 	if bp.Software.Artifact != "" {
 		return nil, Invalid("blueprint software is an uploaded jar; spin-up installs software from its download source (give a type and version)")
+	}
+	inputs, err := ResolveInputs(bp.Inputs, args.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	vars := map[string]string{}
+	for k, v := range bp.Vars {
+		vars[k] = v
+	}
+	for k, v := range args.Variables {
+		vars[k] = v
+	}
+	if bp.Software.Version, err = renderField("software version", bp.Software.Version, inputs, vars); err != nil {
+		return nil, err
+	}
+	if bp.Software.Build, err = renderField("software build", bp.Software.Build, inputs, vars); err != nil {
+		return nil, err
 	}
 	spec := &SpinUpSpec{
 		Software:    SpinUpSoftware{Type: bp.Software.Type, Version: bp.Software.Version, Build: bp.Software.Build},
@@ -42,7 +62,9 @@ func BlueprintSpinUpSpec(ctx context.Context, env *Env, id uint) (*SpinUpSpec, e
 		Node:        bp.Node,
 		Try:         bp.Proxy.Try,
 		ForcedHosts: append([]string{}, bp.Proxy.ForcedHosts...),
-		Vars:        bp.Vars,
+		Vars:        vars,
+		Inputs:      inputs,
+		inputNotes:  inputSummary(bp.Inputs, args.Inputs, inputs),
 	}
 	switch bp.Access.Mode {
 	case "":
@@ -71,6 +93,15 @@ func BlueprintSpinUpSpec(ctx context.Context, env *Env, id uint) (*SpinUpSpec, e
 		}
 	}
 	for i, p := range bp.Plugins {
+		if p.Version, err = renderField(fmt.Sprintf("plugin %d version", i+1), p.Version, inputs, vars); err != nil {
+			return nil, err
+		}
+		if p.Version != "" && p.Version != "latest" && (!reVersionValue.MatchString(p.Version) || strings.Contains(p.Version, "..")) {
+			return nil, Invalid("blueprint plugin %d: %q is not a version", i+1, p.Version)
+		}
+		if p, err = resolveAutoPlugin(env.DB, p, firstNonEmpty(bp.Software.Type, SoftwarePaper)); err != nil {
+			return nil, fmt.Errorf("blueprint plugin %d (%s): %w", i+1, firstNonEmpty(p.Name, p.ID), err)
+		}
 		sp, err := blueprintPlugin(ctx, env, bp, p)
 		if err != nil {
 			return nil, fmt.Errorf("blueprint plugin %d (%s): %w", i+1, firstNonEmpty(p.Name, p.ID, p.URL, p.SHA256), err)
@@ -111,7 +142,7 @@ func blueprintPlugin(ctx context.Context, env *Env, bp *BlueprintSpec, p Bluepri
 			mc = ""
 		}
 		v, err := CatalogFor(env).ResolvePluginVersion(ctx, p.Source, p.ID, p.Version,
-			PluginQuery{Platform: firstNonEmpty(bp.Software.Type, SoftwarePaper), MC: mc, Asset: p.Asset})
+			PluginQuery{Platform: firstNonEmpty(bp.Software.Type, SoftwarePaper), MC: mc, Asset: p.Asset, Prerelease: p.Prerelease})
 		if err != nil {
 			return SpinUpPlugin{}, err
 		}
@@ -254,6 +285,10 @@ func renderSpinUpTemplates(r *spinUpResolved, db *gorm.DB) error {
 	}
 	for k, v := range r.spec.Vars {
 		data.Vars[k] = v
+	}
+	data.Inputs = map[string]any{}
+	for k, v := range r.spec.Inputs {
+		data.Inputs[k] = v
 	}
 	rd := NewRenderer(data, func(n string) (string, error) {
 		if db == nil {

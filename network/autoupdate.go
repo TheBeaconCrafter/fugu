@@ -59,6 +59,9 @@ const (
 	AutoUpdateNone = "none"
 	// AutoUpdateError means the catalog or the download failed.
 	AutoUpdateError = "error"
+	// AutoUpdateMismatch means the catalog's newest release is a different plugin than the installed one (a
+	// wrong mapping); nothing is changed.
+	AutoUpdateMismatch = "mismatch"
 )
 
 // Modes of an update.
@@ -115,25 +118,51 @@ type autoUpdateTarget struct {
 	plugins   []BlueprintPlugin
 }
 
-// loadTrackingBlueprints returns the blueprints that track at least one plugin, by id.
-func loadTrackingBlueprints(db *gorm.DB) (map[uint]models.NetworkBlueprint, map[uint][]BlueprintPlugin, error) {
+// loadTrackingBlueprints returns the blueprints that may track at least one plugin (for some inputs), by id.
+func loadTrackingBlueprints(db *gorm.DB) (map[uint]models.NetworkBlueprint, map[uint]*BlueprintSpec, error) {
 	var rows []models.NetworkBlueprint
 	if err := db.Order("name").Find(&rows).Error; err != nil {
 		return nil, nil, err
 	}
 	bps := map[uint]models.NetworkBlueprint{}
-	tracked := map[uint][]BlueprintPlugin{}
+	specs := map[uint]*BlueprintSpec{}
 	for _, r := range rows {
-		var spec BlueprintSpec
-		if r.RawSpec == "" || json.Unmarshal([]byte(r.RawSpec), &spec) != nil {
+		spec := &BlueprintSpec{}
+		if r.RawSpec == "" || json.Unmarshal([]byte(r.RawSpec), spec) != nil {
 			continue
 		}
-		if ps := spec.TrackedPlugins(); len(ps) > 0 {
+		if spec.mayTrack() {
 			bps[r.ID] = r
-			tracked[r.ID] = ps
+			specs[r.ID] = spec
 		}
 	}
-	return bps, tracked, nil
+	return bps, specs, nil
+}
+
+// memberTrackedPlugins are the plugins a blueprint tracks on a server, with the inputs and variables the server
+// was spun up with (inputs the blueprint no longer declares are ignored; invalid ones fall back to defaults).
+func memberTrackedPlugins(spec *BlueprintSpec, args *SpinUpArgs) []BlueprintPlugin {
+	if args == nil {
+		return spec.TrackedPlugins()
+	}
+	declared := map[string]any{}
+	for _, in := range spec.Inputs {
+		if v, ok := args.Inputs[in.Name]; ok {
+			declared[in.Name] = v
+		}
+	}
+	inputs, err := ResolveInputs(spec.Inputs, declared)
+	if err != nil {
+		inputs = spec.DefaultInputs()
+	}
+	vars := map[string]string{}
+	for k, v := range spec.Vars {
+		vars[k] = v
+	}
+	for k, v := range args.Variables {
+		vars[k] = v
+	}
+	return spec.TrackedPluginsWith(inputs, vars)
 }
 
 // AutoUpdateConfigured reports whether any (not excluded) server was spun up from a blueprint that tracks plugins.
@@ -152,7 +181,7 @@ func AutoUpdateConfigured(db *gorm.DB) (bool, error) {
 }
 
 func autoUpdateTargets(db *gorm.DB, inv *Inventory, req AutoUpdateRequest) ([]autoUpdateTarget, error) {
-	bps, tracked, err := loadTrackingBlueprints(db)
+	bps, specs, err := loadTrackingBlueprints(db)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +212,11 @@ func autoUpdateTargets(db *gorm.DB, inv *Inventory, req AutoUpdateRequest) ([]au
 		if req.Blueprint != "" && req.Blueprint != bp.Name && req.Blueprint != strconv.FormatUint(uint64(bp.ID), 10) {
 			continue
 		}
-		out = append(out, autoUpdateTarget{member: m, blueprint: bp, plugins: tracked[bp.ID]})
+		plugins := memberTrackedPlugins(specs[bp.ID], m.SpinUp)
+		if len(plugins) == 0 {
+			continue
+		}
+		out = append(out, autoUpdateTarget{member: m, blueprint: bp, plugins: plugins})
 	}
 	return out, nil
 }
@@ -297,7 +330,36 @@ func planAutoUpdate(ctx context.Context, env *Env, inv *Inventory, t autoUpdateT
 }
 
 func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *MemberView, p BlueprintPlugin, running bool, updateFolder string) AutoUpdateItem {
+	return evaluatePluginUpdate(ctx, env, inv, m, p, updateOptions{running: running, updateFolder: updateFolder})
+}
+
+// updateOptions tune evaluatePluginUpdate.
+type updateOptions struct {
+	running      bool
+	updateFolder string
+	// expectID is the installed plugin's descriptor id the candidate must have (else status mismatch); empty:
+	// whatever plugin the newest release is.
+	expectID string
+	// allowMajor picks the newest release even across a major version.
+	allowMajor bool
+	// restart lets a running server be stopped for the update (plugin-update with a restart policy): its jar is
+	// replaced instead of staged or left pending.
+	restart bool
+}
+
+// evaluatePluginUpdate finds the update of one plugin on one server (auto-update and plugin-update).
+func evaluatePluginUpdate(ctx context.Context, env *Env, inv *Inventory, m *MemberView, p BlueprintPlugin, o updateOptions) AutoUpdateItem {
+	running, updateFolder := o.running, o.updateFolder
 	it := AutoUpdateItem{Plugin: firstNonEmpty(p.Name, p.ID), Source: p.Source, ID: p.ID}
+	if p.Source == PluginSourceAuto {
+		r, err := resolveAutoPlugin(env.DB, p, m.Software)
+		if err != nil {
+			it.Status, it.Message = AutoUpdateNone, err.Error()
+			return it
+		}
+		p = r
+		it.Source, it.ID = p.Source, p.ID
+	}
 	proxy := IsProxySoftware(m.Software)
 	platform := sourcePlatform(inv, []string{m.ServerID})
 	if platform == "" {
@@ -311,7 +373,7 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 		it.Status, it.Message = AutoUpdateNone, "the server's Minecraft version is unknown"
 		return it
 	}
-	versions, err := CatalogFor(env).PluginVersions(ctx, p.Source, p.ID, PluginQuery{Platform: platform, MC: mc, Asset: p.Asset})
+	versions, err := CatalogFor(env).PluginVersions(ctx, p.Source, p.ID, PluginQuery{Platform: platform, MC: mc, Asset: p.Asset, Prerelease: p.Prerelease})
 	if err != nil {
 		it.Status, it.Message = AutoUpdateError, err.Error()
 		return it
@@ -319,7 +381,7 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 	var cands []*CatalogPluginVersion
 	for i := range versions {
 		v := &versions[i]
-		if v.URL == "" || !stableChannel(v.Channel) {
+		if v.URL == "" || !(stableChannel(v.Channel) || p.Prerelease && v.Channel == "prerelease") {
 			continue
 		}
 		if mc != "" && len(v.GameVersions) > 0 && !containsString(v.GameVersions, mc) {
@@ -357,6 +419,10 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 		return it
 	}
 	it.PluginID = target.ID
+	if o.expectID != "" && !strings.EqualFold(target.ID, o.expectID) {
+		it.Status, it.Message = AutoUpdateMismatch, fmt.Sprintf("the newest release of %s %s is the plugin %s, not %s; check the mapping", p.Source, p.ID, target.ID, o.expectID)
+		return it
+	}
 	installed := FindPlugin(inv.Detections[m.ServerID], target.ID)
 	if installed == nil {
 		it.Status, it.Message = AutoUpdateNotInstalled, "not installed on the server; auto-update does not install it again"
@@ -374,7 +440,7 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 		}
 		ca, ct := a, target
 		if i > 0 {
-			if cm, ok := majorOf(c.Version); ok && okMajor && cm != major {
+			if cm, ok := majorOf(c.Version); ok && okMajor && cm != major && !o.allowMajor {
 				continue
 			}
 			if ca, ct, err = fetch(c); err != nil || !strings.EqualFold(ct.ID, target.ID) {
@@ -390,7 +456,7 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 			}
 			break
 		}
-		if tm != major {
+		if tm != major && !o.allowMajor {
 			if tm > major && held == "" {
 				held = fmt.Sprintf("%s is a major update; update with plugin-upgrade", ct.Version)
 			}
@@ -414,6 +480,8 @@ func evaluateAutoUpdate(ctx context.Context, env *Env, inv *Inventory, m *Member
 		it.UpdateFolder = updateFolder
 	}
 	switch {
+	case running && o.restart:
+		it.Mode, it.Target = AutoUpdateModeReplace, path.Join(dir, safeJarName(target.Name, target.Version))
 	case running && it.UpdateFolder != "":
 		it.Mode, it.Target = AutoUpdateModeFolder, path.Join(it.UpdateFolder, path.Base(installed.File))
 		if st, err := env.Files.Stat(ctx, m.ServerID, it.Target); err == nil && st.Size == a.Size {
@@ -455,19 +523,30 @@ func copyServerFile(ctx context.Context, env *Env, serverID, from, to string) er
 
 func (autoUpdateAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.RawMessage, error) {
 	id := run.Step.ServerID
-	items := autoUpdateItems(run.Step)
-	undo := fileUndo{ServerID: id, Policy: RestartNone}
-	undoRaw := func() json.RawMessage {
-		if len(undo.Moves) == 0 && len(undo.Created) == 0 {
-			return nil
-		}
-		raw, _ := json.Marshal(undo)
-		return raw
-	}
 	running, err := env.Servers.Running(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("checking whether the server runs: %w", err)
 	}
+	undo := fileUndo{ServerID: id, Policy: RestartNone}
+	failed := applyUpdateItems(ctx, env, run, id, autoUpdateItems(run.Step), running, &undo)
+	if len(failed) > 0 {
+		return undo.raw(), errors.New(strings.Join(failed, "; "))
+	}
+	return undo.raw(), nil
+}
+
+// raw is the undo record of an update step (nil when it changed nothing).
+func (u *fileUndo) raw() json.RawMessage {
+	if len(u.Moves) == 0 && len(u.Created) == 0 {
+		return nil
+	}
+	raw, _ := json.Marshal(u)
+	return raw
+}
+
+// applyUpdateItems writes the update items of a step (status update) and records the moves in undo. A running
+// server gets replace items staged in the update folder (or left pending without one). It returns the failures.
+func applyUpdateItems(ctx context.Context, env *Env, run *StepRun, id string, items []AutoUpdateItem, running bool, undo *fileUndo) []string {
 	store := ArtifactsFor(env)
 	stamp := runStamp(env)
 	var failed []string
@@ -546,10 +625,7 @@ func (autoUpdateAction) RunStep(ctx context.Context, env *Env, run *StepRun) (js
 	if updated > 0 {
 		InvalidateDetection(id)
 	}
-	if len(failed) > 0 {
-		return undoRaw(), errors.New(strings.Join(failed, "; "))
-	}
-	return undoRaw(), nil
+	return failed
 }
 
 func (autoUpdateAction) UndoStep(ctx context.Context, env *Env, run *StepRun, undo json.RawMessage) error {

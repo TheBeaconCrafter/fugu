@@ -287,11 +287,16 @@ func (m *mojangManifest) Builds(ctx context.Context, _, version string) ([]Catal
 	return nil, ErrCatalogNotFound
 }
 
-// githubReleases lists GitHub releases with jar assets. As a plugin source the id is "owner:repo" (or
-// "owner/repo" where the path allows it).
+// githubReleases lists GitHub releases with jar assets. As a plugin source the id is "owner:repo" or
+// "owner/repo". The version is the release tag without a leading "v"; the asset is the first .jar that matches
+// the query's Asset regular expression (any .jar but -sources/-javadoc without one). Releases are listed newest
+// published first; drafts are skipped, prereleases are listed with channel "prerelease". GitHub releases carry no
+// Minecraft version metadata, so GameVersions stays empty (compatible with every Minecraft version; the jar's
+// descriptor decides the platform). The token (panel.network.githubToken) is only sent to the API base.
 type githubReleases struct {
-	h    *catalogHTTP
-	base string
+	h     *catalogHTTP
+	base  string
+	token func() string
 }
 
 type githubRelease struct {
@@ -315,9 +320,23 @@ func (g *githubReleases) releases(ctx context.Context, repo string) ([]githubRel
 		return nil, Invalid("a GitHub source is written owner:repo")
 	}
 	repo = strings.Replace(repo, ":", "/", 1)
+	headers := map[string]string{"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+	if g.token != nil {
+		if t := strings.TrimSpace(g.token()); t != "" {
+			headers["Authorization"] = "Bearer " + t
+		}
+	}
 	var out []githubRelease
-	err := g.h.get(ctx, g.base+"/repos/"+repo+"/releases?per_page=30", &out)
-	return out, err
+	if err := g.h.getWith(ctx, g.base+"/repos/"+repo+"/releases?per_page=30", headers, &out); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].PublishedAt == nil || out[j].PublishedAt == nil {
+			return out[i].PublishedAt != nil
+		}
+		return out[i].PublishedAt.After(*out[j].PublishedAt)
+	})
+	return out, nil
 }
 
 func (g *githubReleases) Search(context.Context, PluginQuery) ([]CatalogPlugin, error) {

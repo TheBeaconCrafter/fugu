@@ -38,9 +38,10 @@ const (
 type BlueprintSoftware struct {
 	// Type is a software type (paper, purpur, velocity, fabric, vanilla, nanolimbo, ...).
 	Type string `json:"type" yaml:"type"`
-	// Version is the game (or proxy) version; empty or "latest" means the newest.
+	// Version is the game (or proxy) version; empty or "latest" means the newest. It may be a template over the
+	// inputs and vars ({{ .Inputs.paperVersion }}), rendered at spin-up.
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
-	// Build is a provider build number or id; empty means the newest build of Version.
+	// Build is a provider build number or id; empty means the newest build of Version (may be a template too).
 	Build string `json:"build,omitempty" yaml:"build,omitempty"`
 	// Artifact is the sha256 of a jar in the panel artifact cache, used instead of a download.
 	Artifact string `json:"artifact,omitempty" yaml:"artifact,omitempty"`
@@ -55,17 +56,24 @@ const (
 	PluginSourceArtifact = "artifact"
 	// PluginSourceCopy copies a jar from an existing server (From, File) at spin-up; SHA256 pins its content.
 	PluginSourceCopy = "copy"
+	// PluginSourceAuto names a logical plugin (ID: its key, e.g. "luckperms"); the catalog source is picked per
+	// server platform from the remembered mappings and the built-in registry (plugin_registry.go).
+	PluginSourceAuto = "auto"
 )
 
 // BlueprintPlugin is a plugin (or mod) a blueprint installs.
 type BlueprintPlugin struct {
 	Source string `json:"source" yaml:"source"`
-	// ID is the catalog project id (modrinth, hangar), "owner/repo" (github) or the plugin id (copy).
+	// ID is the catalog project id (modrinth, hangar), "owner/repo" (github), the logical plugin key (auto) or
+	// the plugin id (copy).
 	ID string `json:"id,omitempty" yaml:"id,omitempty"`
-	// Version is a catalog version; empty or "latest" means the newest compatible one.
+	// Version is a catalog version; empty or "latest" means the newest compatible one. It may be a template over
+	// the inputs and vars ({{ .Inputs.luckpermsVersion }}), rendered at spin-up and per server for auto-update.
 	Version string `json:"version,omitempty" yaml:"version,omitempty"`
-	// Asset is a GitHub release asset name pattern (path.Match).
+	// Asset is a regular expression for GitHub release asset names (default: any .jar).
 	Asset string `json:"asset,omitempty" yaml:"asset,omitempty"`
+	// Prerelease lets "latest" and auto-update pick GitHub prereleases (catalog sources only).
+	Prerelease bool `json:"prerelease,omitempty" yaml:"prerelease,omitempty"`
 	// URL is a direct download (source url).
 	URL string `json:"url,omitempty" yaml:"url,omitempty"`
 	// SHA256 verifies the jar (url, copy) or names it in the artifact cache (artifact).
@@ -154,36 +162,90 @@ type BlueprintSpec struct {
 	Vars map[string]string `json:"vars,omitempty" yaml:"vars,omitempty"`
 	// AutoUpdate keeps the catalog plugins of servers spun up from this blueprint up to date (nil: off).
 	AutoUpdate *BlueprintAutoUpdate `json:"autoUpdate,omitempty" yaml:"autoUpdate,omitempty"`
+	// Inputs are typed values a spin-up request fills in ({{ .Inputs.name }}; blueprint_inputs.go).
+	Inputs []BlueprintInput `json:"inputs,omitempty" yaml:"inputs,omitempty"`
 }
 
-// IsCatalogSource reports whether plugins of a source come from a catalog (modrinth, hangar, github).
+// IsCatalogSource reports whether plugins of a source come from a catalog (modrinth, hangar, github, auto).
 func IsCatalogSource(source string) bool {
-	return source == PluginSourceModrinth || source == PluginSourceHangar || source == PluginSourceGitHub
+	return source == PluginSourceModrinth || source == PluginSourceHangar || source == PluginSourceGitHub || source == PluginSourceAuto
 }
 
-// Tracks reports whether the blueprint's servers keep a plugin on its newest compatible release.
+// DefaultInputs are the inputs of a spin-up request that gives none (every default).
+func (s *BlueprintSpec) DefaultInputs() map[string]any {
+	in, err := ResolveInputs(s.Inputs, nil)
+	if err != nil {
+		return map[string]any{}
+	}
+	return in
+}
+
+// pluginVersion is a plugin's version with templates rendered over inputs (nil: the defaults) and vars; a
+// version that does not render counts as pinned ("<invalid>").
+func (s *BlueprintSpec) pluginVersion(p BlueprintPlugin, inputs map[string]any, vars map[string]string) string {
+	if inputs == nil {
+		inputs = s.DefaultInputs()
+	}
+	if vars == nil {
+		vars = s.Vars
+	}
+	v, err := renderField("plugin version", p.Version, inputs, vars)
+	if err != nil {
+		return "<invalid>"
+	}
+	return v
+}
+
+// Tracks reports whether the blueprint's servers keep a plugin on its newest compatible release (inputs: the
+// defaults).
 func (s *BlueprintSpec) Tracks(p BlueprintPlugin) bool {
+	return s.TracksWith(p, nil, nil)
+}
+
+// TracksWith is Tracks for a server spun up with these inputs and variables. A plugin whose version renders to
+// a pinned version is not tracked, and autoUpdate true on it then does nothing.
+func (s *BlueprintSpec) TracksWith(p BlueprintPlugin, inputs map[string]any, vars map[string]string) bool {
 	if !IsCatalogSource(p.Source) {
 		return false
 	}
+	v := s.pluginVersion(p, inputs, vars)
+	latest := v == "" || v == "latest"
 	if p.AutoUpdate != nil {
-		return *p.AutoUpdate
+		return *p.AutoUpdate && latest
 	}
-	return s.AutoUpdate != nil && s.AutoUpdate.Plugins && (p.Version == "" || p.Version == "latest")
+	return s.AutoUpdate != nil && s.AutoUpdate.Plugins && latest
 }
 
 // TrackedPlugins returns the plugins the blueprint keeps up to date (none unless autoUpdate.enabled).
 func (s *BlueprintSpec) TrackedPlugins() []BlueprintPlugin {
+	return s.TrackedPluginsWith(nil, nil)
+}
+
+// TrackedPluginsWith is TrackedPlugins for a server spun up with these inputs and variables.
+func (s *BlueprintSpec) TrackedPluginsWith(inputs map[string]any, vars map[string]string) []BlueprintPlugin {
 	if s.AutoUpdate == nil || !s.AutoUpdate.Enabled {
 		return nil
 	}
 	var out []BlueprintPlugin
 	for _, p := range s.Plugins {
-		if s.Tracks(p) {
+		if s.TracksWith(p, inputs, vars) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// mayTrack reports whether any server of the blueprint could track a plugin (with some inputs).
+func (s *BlueprintSpec) mayTrack() bool {
+	if s.AutoUpdate == nil || !s.AutoUpdate.Enabled {
+		return false
+	}
+	for _, p := range s.Plugins {
+		if s.Tracks(p) || (IsCatalogSource(p.Source) && strings.Contains(p.Version, "{{") && (p.AutoUpdate == nil && s.AutoUpdate.Plugins || p.AutoUpdate != nil && *p.AutoUpdate)) {
+			return true
+		}
+	}
+	return false
 }
 
 // BlueprintFile is a file the blueprint writes into new servers. Template files are rendered per server first.
@@ -233,6 +295,19 @@ func (s *BlueprintSpec) Validate() error {
 	if s.Software.Artifact != "" && !sha256Pattern.MatchString(s.Software.Artifact) {
 		return Invalid("software artifact must be a sha256")
 	}
+	if err := validateInputs(s.Inputs); err != nil {
+		return err
+	}
+	for _, f := range []struct{ name, text string }{{"software version", s.Software.Version}, {"software build", s.Software.Build}} {
+		if len(f.text) > 500 {
+			return Invalid("%s is too long", f.name)
+		}
+		if strings.Contains(f.text, "{{") {
+			if err := ParseTemplate(f.name, f.text); err != nil {
+				return err
+			}
+		}
+	}
 	if s.Java != 0 && (s.Java < 8 || s.Java > 40) {
 		return Invalid("java must be a Java major version (8 to 40)")
 	}
@@ -252,8 +327,17 @@ func (s *BlueprintSpec) Validate() error {
 				return Invalid("plugin %d: give the %s project id", i+1, p.Source)
 			}
 		case PluginSourceGitHub:
-			if strings.Count(p.ID, "/") != 1 {
+			if strings.Count(p.ID, "/") != 1 || !reGitHubRepo.MatchString(p.ID) {
 				return Invalid("plugin %d: give the GitHub repository as owner/repo", i+1)
+			}
+			if p.Asset != "" {
+				if _, err := regexp.Compile(p.Asset); err != nil {
+					return Invalid("plugin %d: asset is not a regular expression: %v", i+1, err)
+				}
+			}
+		case PluginSourceAuto:
+			if !reLogicalKey.MatchString(p.ID) {
+				return Invalid("plugin %d: give the plugin's name (like luckperms)", i+1)
 			}
 		case PluginSourceURL:
 			if !strings.HasPrefix(p.URL, "https://") && !strings.HasPrefix(p.URL, "http://") {
@@ -273,16 +357,27 @@ func (s *BlueprintSpec) Validate() error {
 			}
 			p.File = clean
 		default:
-			return Invalid("plugin %d: unknown source %q (modrinth, hangar, github, url, artifact, copy)", i+1, p.Source)
+			return Invalid("plugin %d: unknown source %q (auto, modrinth, hangar, github, url, artifact, copy)", i+1, p.Source)
+		}
+		if strings.Contains(p.Version, "{{") {
+			if !IsCatalogSource(p.Source) {
+				return Invalid("plugin %d: only catalog plugins (auto, modrinth, hangar, github) take a version template", i+1)
+			}
+			if err := ParseTemplate(fmt.Sprintf("plugin %d version", i+1), p.Version); err != nil {
+				return err
+			}
+		}
+		if p.Prerelease && !IsCatalogSource(p.Source) {
+			return Invalid("plugin %d: prerelease needs a catalog source", i+1)
 		}
 		if p.SHA256 != "" && !sha256Pattern.MatchString(p.SHA256) {
 			return Invalid("plugin %d: sha256 must be 64 lowercase hex characters", i+1)
 		}
 		if p.AutoUpdate != nil && *p.AutoUpdate {
 			if !IsCatalogSource(p.Source) {
-				return Invalid("plugin %d: autoUpdate needs a catalog source (modrinth, hangar, github)", i+1)
+				return Invalid("plugin %d: autoUpdate needs a catalog source (auto, modrinth, hangar, github)", i+1)
 			}
-			if p.Version != "" && p.Version != "latest" {
+			if p.Version != "" && p.Version != "latest" && !strings.Contains(p.Version, "{{") {
 				return Invalid("plugin %d: autoUpdate tracks the newest version; clear version %q or turn autoUpdate off", i+1, p.Version)
 			}
 		}

@@ -40,6 +40,9 @@ func TestBlueprintTemplatesAreValidAndGeneric(t *testing.T) {
 		// generic: no private names, hosts or addresses
 		lower := strings.ToLower(string(raw))
 		for _, private := range []string{"beaconlabs", "nc1", "127.0.0.1", "10.66.", "152.53."} {
+			if private == "beaconlabs" && strings.HasPrefix(tmpl.ID, "beaconlabs-") {
+				continue // the BeaconLabs template names its public GitHub plugins
+			}
 			assert.NotContains(t, lower, private, tmpl.ID)
 		}
 		assert.Regexp(t, `^[0-9a-z-]+$`, tmpl.ID)
@@ -48,7 +51,22 @@ func TestBlueprintTemplatesAreValidAndGeneric(t *testing.T) {
 	pv, err := network.BlueprintTemplateByID("paper-velocity-backend")
 	require.NoError(t, err)
 	assert.Equal(t, "paper", pv.Spec.Software.Type)
-	assert.Equal(t, "latest", pv.Spec.Software.Version, "latest stable Paper")
+	assert.Equal(t, "{{ .Inputs.paperVersion }}", pv.Spec.Software.Version)
+	assert.Equal(t, "latest", pv.Spec.DefaultInputs()["paperVersion"], "latest stable Paper by default")
+	assert.Equal(t, "easy", pv.Spec.DefaultInputs()["difficulty"])
+	assert.Equal(t, float64(10), pv.Spec.DefaultInputs()["viewDistance"])
+
+	bl, err := network.BlueprintTemplateByID("beaconlabs-paper-backend")
+	require.NoError(t, err)
+	var names []string
+	for _, in := range bl.Spec.Inputs {
+		names = append(names, in.Name)
+	}
+	assert.Subset(t, names, []string{"paperVersion", "beaconlabsCoreVersion", "beaconlabsVelocityLinkVersion", "difficulty"})
+	blTracked := bl.Spec.TrackedPlugins()
+	require.Len(t, blTracked, len(bl.Spec.Plugins), "every plugin on latest is kept up to date")
+	pinned := bl.Spec.TrackedPluginsWith(map[string]any{"paperVersion": "latest", "beaconlabsCoreVersion": "1.3.0", "beaconlabsVelocityLinkVersion": "latest"}, nil)
+	assert.Len(t, pinned, len(bl.Spec.Plugins)-1, "a pinned BeaconLabsCore is not tracked")
 	assert.Equal(t, []string{"velocity-forwarding-secret"}, pv.Secrets)
 	tracked := pv.Spec.TrackedPlugins()
 	require.Len(t, tracked, len(pv.Spec.Plugins), "every catalog plugin is kept up to date")

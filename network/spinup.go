@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -81,6 +82,10 @@ type SpinUpSpec struct {
 	Temporary   *SpinUpTemporary `json:"temporary,omitempty" yaml:"temporary,omitempty"`
 	// Vars are the template variables of template files and patch values.
 	Vars map[string]string `json:"vars,omitempty" yaml:"vars,omitempty"`
+	// Inputs are the resolved blueprint inputs ({{ .Inputs.name }}); set from the blueprint, never from a request.
+	Inputs map[string]any `json:"-" yaml:"-"`
+	// inputNotes describe the resolved inputs for the plan.
+	inputNotes []string
 }
 
 // SpinUpAccess is the access rule of the new server.
@@ -124,6 +129,12 @@ type SpinUpRequest struct {
 	Access         *SpinUpAccess    `json:"access,omitempty"`
 	Groups         []string         `json:"groups,omitempty"`
 	Temporary      *SpinUpTemporary `json:"temporary,omitempty"`
+	// Inputs fill the blueprint's declared inputs (name -> string, bool or number); unknown names, missing
+	// required inputs and invalid values are refused. Needs blueprintId.
+	Inputs map[string]any `json:"inputs,omitempty"`
+	// Variables are free-form template variables ({{ .Vars.key }}), merged over the blueprint's and the spec's
+	// vars. Strings only, size-limited, never executed (blueprint_inputs.go).
+	Variables map[string]string `json:"variables,omitempty"`
 }
 
 // LoadSpinUpBlueprint loads a stored blueprint as a spin-up spec (spinup_blueprint.go; replaced in tests).
@@ -272,17 +283,35 @@ func resolveSpinUp(ctx context.Context, env *Env, inv *Inventory, req SpinUpRequ
 	if !proxyNamePattern.MatchString(req.Name) {
 		return nil, nil, Invalid("name must be 1-64 characters of a-z, 0-9, _ and -")
 	}
+	if err := ValidateVariables(req.Variables); err != nil {
+		return nil, nil, err
+	}
 	var base *SpinUpSpec
 	if req.BlueprintID != nil {
-		b, err := LoadSpinUpBlueprint(ctx, env, *req.BlueprintID)
+		b, err := LoadSpinUpBlueprint(ctx, env, *req.BlueprintID, SpinUpArgs{Inputs: req.Inputs, Variables: req.Variables})
 		if err != nil {
 			return nil, nil, err
 		}
 		base = b
 	} else if req.Spec == nil {
 		return nil, nil, Invalid("give a blueprintId or a spec")
+	} else if len(req.Inputs) > 0 {
+		return nil, nil, Invalid("inputs need a blueprintId (use variables with an inline spec)")
 	}
 	r.spec = mergeSpec(base, req.Spec)
+	if base != nil {
+		r.spec.Inputs, r.spec.inputNotes = base.Inputs, base.inputNotes
+	}
+	if len(req.Variables) > 0 {
+		vars := map[string]string{}
+		for k, v := range r.spec.Vars {
+			vars[k] = v
+		}
+		for k, v := range req.Variables {
+			vars[k] = v
+		}
+		r.spec.Vars = vars
+	}
 	// blueprint defaults for request fields
 	if !req.Try && r.spec.Try {
 		req.Try, r.req.Try = true, true
@@ -589,6 +618,9 @@ type createStep struct {
 	Definition json.RawMessage  `json:"definition"`
 	Temporary  *SpinUpTemporary `json:"temporary,omitempty"`
 	Blueprint  *uint            `json:"blueprintId,omitempty"`
+	// Inputs and Variables are stored on the member (spin_up_args).
+	Inputs    map[string]any    `json:"inputs,omitempty"`
+	Variables map[string]string `json:"variables,omitempty"`
 }
 
 type createUndo struct {
@@ -700,7 +732,19 @@ func planSpinUp(ctx context.Context, env *Env, inv *Inventory, r *spinUpResolved
 			create.Notes = append(create.Notes, fmt.Sprintf("torn down after %d minutes without players", t.TeardownWhenEmptyMinutes))
 		}
 	}
-	create.Data = kindData(kindCreate, createStep{Name: name, Display: display, NodeID: r.node.ID, Port: r.port, Definition: def, Temporary: r.req.Temporary, Blueprint: r.req.BlueprintID})
+	if len(r.spec.inputNotes) > 0 {
+		create.Changes = append(create.Changes, Change{Kind: "inputs", Summary: "inputs: " + strings.Join(r.spec.inputNotes, ", ")})
+	}
+	if len(r.req.Variables) > 0 {
+		keys := make([]string, 0, len(r.req.Variables))
+		for k := range r.req.Variables {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		create.Changes = append(create.Changes, Change{Kind: "variables", Summary: "variables: " + strings.Join(keys, ", ")})
+	}
+	create.Data = kindData(kindCreate, createStep{Name: name, Display: display, NodeID: r.node.ID, Port: r.port, Definition: def, Temporary: r.req.Temporary,
+		Blueprint: r.req.BlueprintID, Inputs: r.spec.Inputs, Variables: r.req.Variables})
 	plan.Steps = append(plan.Steps, create)
 
 	installSummary := []string{"javadl " + strconv.Itoa(r.spec.Java)}
@@ -930,6 +974,12 @@ func runCreateStep(ctx context.Context, env *Env, run *StepRun, s createStep) (a
 	}
 	run.Logf("created server %s (owner %d)", id, owner)
 	member := models.NetworkMember{ServerID: id, Role: RoleBackend, ProxyName: s.Name, CreatedByNetwork: true, BlueprintID: s.Blueprint}
+	if len(s.Inputs) > 0 || len(s.Variables) > 0 {
+		raw, err := json.Marshal(SpinUpArgs{Inputs: s.Inputs, Variables: s.Variables})
+		if err == nil && len(raw) <= 65536 {
+			member.RawSpinUpArgs = string(raw)
+		}
+	}
 	if t := s.Temporary; t != nil {
 		switch {
 		case t.Until != nil:

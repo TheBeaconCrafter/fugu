@@ -74,6 +74,18 @@ func registerNetwork(g *gin.RouterGroup) {
 	options("/groups/:name", "GET", "PUT", "DELETE")
 	route("GET", "/plugins", view, netEnabled, netPluginMatrix)
 	options("/plugins", "GET")
+	route("GET", "/plugins/updates", view, netEnabled, netPluginUpdates)
+	options("/plugins/updates", "GET")
+	route("GET", "/plugins/resolve", view, netEnabled, netResolvePlugin)
+	route("POST", "/plugins/resolve", view, netEnabled, netResolvePlugins)
+	options("/plugins/resolve", "GET", "POST")
+	route("GET", "/plugins/registry", view, netEnabled, netPluginRegistry)
+	options("/plugins/registry", "GET")
+	route("GET", "/plugins/mappings", view, netEnabled, netListPluginMappings)
+	options("/plugins/mappings", "GET")
+	route("PUT", "/plugins/mappings/:plugin", edit, netEnabled, netPutPluginMapping)
+	route("DELETE", "/plugins/mappings/:plugin", edit, netEnabled, netDeletePluginMapping)
+	options("/plugins/mappings/:plugin", "PUT", "DELETE")
 	route("GET", "/catalog/software/:type", view, netEnabled, netCatalogVersions)
 	options("/catalog/software/:type", "GET")
 	route("GET", "/catalog/software/:type/:version", view, netEnabled, netCatalogBuilds)
@@ -201,6 +213,8 @@ func netStatusFor(err error) int {
 			return http.StatusRequestEntityTooLarge
 		case network.ErrCatalogUpstream.Code, network.ErrChecksumMismatch.Code:
 			return http.StatusBadGateway
+		case network.ErrCatalogRateLimited.Code:
+			return http.StatusTooManyRequests
 		case network.ErrCatalogUnsupported.Code, network.ErrNotAJar.Code, network.ErrUnsupportedURL.Code:
 			return http.StatusBadRequest
 		case network.ErrPlanChanged.Code, network.ErrJobRunning.Code, network.ErrJobNotRunning.Code, network.ErrNothingToUndo.Code,

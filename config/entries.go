@@ -48,6 +48,10 @@ var NetworkJobConcurrency = asInt("panel.network.jobConcurrency", 4)
 // (0: never).
 var NetworkPluginAutoUpdateHours = asInt("panel.network.pluginAutoUpdateHours", 24)
 
+// NetworkGitHubToken is an optional GitHub token the network catalog sends to the GitHub API (release lookups
+// for GitHub-sourced plugins). Without one GitHub allows 60 requests an hour per IP address. Secret.
+var NetworkGitHubToken = asString("panel.network.githubToken", "")
+
 // NetworkArtifactsFolder is the panel's jar cache for network upgrades (downloads and uploads).
 var NetworkArtifactsFolder = asDataFolder("panel.network.artifactsFolder", "network-artifacts")
 

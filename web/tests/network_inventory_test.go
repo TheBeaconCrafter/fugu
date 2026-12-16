@@ -239,8 +239,14 @@ func TestNetworkInventoryAPI(t *testing.T) {
 		var list []network.BlueprintTemplate
 		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
 		require.NotEmpty(t, list)
-		assert.Equal(t, "paper-velocity-backend", list[0].ID)
-		assert.Equal(t, []string{"velocity-forwarding-secret"}, list[0].Secrets)
+		var paper *network.BlueprintTemplate
+		for i := range list {
+			if list[i].ID == "paper-velocity-backend" {
+				paper = &list[i]
+			}
+		}
+		require.NotNil(t, paper, "the paper-velocity-backend template is listed")
+		assert.Equal(t, []string{"velocity-forwarding-secret"}, paper.Secrets)
 
 		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", nil, user)
 		assert.Equal(t, http.StatusForbidden, res.Code)

@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/hashicorp/go-version"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 )
 
 // The catalog finds server software and plugin downloads with their checksums. Every provider sits behind an
@@ -91,7 +93,9 @@ type PluginQuery struct {
 	MC string
 	// Asset is a regular expression for GitHub release asset names (default: any .jar).
 	Asset string
-	Limit int
+	// Prerelease lets "latest" pick GitHub prereleases (they are always listed, with channel "prerelease").
+	Prerelease bool
+	Limit      int
 }
 
 // SoftwareProvider lists versions and builds of server software.
@@ -141,7 +145,7 @@ type Catalog struct {
 func NewCatalog(urls CatalogURLs) *Catalog {
 	h := newCatalogHTTP()
 	paper := &paperFill{h: h, base: urls.PaperMC}
-	github := &githubReleases{h: h, base: urls.GitHub}
+	github := &githubReleases{h: h, base: urls.GitHub, token: config.NetworkGitHubToken.Value}
 	return &Catalog{
 		http: h,
 		Software: map[string]SoftwareProvider{
@@ -255,15 +259,23 @@ func (c *Catalog) PluginVersions(ctx context.Context, source, id string, q Plugi
 	return p.Versions(ctx, id, q)
 }
 
-// ResolvePluginVersion picks a plugin version ("" or "latest": the newest).
+// ResolvePluginVersion picks a plugin version ("" or "latest": the newest). For GitHub, "latest" skips
+// prereleases unless q.Prerelease; a prerelease can always be picked by its tag.
 func (c *Catalog) ResolvePluginVersion(ctx context.Context, source, id, version string, q PluginQuery) (*CatalogPluginVersion, error) {
 	versions, err := c.PluginVersions(ctx, source, id, q)
 	if err != nil {
 		return nil, err
 	}
+	latest := version == "" || version == "latest"
 	for i := range versions {
 		v := &versions[i]
-		if version == "" || version == "latest" || v.Version == version || v.ID == version || v.Name == version {
+		if latest {
+			if source == "github" && !q.Prerelease && v.Channel == "prerelease" {
+				continue
+			}
+			return v, nil
+		}
+		if v.Version == version || v.ID == version || v.Name == version || strings.TrimPrefix(version, "v") == v.Version {
 			return v, nil
 		}
 	}
@@ -302,61 +314,141 @@ func CatalogUserAgent() string {
 	return "Fugu/" + pufferpanel.Version + " (network catalog)"
 }
 
-// catalogHTTP makes catalog requests with timeouts and a small in-memory cache.
+// catalogHTTP makes catalog requests with timeouts and a small in-memory cache. Expired entries with an ETag
+// are revalidated (If-None-Match; GitHub does not count 304 answers against the rate limit). When a host answers
+// with a rate limit (HTTP 403/429 with X-RateLimit-Remaining 0 or Retry-After), the host is not asked again until
+// the limit resets: cached answers are used (even expired ones), else ErrCatalogRateLimited is returned.
 type catalogHTTP struct {
 	client *http.Client
 	ttl    time.Duration
 	mu     sync.Mutex
 	cache  map[string]cachedBody
+	// limited is the time until which a host is rate limited.
+	limited map[string]time.Time
+	now     func() time.Time
 }
 
 type cachedBody struct {
 	data []byte
+	etag string
 	at   time.Time
 }
 
 const maxCatalogBody = 16 << 20
 
+// ErrCatalogRateLimited is returned while a download source rate limits Fugu and nothing is cached.
+var ErrCatalogRateLimited = pufferpanel.CreateError("the download source rate limits requests", "ErrNetworkCatalogRateLimited")
+
 func newCatalogHTTP() *catalogHTTP {
-	return &catalogHTTP{client: &http.Client{Timeout: 20 * time.Second}, ttl: 10 * time.Minute, cache: map[string]cachedBody{}}
+	return &catalogHTTP{client: &http.Client{Timeout: 20 * time.Second}, ttl: 10 * time.Minute, cache: map[string]cachedBody{},
+		limited: map[string]time.Time{}, now: time.Now}
 }
 
 func (h *catalogHTTP) get(ctx context.Context, url string, out any) error {
-	h.mu.Lock()
-	c, ok := h.cache[url]
-	h.mu.Unlock()
-	if !ok || time.Since(c.at) > h.ttl {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return err
-		}
-		req.Header.Set("User-Agent", CatalogUserAgent())
-		req.Header.Set("Accept", "application/json")
-		res, err := h.client.Do(req)
-		if err != nil {
-			return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
-		}
-		defer res.Body.Close()
-		if res.StatusCode == http.StatusNotFound {
-			return ErrCatalogNotFound
-		}
-		if res.StatusCode != http.StatusOK {
-			return pufferpanel.CreateError(fmt.Sprintf("%s (HTTP %d from %s)", ErrCatalogUpstream.Message, res.StatusCode, req.URL.Host), ErrCatalogUpstream.Code)
-		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, maxCatalogBody))
-		if err != nil {
-			return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
-		}
-		c = cachedBody{data: data, at: time.Now()}
-		h.mu.Lock()
-		if len(h.cache) > 500 {
-			h.cache = map[string]cachedBody{}
-		}
-		h.cache[url] = c
-		h.mu.Unlock()
-	}
-	if err := json.Unmarshal(c.data, out); err != nil {
+	return h.getWith(ctx, url, nil, out)
+}
+
+func (h *catalogHTTP) decode(data []byte, out any) error {
+	if err := json.Unmarshal(data, out); err != nil {
 		return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
 	}
 	return nil
+}
+
+// getWith is get with extra request headers (such as Authorization); they are not part of the cache key.
+func (h *catalogHTTP) getWith(ctx context.Context, rawURL string, headers map[string]string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return err
+	}
+	host := req.URL.Host
+	h.mu.Lock()
+	c, ok := h.cache[rawURL]
+	until := h.limited[host]
+	h.mu.Unlock()
+	now := h.now()
+	if ok && now.Sub(c.at) <= h.ttl {
+		return h.decode(c.data, out)
+	}
+	if now.Before(until) {
+		if ok {
+			return h.decode(c.data, out)
+		}
+		return rateLimitedError(host, until)
+	}
+	req.Header.Set("User-Agent", CatalogUserAgent())
+	req.Header.Set("Accept", "application/json")
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	if ok && c.etag != "" {
+		req.Header.Set("If-None-Match", c.etag)
+	}
+	res, err := h.client.Do(req)
+	if err != nil {
+		return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
+	}
+	defer res.Body.Close()
+	if ok && res.StatusCode == http.StatusNotModified {
+		c.at = now
+		h.store(rawURL, c)
+		return h.decode(c.data, out)
+	}
+	if reset, limited := rateLimitReset(res, now); limited {
+		h.mu.Lock()
+		h.limited[host] = reset
+		h.mu.Unlock()
+		if ok {
+			return h.decode(c.data, out)
+		}
+		return rateLimitedError(host, reset)
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return ErrCatalogNotFound
+	}
+	if res.StatusCode != http.StatusOK {
+		return pufferpanel.CreateError(fmt.Sprintf("%s (HTTP %d from %s)", ErrCatalogUpstream.Message, res.StatusCode, host), ErrCatalogUpstream.Code)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxCatalogBody))
+	if err != nil {
+		return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
+	}
+	c = cachedBody{data: data, etag: res.Header.Get("ETag"), at: now}
+	h.store(rawURL, c)
+	return h.decode(c.data, out)
+}
+
+func (h *catalogHTTP) store(rawURL string, c cachedBody) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.cache[rawURL]; !ok && len(h.cache) > 500 {
+		h.cache = map[string]cachedBody{}
+	}
+	h.cache[rawURL] = c
+}
+
+func rateLimitedError(host string, until time.Time) error {
+	return pufferpanel.CreateError(fmt.Sprintf("%s: %s until %s (set panel.network.githubToken for a higher GitHub limit)",
+		ErrCatalogRateLimited.Message, host, until.UTC().Format(time.RFC3339)), ErrCatalogRateLimited.Code)
+}
+
+// rateLimitReset reports whether an answer is a rate limit and when it ends: Retry-After (seconds), else
+// X-RateLimit-Reset (unix time), else one minute.
+func rateLimitReset(res *http.Response, now time.Time) (time.Time, bool) {
+	if res.StatusCode != http.StatusForbidden && res.StatusCode != http.StatusTooManyRequests {
+		return time.Time{}, false
+	}
+	retry := res.Header.Get("Retry-After")
+	if res.StatusCode == http.StatusForbidden && res.Header.Get("X-RateLimit-Remaining") != "0" && retry == "" {
+		return time.Time{}, false
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(retry)); err == nil && n >= 0 {
+		return now.Add(time.Duration(n) * time.Second), true
+	}
+	if n, err := strconv.ParseInt(strings.TrimSpace(res.Header.Get("X-RateLimit-Reset")), 10, 64); err == nil && n > 0 {
+		if t := time.Unix(n, 0); t.After(now) {
+			return t, true
+		}
+	}
+	return now.Add(time.Minute), true
 }

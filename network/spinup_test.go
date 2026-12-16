@@ -150,7 +150,7 @@ func TestSpinUpValidation(t *testing.T) {
 func TestSpinUpBlueprintSeam(t *testing.T) {
 	f := newFakeNet(t)
 	prev := network.LoadSpinUpBlueprint
-	network.LoadSpinUpBlueprint = func(_ context.Context, _ *network.Env, id uint) (*network.SpinUpSpec, error) {
+	network.LoadSpinUpBlueprint = func(_ context.Context, _ *network.Env, id uint, _ network.SpinUpArgs) (*network.SpinUpSpec, error) {
 		return &network.SpinUpSpec{Software: network.SpinUpSoftware{Type: "paper", Version: "1.20.4"}, Memory: 3072, Groups: []string{"bp"}}, nil
 	}
 	t.Cleanup(func() { network.LoadSpinUpBlueprint = prev })

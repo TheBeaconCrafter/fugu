@@ -14,6 +14,7 @@ import (
 //	{{ .Server.Name }} {{ .Server.ID }} {{ .Server.Port }} {{ .Server.IP }} {{ .Server.Node }} {{ .Server.ProxyName }}
 //	{{ .Member.ProxyName }} {{ .Member.Role }} {{ .Member.Software }} {{ .Member.Version }}
 //	{{ .Group.Names }} {{ .Group.Vars.motd }} {{ .Vars.motd }}  (merged: set vars, then groups, then server overrides)
+//	{{ .Inputs.paperVersion }}  (blueprint inputs at spin-up: string, bool or number; empty elsewhere)
 //	{{ secret "forwarding" }}
 //
 // Helpers: lower, upper, trim, replace, default, join, quote.
@@ -50,6 +51,8 @@ type TemplateData struct {
 	Member TemplateMember    `json:"member"`
 	Group  TemplateGroup     `json:"group"`
 	Vars   map[string]string `json:"vars"`
+	// Inputs are the blueprint inputs of a spin-up (blueprint_inputs.go); empty outside spin-up.
+	Inputs map[string]any `json:"inputs"`
 }
 
 // NewTemplateData builds the data of a member. Variables are merged in order: base (a config set or blueprint),
@@ -60,6 +63,7 @@ func NewTemplateData(m *MemberView, groups []GroupView, base, server map[string]
 		Member: TemplateMember{ProxyName: m.ProxyName, Role: m.Role, Software: m.Software, Version: m.Version, Groups: append([]string{}, m.Groups...)},
 		Group:  TemplateGroup{Names: append([]string{}, m.Groups...), Vars: map[string]string{}},
 		Vars:   map[string]string{},
+		Inputs: map[string]any{},
 	}
 	if d.Member.Groups == nil {
 		d.Member.Groups = []string{}
