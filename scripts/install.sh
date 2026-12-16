@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs or upgrades Fugu on Debian, Ubuntu, Fedora, RHEL, Rocky and Alma (amd64, arm64).
 #
-#   curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/pufferpanel/v3/scripts/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/install.sh | sudo bash
 #   curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 #
 # By default it adds the signed Fugu package repository (apt or dnf) and installs the
@@ -14,13 +14,13 @@
 # so a cut-off download never runs half a script.
 #
 # Environment (mirrors and tests):
-#   FUGU_REPO_URL      package repository (default https://thebeaconcrafter.github.io/pufferpanel)
-#   FUGU_RELEASES_URL  GitHub releases page (default https://github.com/TheBeaconCrafter/pufferpanel/releases)
+#   FUGU_REPO_URL      package repository (default https://thebeaconcrafter.github.io/fugu)
+#   FUGU_RELEASES_URL  GitHub releases page (default https://github.com/TheBeaconCrafter/fugu/releases)
 
 set -euo pipefail
 
-DEFAULT_REPO_URL=https://thebeaconcrafter.github.io/pufferpanel
-DEFAULT_RELEASES_URL=https://github.com/TheBeaconCrafter/pufferpanel/releases
+DEFAULT_REPO_URL=https://thebeaconcrafter.github.io/fugu
+DEFAULT_RELEASES_URL=https://github.com/TheBeaconCrafter/fugu/releases
 MIGRATE_SCRIPT=/usr/share/fugu/migrate-from-pufferpanel.sh
 APT_KEYRING=/etc/apt/keyrings/fugu.asc
 APT_SOURCES=/etc/apt/sources.list.d/fugu.sources

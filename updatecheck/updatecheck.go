@@ -18,7 +18,7 @@ import (
 )
 
 // Repository is the GitHub repository Fugu releases are published in.
-const Repository = "TheBeaconCrafter/pufferpanel"
+const Repository = "TheBeaconCrafter/fugu"
 
 // DefaultURL is the GitHub API endpoint for the latest (non pre-release) release.
 const DefaultURL = "https://api.github.com/repos/" + Repository + "/releases/latest"
@@ -259,7 +259,7 @@ func UpdateCommand(inst Installation, version string) string {
 		return "sudo dnf upgrade --refresh fugu" +
 			"\n  (without the Fugu dnf repository: curl -fsSL " + InstallScriptURL + " | sudo bash)"
 	case InstallDocker:
-		return "docker pull ghcr.io/thebeaconcrafter/pufferpanel:" + version + " and recreate the container"
+		return "docker pull ghcr.io/thebeaconcrafter/fugu:" + version + " and recreate the container"
 	}
 	return "curl -fsSL " + InstallScriptURL + " | sudo bash"
 }

@@ -22,7 +22,7 @@ section: admin
 priority: optional
 maintainer: Fugu <fugu@localhost>
 vendor: Fugu
-homepage: https://github.com/TheBeaconCrafter/pufferpanel
+homepage: https://github.com/TheBeaconCrafter/fugu
 license: Apache-2.0
 description: |-
   Game server management panel

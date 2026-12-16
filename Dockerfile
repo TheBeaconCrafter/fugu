@@ -66,7 +66,7 @@ ARG sha=devel
 
 LABEL org.opencontainers.image.title="Fugu" \
       org.opencontainers.image.description="Fugu - game server management panel (personal fork of PufferPanel)" \
-      org.opencontainers.image.source="https://github.com/TheBeaconCrafter/pufferpanel" \
+      org.opencontainers.image.source="https://github.com/TheBeaconCrafter/fugu" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="$version" \
       org.opencontainers.image.revision="$sha"

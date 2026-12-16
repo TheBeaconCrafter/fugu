@@ -31,7 +31,7 @@ var clientFiles fs.ReadFileFS
 // @version 3.0
 // @description Fugu API interface for both the panel and daemon (compatible with the PufferPanel v3 API).
 // @contact.name Fugu
-// @contact.url https://github.com/TheBeaconCrafter/pufferpanel
+// @contact.url https://github.com/TheBeaconCrafter/fugu
 // @license.name Apache 2.0
 // @license.url http://www.apache.org/licenses/LICENSE-2.0.html
 // @Accept json

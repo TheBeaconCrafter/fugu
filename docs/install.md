@@ -4,14 +4,14 @@ Fugu runs on Debian 12+, Ubuntu 22.04+, Fedora, RHEL/Rocky/Alma 9 (amd64 and
 arm64). One command installs it, and the same command upgrades it later:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/pufferpanel/v3/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/install.sh | sudo bash
 ```
 
 The script ([`scripts/install.sh`](../scripts/install.sh)):
 
 1. detects the distribution family (apt or dnf/yum) and the CPU architecture;
 2. adds the signed Fugu package repository
-   (`https://thebeaconcrafter.github.io/pufferpanel`): the key goes to
+   (`https://thebeaconcrafter.github.io/fugu`): the key goes to
    `/etc/apt/keyrings/fugu.asc` plus `/etc/apt/sources.list.d/fugu.sources`, or
    `/etc/yum.repos.d/fugu.repo` on dnf systems;
 3. installs the `fugu` package from it.
@@ -100,12 +100,12 @@ and never updates itself. Exit status 1 means the check itself failed.
 ```bash
 # Debian, Ubuntu
 sudo install -d /etc/apt/keyrings
-sudo curl -fsSL -o /etc/apt/keyrings/fugu.asc https://thebeaconcrafter.github.io/pufferpanel/fugu.asc
-sudo curl -fsSL -o /etc/apt/sources.list.d/fugu.sources https://thebeaconcrafter.github.io/pufferpanel/fugu.sources
+sudo curl -fsSL -o /etc/apt/keyrings/fugu.asc https://thebeaconcrafter.github.io/fugu/fugu.asc
+sudo curl -fsSL -o /etc/apt/sources.list.d/fugu.sources https://thebeaconcrafter.github.io/fugu/fugu.sources
 sudo apt update && sudo apt install fugu
 
 # Fedora, RHEL, Rocky, Alma
-sudo curl -fsSL -o /etc/yum.repos.d/fugu.repo https://thebeaconcrafter.github.io/pufferpanel/fugu.repo
+sudo curl -fsSL -o /etc/yum.repos.d/fugu.repo https://thebeaconcrafter.github.io/fugu/fugu.repo
 sudo dnf install fugu
 ```
 

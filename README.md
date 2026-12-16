@@ -9,9 +9,9 @@
 A personal-use fork of [PufferPanel](https://github.com/pufferpanel/pufferpanel) with a new UI, automations,
 scheduled backups and a one-command migration path, while staying compatible with PufferPanel v3.
 
-[![CI](https://github.com/TheBeaconCrafter/pufferpanel/actions/workflows/ci.yml/badge.svg?branch=v3)](https://github.com/TheBeaconCrafter/pufferpanel/actions/workflows/ci.yml)
-[![Build](https://github.com/TheBeaconCrafter/pufferpanel/actions/workflows/build.yml/badge.svg?branch=v3)](https://github.com/TheBeaconCrafter/pufferpanel/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/TheBeaconCrafter/pufferpanel?label=release)](https://github.com/TheBeaconCrafter/pufferpanel/releases/latest)
+[![CI](https://github.com/TheBeaconCrafter/fugu/actions/workflows/ci.yml/badge.svg?branch=v3)](https://github.com/TheBeaconCrafter/fugu/actions/workflows/ci.yml)
+[![Build](https://github.com/TheBeaconCrafter/fugu/actions/workflows/build.yml/badge.svg?branch=v3)](https://github.com/TheBeaconCrafter/fugu/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/TheBeaconCrafter/fugu?label=release)](https://github.com/TheBeaconCrafter/fugu/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 [Install](#install) · [Migrate from PufferPanel](#migrating-from-pufferpanel) · [Try the demo](#try-it-locally) · [Docs](docs/) · [What changed](FORK.md)
@@ -75,7 +75,7 @@ back at any time.
 On Debian 12+, Ubuntu 22.04+, Fedora or RHEL/Rocky/Alma 9 (amd64 or arm64):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/pufferpanel/v3/scripts/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/install.sh | sudo bash
 ```
 
 The script installs the `fugu` package from the Fugu apt/dnf repository, or from the latest GitHub
@@ -90,7 +90,7 @@ sudo runuser -u fugu -- fugu --config /etc/fugu/config.json user add --admin
 
 The panel listens on `http://localhost:8080`, SFTP on port `5657`. Options (`--dry-run`,
 `--version`, `--no-repo`, `--migrate`) and manual setup: [docs/install.md](docs/install.md).
-Packages can also be downloaded from the [releases](https://github.com/TheBeaconCrafter/pufferpanel/releases)
+Packages can also be downloaded from the [releases](https://github.com/TheBeaconCrafter/fugu/releases)
 or built with `make packages` ([packaging/README.md](packaging/README.md)).
 
 <details>

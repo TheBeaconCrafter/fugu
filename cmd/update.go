@@ -69,7 +69,7 @@ func runUpdate(cmd *cobra.Command, args []string) {
 		return
 	}
 	if updatecheck.DetectInstallation("") == updatecheck.InstallDocker {
-		fail("this Fugu runs in a container: pull the new image and recreate the container instead (docker pull ghcr.io/thebeaconcrafter/pufferpanel:latest)")
+		fail("this Fugu runs in a container: pull the new image and recreate the container instead (docker pull ghcr.io/thebeaconcrafter/fugu:latest)")
 	}
 	requireRoot(cmd)
 

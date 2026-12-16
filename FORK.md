@@ -253,6 +253,12 @@ add a note saying so.
   to GHCR/GitHub releases, `dependabot.yml` covers actions, Go modules and
   frontend packages. Upstream-only workflows run only in the upstream
   repository.
+- The fork's GitHub repository is `TheBeaconCrafter/fugu` (renamed from
+  `TheBeaconCrafter/pufferpanel` on 2026-12-16; still a fork of
+  `pufferpanel/pufferpanel`). Installer, update check, package metadata,
+  image (`ghcr.io/thebeaconcrafter/fugu`) and docs point to the new name.
+  GitHub redirects the old URLs, so releases up to 0.1.2 can still update.
+  The Go module path stays `github.com/pufferpanel/pufferpanel/v3`.
 
 ### User management and audit log
 

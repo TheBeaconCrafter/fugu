@@ -13,7 +13,7 @@ install, it is worth reporting upstream too, following their guidelines.
 A bug is when the software does not behave as expected. A configuration that
 leaves the panel broken is **not** a bug.
 
-Report bugs on the fork's [issue tracker](https://github.com/TheBeaconCrafter/pufferpanel/issues). Check that the bug has
+Report bugs on the fork's [issue tracker](https://github.com/TheBeaconCrafter/fugu/issues). Check that the bug has
 not already been reported; if it has, add your details to the existing issue
 instead of opening a new one.
 

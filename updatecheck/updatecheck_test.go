@@ -192,7 +192,7 @@ func TestUpdateCommand(t *testing.T) {
 	for inst, want := range map[Installation]string{
 		InstallDeb:     "apt-get install --only-upgrade fugu",
 		InstallRPM:     "dnf upgrade --refresh fugu",
-		InstallDocker:  "docker pull ghcr.io/thebeaconcrafter/pufferpanel:3.2.0",
+		InstallDocker:  "docker pull ghcr.io/thebeaconcrafter/fugu:3.2.0",
 		InstallUnknown: "install.sh | sudo bash",
 	} {
 		if got := UpdateCommand(inst, "3.2.0"); !strings.Contains(got, want) {

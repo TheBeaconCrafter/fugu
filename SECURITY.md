@@ -11,7 +11,7 @@ Only the latest commit on the default branch (`v3`) gets security fixes.
 ## Reporting a Vulnerability
 
 Please report vulnerabilities privately through GitHub's private vulnerability
-reporting on this fork: https://github.com/TheBeaconCrafter/pufferpanel/security/advisories/new
+reporting on this fork: https://github.com/TheBeaconCrafter/fugu/security/advisories/new
 
 Do not open a public issue for security problems.
 
