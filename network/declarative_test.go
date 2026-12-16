@@ -74,6 +74,15 @@ func TestDeclarative(t *testing.T) {
 		kinds[c.Kind+":"+c.Op]++
 	}
 	assert.Equal(t, map[string]int{"group:create": 2, "member:create": 2, "blueprint:create": 1, "configSet:create": 1, "secret:missing": 1}, kinds)
+	for _, c := range plan.Changes {
+		if c.Kind == "secret" {
+			assert.Equal(t, "secret "+c.Name+" is not set", c.Summary)
+		} else if c.Kind == "group" {
+			assert.Equal(t, "create group "+c.Name, c.Summary)
+			assert.Empty(t, c.Before)
+			assert.NotEmpty(t, c.After)
+		}
+	}
 	require.Len(t, plan.ConfigApply, 1)
 	steps := plan.ConfigApply[0].Plan.Steps
 	require.Len(t, steps, 2)
@@ -136,6 +145,9 @@ func TestDeclarative(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, p4.Changes, 2)
 	assert.Equal(t, "update", p4.Changes[0].Op)
+	assert.Equal(t, "update member "+p4.Changes[0].Name, p4.Changes[0].Summary)
+	assert.Contains(t, p4.Changes[0].Before, "role: ", "before and after are YAML text for the diff")
+	assert.Contains(t, p4.Changes[0].After, "role: ")
 	_, err = network.ApplyDeclarative(ctx, runner, []byte(minimal+"servers: {}\n"), p4.Hash, 1, true)
 	require.NoError(t, err)
 	require.NoError(t, env.DB.Where("server_id = ?", "surv0001").First(&m).Error)

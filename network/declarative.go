@@ -81,9 +81,12 @@ type DeclarativeChange struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	// Op is create, update, delete or missing (a secret that is not set).
-	Op     string `json:"op"`
-	Before any    `json:"before,omitempty"`
-	After  any    `json:"after,omitempty"`
+	Op string `json:"op"`
+	// Summary is a one-line description, e.g. "create group hub".
+	Summary string `json:"summary"`
+	// Before and After are the old and new state as YAML text (empty for create and delete).
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // DeclarativeConfigPlan is the config-apply plan of one config set of the file.
@@ -504,29 +507,38 @@ func canonicalConfigSet(c models.NetworkConfigSet) string {
 	return string(data)
 }
 
-func summarizeGroup(g models.NetworkGroup) any {
+func summarizeGroup(g models.NetworkGroup) string {
 	spec := groupSpecOf(g)
-	return map[string]any{"display": g.Display, "description": g.Description, "color": g.Color, "servers": spec.Servers, "match": spec.Match, "vars": spec.Vars}
+	return yamlText(DeclarativeGroup{Display: g.Display, Description: g.Description, Color: g.Color, Servers: spec.Servers, Match: spec.Match, Vars: spec.Vars})
 }
 
-func summarizeMember(m models.NetworkMember) any {
-	return map[string]any{"role": m.Role, "proxyName": m.ProxyName, "software": m.Software, "notes": m.Notes}
+func summarizeMember(m models.NetworkMember) string {
+	return yamlText(map[string]any{"role": m.Role, "proxyName": m.ProxyName, "software": m.Software, "notes": m.Notes})
 }
 
-func summarizeBlueprint(b declBlueprintState) any {
+func summarizeBlueprint(b declBlueprintState) string {
 	var spec BlueprintSpec
 	_ = json.Unmarshal([]byte(b.row.RawSpec), &spec)
 	paths := make([]string, len(b.files))
 	for i, f := range b.files {
 		paths[i] = f.Path
 	}
-	return map[string]any{"display": b.row.Display, "description": b.row.Description, "spec": spec, "files": paths}
+	return yamlText(map[string]any{"display": b.row.Display, "description": b.row.Description, "spec": spec, "files": paths})
 }
 
-func summarizeConfigSet(c models.NetworkConfigSet) any {
+func summarizeConfigSet(c models.NetworkConfigSet) string {
 	var spec ConfigSetSpec
 	_ = json.Unmarshal([]byte(c.RawSpec), &spec)
-	return map[string]any{"description": c.Description, "spec": spec}
+	return yamlText(DeclarativeConfigSet{Description: c.Description, ConfigSetSpec: spec})
+}
+
+// yamlText renders a plan state as YAML for the before/after diff.
+func yamlText(v any) string {
+	data, err := yaml.Marshal(v)
+	if err != nil {
+		return fmt.Sprint(v)
+	}
+	return string(data)
 }
 
 // PlanDeclarative computes what applying a file would change, without changing anything.
@@ -649,6 +661,13 @@ func planDeclarative(ctx context.Context, env *Env, data []byte) (*DeclarativePl
 		}
 	}
 
+	for i := range plan.Changes {
+		c := &plan.Changes[i]
+		c.Summary = c.Op + " " + c.Kind + " " + c.Name
+		if c.Op == "missing" {
+			c.Summary = c.Kind + " " + c.Name + " is not set"
+		}
+	}
 	plan.NoOp = true
 	for _, c := range plan.Changes {
 		if c.Op != "missing" {

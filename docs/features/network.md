@@ -703,7 +703,8 @@ exist (`missing`). It never creates or deletes them.
 - `GET /declarative` exports the current state (`?download` sends it as a
   file).
 - `POST /declarative/plan` (`{ yaml }`) answers
-  `{ hash, noop, changes: [{ kind, name, op: create|update|delete|missing, before, after }], configApply: [{ configSet, plan }], warnings }`.
+  `{ hash, noop, changes: [{ kind, name, op: create|update|delete|missing, summary, before, after }], configApply: [{ configSet, plan }], warnings }`
+  (`before` and `after` are YAML text).
   `configApply` holds the `config-apply` plans of the config sets that
   change.
 - `POST /declarative/apply` (`{ yaml, planHash, skipFiles? }`) checks the
