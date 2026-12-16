@@ -45,6 +45,7 @@ var fuguObjects = []interface{}{
 	&models.NetworkArtifact{},
 	&models.NetworkSecret{},
 	&models.NetworkNodeAddress{},
+	&models.NetworkPluginMapping{},
 	&models.ResticProfile{},
 	&models.ResticRun{},
 }
@@ -107,6 +108,29 @@ func addNetworkMemberColumns(db *gorm.DB) error {
 		}
 	}
 	return nil
+}
+
+// addNetworkMemberSpinUpColumns adds network_members.spin_up_args to databases created before it.
+func addNetworkMemberSpinUpColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, f := range models.NetworkMemberSpinUpColumns {
+		if m.HasColumn(&models.NetworkMember{}, f) {
+			continue
+		}
+		if err := m.AddColumn(&models.NetworkMember{}, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// createPluginMappings creates the table of remembered plugin catalog mappings (network screen).
+func createPluginMappings(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasTable(&models.NetworkPluginMapping{}) {
+		return nil
+	}
+	return m.CreateTable(&models.NetworkPluginMapping{})
 }
 
 // Models returns the models whose tables Upgrade creates, in declaration order.
@@ -655,6 +679,19 @@ var migrations = [][]*gormigrate.Migration{
 			// Fugu 0.2.x: servers excluded from the network screen (network_members.excluded)
 			ID:      "fugu-network-20261216-member-excluded",
 			Migrate: addNetworkMemberColumns,
+		},
+		{
+			// Fugu 0.2.x: blueprint inputs and variables a server was spun up with (network_members.spin_up_args)
+			ID:      "fugu-network-20261216-member-spinup-args",
+			Migrate: addNetworkMemberSpinUpColumns,
+		},
+		{
+			// Fugu 0.2.x: remembered plugin catalog mappings (plugin resolution and one-shot updates)
+			ID:      "fugu-network-20261216-plugin-mappings",
+			Migrate: createPluginMappings,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.NetworkPluginMapping{})
+			},
 		},
 	},
 }

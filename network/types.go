@@ -172,6 +172,8 @@ type MemberView struct {
 	TeardownWhenEmptyMinutes int        `json:"teardownWhenEmptyMinutes,omitempty"`
 	CreatedByNetwork         bool       `json:"createdByNetwork"`
 	BlueprintID              *uint      `json:"blueprintId,omitempty"`
+	// SpinUp are the blueprint inputs and variables the server was spun up with (to spin up another like it).
+	SpinUp *SpinUpArgs `json:"spinUp,omitempty"`
 
 	// OnProxies lists the proxies (server ids) that have this server in their server list.
 	OnProxies   []string `json:"onProxies"`

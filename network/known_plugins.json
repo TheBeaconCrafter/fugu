@@ -1,0 +1,128 @@
+[
+  {
+    "key": "luckperms",
+    "name": "LuckPerms",
+    "ids": ["luckperms"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit", "velocity", "bungeecord", "waterfall", "fabric", "forge", "neoforge"], "source": "modrinth", "id": "luckperms" }
+    ]
+  },
+  {
+    "key": "placeholderapi",
+    "name": "PlaceholderAPI",
+    "ids": ["placeholderapi"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit"], "source": "modrinth", "id": "placeholderapi" }
+    ]
+  },
+  {
+    "key": "tab",
+    "name": "TAB",
+    "ids": ["tab"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit", "velocity", "bungeecord", "waterfall", "fabric", "forge", "neoforge", "sponge"], "source": "modrinth", "id": "tab-was-taken" }
+    ]
+  },
+  {
+    "key": "tab-bridge",
+    "name": "TAB-Bridge",
+    "ids": ["tab-bridge"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit"], "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Bukkit\\.jar$" },
+      { "platforms": ["fabric"], "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Fabric\\.jar$" }
+    ]
+  },
+  {
+    "key": "viaversion",
+    "name": "ViaVersion",
+    "ids": ["viaversion"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "velocity", "bungeecord", "waterfall", "fabric", "sponge"], "source": "modrinth", "id": "viaversion" },
+      { "platforms": ["spigot", "bukkit"], "source": "hangar", "id": "ViaVersion" }
+    ]
+  },
+  {
+    "key": "viabackwards",
+    "name": "ViaBackwards",
+    "ids": ["viabackwards"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "velocity", "bungeecord", "waterfall", "fabric", "sponge"], "source": "modrinth", "id": "viabackwards" },
+      { "platforms": ["spigot", "bukkit"], "source": "hangar", "id": "ViaBackwards" }
+    ]
+  },
+  {
+    "key": "viarewind",
+    "name": "ViaRewind",
+    "ids": ["viarewind"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "velocity", "bungeecord", "waterfall", "fabric", "sponge"], "source": "modrinth", "id": "viarewind" },
+      { "platforms": ["spigot", "bukkit"], "source": "hangar", "id": "ViaRewind" }
+    ]
+  },
+  {
+    "key": "geyser",
+    "name": "Geyser",
+    "ids": ["geyser", "geyser-spigot", "geyser-bungeecord", "geyser-velocity", "geyser-fabric", "geyser-neoforge"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "spigot", "bukkit", "velocity", "bungeecord", "waterfall", "fabric", "neoforge"], "source": "modrinth", "id": "geyser" }
+    ]
+  },
+  {
+    "key": "floodgate",
+    "name": "Floodgate",
+    "ids": ["floodgate"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "spigot", "bukkit", "velocity", "bungeecord", "waterfall"], "source": "hangar", "id": "Floodgate" },
+      { "platforms": ["fabric", "neoforge"], "source": "modrinth", "id": "floodgate" }
+    ]
+  },
+  {
+    "key": "fastasyncworldedit",
+    "name": "FastAsyncWorldEdit",
+    "ids": ["fastasyncworldedit"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "spigot", "bukkit"], "source": "modrinth", "id": "fastasyncworldedit" }
+    ]
+  },
+  {
+    "key": "worldedit",
+    "name": "WorldEdit",
+    "ids": ["worldedit"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit", "fabric", "forge", "neoforge"], "source": "modrinth", "id": "worldedit" }
+    ]
+  },
+  {
+    "key": "spark",
+    "name": "spark",
+    "ids": ["spark"],
+    "notes": "Paper bundles spark; the standalone Bukkit, Velocity and BungeeCord builds are only on spark.lucko.me.",
+    "variants": [
+      { "platforms": ["fabric", "forge", "neoforge"], "source": "modrinth", "id": "spark" }
+    ]
+  },
+  {
+    "key": "beaconlabscore",
+    "name": "BeaconLabsCore",
+    "ids": ["beaconlabscore"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsCore", "asset": "^BeaconLabsCore-.*\\.jar$" }
+    ]
+  },
+  {
+    "key": "beaconlabsvelocitylink",
+    "name": "BeaconLabsVelocityLink",
+    "ids": ["beaconlabsvelocitylink"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsVelocityLink", "asset": "^BeaconLabsVelocityLink-.*\\.jar$" }
+    ]
+  },
+  {
+    "key": "beaconlabsvelocity",
+    "name": "BeaconLabsVelocity",
+    "ids": ["beaconlabsvelocity"],
+    "variants": [
+      { "platforms": ["velocity"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsVelocity", "asset": "^beaconlabsvelocity-.*\\.jar$" }
+    ]
+  }
+]

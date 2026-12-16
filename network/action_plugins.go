@@ -31,8 +31,11 @@ type PluginSource struct {
 // PluginRequest is the request of plugin-install, plugin-upgrade and plugin-remove.
 type PluginRequest struct {
 	Selector Selector `json:"selector"`
-	// Plugin is the plugin or mod id to upgrade or remove (as listed by GET /api/network/plugins).
-	Plugin string        `json:"plugin,omitempty"`
+	// Plugin is the plugin or mod id to upgrade or remove (as listed by GET /api/network/plugins), or its name.
+	Plugin string `json:"plugin,omitempty"`
+	// Source is where the jar comes from. Without one (or with type "" or "auto", optionally with a version),
+	// install and upgrade pick the source per server from the remembered mapping or the built-in registry
+	// (plugin_registry.go): the Bukkit jar on Paper, the Velocity jar on Velocity, ...
 	Source *PluginSource `json:"source,omitempty"`
 	RestartOptions
 }
@@ -177,8 +180,35 @@ func (a pluginAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
+	// a plugin given by its name: use its id
+	if req.Plugin != "" {
+		found := false
+		var byName string
+		for _, id := range ids {
+			if d := inv.Detections[id]; d != nil {
+				if FindPlugin(d, req.Plugin) != nil {
+					found = true
+					break
+				}
+				for _, list := range [][]PluginInfo{d.Plugins, d.Mods} {
+					for i := range list {
+						if byName == "" && normName(list[i].Name) == normName(req.Plugin) {
+							byName = list[i].ID
+						}
+					}
+				}
+			}
+		}
+		if !found && byName != "" {
+			req.Plugin = byName
+		}
+	}
+	autoSource := a.mode != "remove" && (req.Source == nil || req.Source.Type == "" || req.Source.Type == PluginSourceAuto)
+	if autoSource && req.Plugin == "" {
+		return nil, Invalid("give the plugin (or a source)")
+	}
 	var target *resolvedPlugin
-	if a.mode != "remove" {
+	if a.mode != "remove" && !autoSource {
 		if target, err = resolvePluginSource(ctx, env, req.Source, inv, ids); err != nil {
 			return nil, err
 		}
@@ -186,12 +216,66 @@ func (a pluginAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (
 			return nil, Invalid("the jar is %s, not %s", target.Info.ID, req.Plugin)
 		}
 	}
+	autoTargets := map[string]*resolvedPlugin{}
+	autoTarget := func(m *MemberView) (*resolvedPlugin, string) {
+		res, err := ResolvePlugin(env.DB, PluginIdent{ID: req.Plugin, Name: req.Plugin, Software: m.Software})
+		if err != nil {
+			return nil, err.Error()
+		}
+		if res.Source == nil {
+			return nil, firstNonEmpty(res.Message, fmt.Sprintf("no remembered or known source for %s on %s; pass a source or remember a mapping", req.Plugin, m.Software))
+		}
+		mc := m.Version
+		if IsProxySoftware(m.Software) {
+			mc = ""
+		}
+		src := &PluginSource{Type: res.Source.Source, ID: res.Source.ID, Asset: res.Source.Asset, Platform: queryPlatform(m.Software), MC: mc}
+		if req.Source != nil {
+			src.Version = req.Source.Version
+		}
+		key := strings.Join([]string{src.Type, src.ID, src.Asset, src.Platform, src.MC, src.Version}, "|")
+		if t, ok := autoTargets[key]; ok {
+			return t, ""
+		}
+		t, err := resolvePluginSource(ctx, env, src, inv, []string{m.ServerID})
+		if err != nil {
+			return nil, fmt.Sprintf("%s %s: %v", src.Type, src.ID, err)
+		}
+		autoTargets[key] = t
+		return t, ""
+	}
 	plan := &Plan{Steps: []PlanStep{}}
 	policy := req.RestartOptions.policy()
 	for _, id := range ids {
 		m := inv.Member(id)
 		d := inv.Detections[id]
 		step := PlanStep{ServerID: id, Name: m.Name, Changes: []Change{}}
+		target := target
+		if autoSource {
+			if a.mode == "upgrade" && FindPlugin(d, req.Plugin) == nil {
+				step.Skip = true
+				step.Notes = append(step.Notes, "Not installed; use plugin-install.")
+				plan.Steps = append(plan.Steps, step)
+				continue
+			}
+			t, msg := autoTarget(m)
+			if t == nil {
+				step.Skip = true
+				step.Notes = append(step.Notes, msg)
+				plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s skipped: %s", m.Name, msg))
+				plan.Steps = append(plan.Steps, step)
+				continue
+			}
+			if a.mode == "upgrade" && t.Info.ID != req.Plugin {
+				step.Skip = true
+				msg := fmt.Sprintf("the resolved jar is %s, not %s; check the mapping", t.Info.ID, req.Plugin)
+				step.Notes = append(step.Notes, msg)
+				plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s skipped: %s", m.Name, msg))
+				plan.Steps = append(plan.Steps, step)
+				continue
+			}
+			target = t
+		}
 		pluginID := req.Plugin
 		if target != nil {
 			pluginID = target.Info.ID

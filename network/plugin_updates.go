@@ -1,0 +1,507 @@
+package network
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// One-shot plugin updates: GET /api/network/plugins/updates lists, for every installed plugin on every server,
+// where it comes from (plugin_registry.go) and the newest compatible release; the action plugin-update updates
+// plugins by name ("luckperms", or all) without a catalog choice. The source is picked per server, so LuckPerms
+// gets the Bukkit jar on Paper and the Velocity jar on Velocity.
+//
+// Safety: an update never crosses a major version unless allowMajor; a release whose gameVersions do not list
+// the server's Minecraft version is skipped (GitHub releases have none and count as compatible); the downloaded
+// jar must be the installed plugin (same descriptor id), else the item is "mismatch".
+
+// ActionPluginUpdate is the one-shot plugin update action.
+const ActionPluginUpdate = "plugin-update"
+
+// Statuses of a PluginUpdateInfo in the updates list.
+const (
+	UpdateAvailable  = "update"
+	UpdateHeld       = "held"
+	UpdateCurrent    = "current"
+	UpdateUnknown    = "unknown"
+	UpdateUnresolved = "unresolved"
+	UpdateNone       = "none"
+	UpdateError      = "error"
+)
+
+var reVersionNumber = regexp.MustCompile(`\d+(?:\.\d+)+|\d+`)
+
+// VersionNumber extracts the comparable version number of a catalog version or tag ("v5.5.95-bukkit" ->
+// "5.5.95", "TAB.v6.2.1" -> "6.2.1"); "" when it has none.
+func VersionNumber(v string) string {
+	return reVersionNumber.FindString(v)
+}
+
+// PluginUpdateInfo is one installed plugin on one server in the updates list.
+type PluginUpdateInfo struct {
+	ServerID string `json:"serverId"`
+	Server   string `json:"server"`
+	Software string `json:"software"`
+	// MC is the server's Minecraft version ("" for proxies or when unknown).
+	MC string `json:"mc,omitempty"`
+	// Plugin is the descriptor id (as in the plugin matrix), Name its display name, File the jar.
+	Plugin    string `json:"plugin"`
+	Name      string `json:"name"`
+	File      string `json:"file"`
+	Installed string `json:"installed"`
+	PluginResolution
+	// Latest is the newest compatible release (any major), Target the newest one an update installs without
+	// allowMajor (same major version as installed).
+	Latest *CandidateVersion `json:"latest,omitempty"`
+	Target *CandidateVersion `json:"target,omitempty"`
+	// Major is set when Latest is a newer major version than installed.
+	Major bool `json:"major"`
+	// Status is update, held (only a major update is newer), current, unknown (versions cannot be compared),
+	// unresolved (no source), none (no release for the platform and Minecraft version) or error.
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+// PluginUpdateSummary is one plugin across servers.
+type PluginUpdateSummary struct {
+	Plugin  string `json:"plugin"`
+	Name    string `json:"name"`
+	Logical string `json:"logical,omitempty"`
+	Servers int    `json:"servers"`
+	// Updates counts servers with status update, Held those with only a major update.
+	Updates int `json:"updates"`
+	Held    int `json:"held"`
+	// Unresolved counts servers without a source.
+	Unresolved int `json:"unresolved"`
+}
+
+// PluginUpdates is GET /api/network/plugins/updates.
+type PluginUpdates struct {
+	CheckedAt time.Time             `json:"checkedAt"`
+	Items     []PluginUpdateInfo    `json:"items"`
+	Plugins   []PluginUpdateSummary `json:"plugins"`
+	Warnings  []string              `json:"warnings"`
+}
+
+// PluginUpdatesOptions filter the updates list.
+type PluginUpdatesOptions struct {
+	// Servers limits the servers (ids); empty: every member.
+	Servers []string
+	// Plugins limits the plugins (descriptor ids or names, case-insensitive); empty: all.
+	Plugins []string
+	// Search lets unknown plugins be matched by a catalog search (at most MaxUpdateSearches of them).
+	Search bool
+}
+
+// MaxUpdateSearches bounds the catalog searches of one updates list.
+const MaxUpdateSearches = 40
+
+// pluginWanted reports whether a plugin matches a list of ids or names ("all" or empty: every plugin).
+func pluginWanted(list []string, p *PluginInfo, logical string) bool {
+	if len(list) == 0 {
+		return true
+	}
+	for _, w := range list {
+		w = strings.ToLower(strings.TrimSpace(w))
+		if w == "all" || w == p.ID || normName(w) == normName(p.Name) || (logical != "" && w == logical) {
+			return true
+		}
+	}
+	return false
+}
+
+type updateGroupKey struct{ plugin, software, mc string }
+
+type updateGroupResult struct {
+	res      PluginResolution
+	versions []CatalogPluginVersion
+	err      error
+}
+
+// candidateOf turns a catalog version into its short form.
+func candidateOf(v *CatalogPluginVersion) *CandidateVersion {
+	return &CandidateVersion{Version: v.Version, Number: VersionNumber(v.Version), Channel: v.Channel, FileName: v.FileName,
+		Published: v.Published, GameVersions: v.GameVersions}
+}
+
+// compatibleReleases filters catalog versions: downloadable, stable (or prerelease when allowed), listing the
+// Minecraft version when they list any.
+func compatibleReleases(versions []CatalogPluginVersion, mc string, prerelease bool) []*CatalogPluginVersion {
+	var out []*CatalogPluginVersion
+	for i := range versions {
+		v := &versions[i]
+		if v.URL == "" || !(stableChannel(v.Channel) || prerelease && v.Channel == "prerelease") {
+			continue
+		}
+		if mc != "" && len(v.GameVersions) > 0 && !containsString(v.GameVersions, mc) {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// classifyUpdate fills Latest, Target, Major and Status from the compatible releases (newest first).
+func classifyUpdate(it *PluginUpdateInfo, cands []*CatalogPluginVersion) {
+	if len(cands) == 0 {
+		it.Status = UpdateNone
+		if it.Message == "" {
+			it.Message = "no release for " + firstNonEmpty(it.Software, "this software")
+			if it.MC != "" {
+				it.Message += " " + it.MC
+			}
+		}
+		return
+	}
+	it.Latest = candidateOf(cands[0])
+	installed := VersionNumber(it.Installed)
+	if installed == "" || it.Latest.Number == "" {
+		it.Status, it.Message = UpdateUnknown, fmt.Sprintf("versions %q and %q cannot be compared", it.Installed, it.Latest.Version)
+		return
+	}
+	major, okI := majorOf(installed)
+	// the newest release of the installed major version
+	for _, c := range cands {
+		n := VersionNumber(c.Version)
+		if cm, ok := majorOf(n); ok && okI && cm == major {
+			it.Target = candidateOf(c)
+			break
+		}
+	}
+	lm, _ := majorOf(it.Latest.Number)
+	it.Major = okI && lm > major && compareVersions(it.Latest.Number, installed) > 0
+	switch {
+	case it.Target != nil && compareVersions(it.Target.Number, installed) > 0:
+		it.Status = UpdateAvailable
+		if it.Major {
+			it.Message = fmt.Sprintf("%s is a major update (allowMajor)", it.Latest.Number)
+		}
+	case it.Major:
+		it.Status, it.Message = UpdateHeld, fmt.Sprintf("%s is a major update; update with allowMajor", it.Latest.Number)
+	default:
+		it.Status = UpdateCurrent
+		if compareVersions(installed, it.Latest.Number) > 0 {
+			it.Message = fmt.Sprintf("installed %s is newer than the newest release %s", installed, it.Latest.Number)
+		}
+	}
+}
+
+// ListPluginUpdates builds the updates list. Catalog lookups are shared by servers with the same plugin,
+// software and Minecraft version (and cached by the catalog for 10 minutes).
+func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts PluginUpdatesOptions) (*PluginUpdates, error) {
+	out := &PluginUpdates{CheckedAt: env.now().UTC(), Items: []PluginUpdateInfo{}, Plugins: []PluginUpdateSummary{}, Warnings: []string{}}
+	only := map[string]bool{}
+	for _, id := range opts.Servers {
+		if id = strings.TrimSpace(id); id != "" {
+			only[id] = true
+		}
+	}
+	groups := map[updateGroupKey]*updateGroupResult{}
+	searches := 0
+	warned := map[string]bool{}
+	for i := range inv.Members {
+		m := &inv.Members[i]
+		if len(only) > 0 && !only[m.ServerID] {
+			continue
+		}
+		d := inv.Detections[m.ServerID]
+		if d == nil {
+			continue
+		}
+		mc := m.Version
+		if IsProxySoftware(m.Software) {
+			mc = ""
+		}
+		for _, list := range [][]PluginInfo{d.Plugins, d.Mods} {
+			for j := range list {
+				p := &list[j]
+				if p.Error != "" {
+					continue
+				}
+				known := FindKnownPlugin(p.ID)
+				logical := ""
+				if known != nil {
+					logical = known.Key
+				}
+				if !pluginWanted(opts.Plugins, p, logical) {
+					continue
+				}
+				key := updateGroupKey{p.ID, m.Software, mc}
+				g := groups[key]
+				if g == nil {
+					g = &updateGroupResult{}
+					groups[key] = g
+					ident := PluginIdent{ID: p.ID, Name: p.Name, Software: m.Software, MC: mc}
+					var warnings []string
+					if opts.Search && searches < MaxUpdateSearches {
+						res, err := ResolvePlugin(env.DB, ident)
+						if err == nil && res.By == ResolvedNone && res.Logical == "" {
+							searches++
+							res, _, warnings, err = ResolvePluginWithSearch(ctx, env, ident)
+						}
+						g.res, g.err = res, err
+					} else {
+						g.res, g.err = ResolvePlugin(env.DB, ident)
+					}
+					for _, w := range warnings {
+						if !warned[w] {
+							warned[w] = true
+							out.Warnings = append(out.Warnings, w)
+						}
+					}
+					if g.err == nil && g.res.Source != nil {
+						q := PluginQueryFor(*g.res.Source, m.Software, mc)
+						g.versions, g.err = CatalogFor(env).PluginVersions(ctx, g.res.Source.Source, g.res.Source.ID, q)
+					}
+				}
+				it := PluginUpdateInfo{ServerID: m.ServerID, Server: m.Name, Software: m.Software, MC: mc, Plugin: p.ID, Name: p.Name,
+					File: p.File, Installed: p.Version, PluginResolution: g.res}
+				switch {
+				case g.err != nil:
+					it.Status, it.Message = UpdateError, g.err.Error()
+				case g.res.Source == nil:
+					it.Status = UpdateUnresolved
+					if it.Message == "" {
+						it.Message = "no known source; pick one with POST /api/network/plugins/resolve and remember it"
+					}
+				default:
+					prerelease := g.res.Source.Prerelease
+					classifyUpdate(&it, compatibleReleases(g.versions, mc, prerelease))
+				}
+				out.Items = append(out.Items, it)
+			}
+		}
+	}
+	if searches >= MaxUpdateSearches && opts.Search {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("only the first %d unknown plugins were searched", MaxUpdateSearches))
+	}
+	sort.SliceStable(out.Items, func(i, j int) bool {
+		if out.Items[i].Plugin != out.Items[j].Plugin {
+			return out.Items[i].Plugin < out.Items[j].Plugin
+		}
+		return out.Items[i].Server < out.Items[j].Server
+	})
+	byPlugin := map[string]*PluginUpdateSummary{}
+	var order []string
+	for _, it := range out.Items {
+		s := byPlugin[it.Plugin]
+		if s == nil {
+			s = &PluginUpdateSummary{Plugin: it.Plugin, Name: it.Name, Logical: it.Logical}
+			byPlugin[it.Plugin] = s
+			order = append(order, it.Plugin)
+		}
+		s.Servers++
+		switch it.Status {
+		case UpdateAvailable:
+			s.Updates++
+		case UpdateHeld:
+			s.Held++
+		case UpdateUnresolved:
+			s.Unresolved++
+		}
+	}
+	for _, k := range order {
+		out.Plugins = append(out.Plugins, *byPlugin[k])
+	}
+	return out, nil
+}
+
+// PluginUpdateRequest is the request of plugin-update.
+type PluginUpdateRequest struct {
+	// Selector limits the servers (default: every member).
+	Selector *Selector `json:"selector,omitempty"`
+	// Plugins are descriptor ids, names or registry keys ("luckperms"); "all" (or All) updates every plugin
+	// with a source.
+	Plugins []string `json:"plugins,omitempty"`
+	All     bool     `json:"all,omitempty"`
+	// AllowMajor lets updates cross a major version.
+	AllowMajor bool `json:"allowMajor,omitempty"`
+	// Search lets plugins without a remembered, known or blueprint source use an exact-name catalog search
+	// match (confidence medium). Low-confidence matches are never used.
+	Search bool `json:"search,omitempty"`
+	// RestartOptions: with restart or when-empty, running servers are stopped, updated and started again;
+	// with none (default) running Paper servers get the jar in their update folder and running proxies stay
+	// pending.
+	RestartOptions
+}
+
+type pluginUpdateAction struct{}
+
+func init() { RegisterAction(pluginUpdateAction{}) }
+
+func (pluginUpdateAction) Name() string { return ActionPluginUpdate }
+
+func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan, error) {
+	var req PluginUpdateRequest
+	if err := decodeRequest(raw, &req); err != nil {
+		return nil, err
+	}
+	if err := req.RestartOptions.validate(); err != nil {
+		return nil, err
+	}
+	plugins := req.Plugins
+	if req.All {
+		plugins = nil
+	} else if len(plugins) == 0 {
+		return nil, Invalid("name the plugins to update, or all")
+	}
+	if len(plugins) > 200 {
+		return nil, Invalid("at most 200 plugins")
+	}
+	var inv *Inventory
+	var ids []string
+	var err error
+	if req.Selector != nil {
+		if inv, ids, err = planTargets(ctx, env, *req.Selector); err != nil {
+			return nil, err
+		}
+	} else {
+		if inv, err = BuildInventory(ctx, env); err != nil {
+			return nil, err
+		}
+		for _, m := range inv.Members {
+			ids = append(ids, m.ServerID)
+		}
+	}
+	policy := req.RestartOptions.policy()
+	plan := &Plan{Steps: []PlanStep{}}
+	matched := false
+	for _, id := range ids {
+		m := inv.Member(id)
+		d := inv.Detections[id]
+		if m == nil || d == nil {
+			continue
+		}
+		step := PlanStep{ServerID: id, Name: m.Name, Changes: []Change{}}
+		running := m.Running != nil && *m.Running
+		updateFolder := ""
+		if isBukkitFamily(m.Software) {
+			updateFolder = bukkitUpdateFolder(ctx, env, id)
+		}
+		items := []AutoUpdateItem{}
+		updates := 0
+		for _, list := range [][]PluginInfo{d.Plugins, d.Mods} {
+			for j := range list {
+				p := &list[j]
+				if p.Error != "" {
+					continue
+				}
+				known := FindKnownPlugin(p.ID)
+				logical := ""
+				if known != nil {
+					logical = known.Key
+				}
+				if !pluginWanted(plugins, p, logical) {
+					continue
+				}
+				matched = true
+				ident := PluginIdent{ID: p.ID, Name: p.Name, Software: m.Software, MC: m.Version}
+				var res PluginResolution
+				if req.Search {
+					res, _, _, err = ResolvePluginWithSearch(ctx, env, ident)
+				} else {
+					res, err = ResolvePlugin(env.DB, ident)
+				}
+				if err != nil {
+					return nil, err
+				}
+				if res.Source == nil || confidenceRank(res.Confidence) < confidenceRank(ConfidenceMedium) {
+					msg := firstNonEmpty(res.Message, "no remembered or known source")
+					if res.Source != nil {
+						msg = fmt.Sprintf("only a %s-confidence match (%s %s); remember a mapping first", res.Confidence, res.Source.Source, res.Source.ID)
+					}
+					it := AutoUpdateItem{Plugin: p.Name, PluginID: p.ID, Status: AutoUpdateNone, From: p.Version, File: p.File, Message: msg}
+					items = append(items, it)
+					if len(plugins) > 0 {
+						step.Notes = append(step.Notes, fmt.Sprintf("%s: %s", p.Name, msg))
+					}
+					continue
+				}
+				bp := BlueprintPlugin{Source: res.Source.Source, ID: res.Source.ID, Asset: res.Source.Asset, Prerelease: res.Source.Prerelease, Name: p.Name}
+				it := evaluatePluginUpdate(ctx, env, inv, m, bp, updateOptions{running: running, updateFolder: updateFolder, expectID: p.ID,
+					allowMajor: req.AllowMajor, restart: policy != RestartNone})
+				switch it.Status {
+				case AutoUpdateUpdate:
+					updates++
+					if it.Mode == AutoUpdateModeFolder {
+						step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target,
+							Summary: fmt.Sprintf("%s %s → %s (in %s/, applied at the next restart)", it.Plugin, it.From, it.To, it.UpdateFolder)})
+					} else {
+						step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)},
+							Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
+					}
+				case AutoUpdateError, AutoUpdateMismatch:
+					plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s: %s: %s", m.Name, it.Plugin, it.Message))
+					step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
+				case AutoUpdateCurrent:
+				default:
+					step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
+				}
+				items = append(items, it)
+			}
+		}
+		if len(items) == 0 {
+			continue
+		}
+		step.Data = map[string]any{"items": items}
+		if updates == 0 {
+			step.Skip = true
+			if len(step.Notes) == 0 {
+				step.Notes = append(step.Notes, "Nothing to update.")
+			}
+		} else if note, change := runningNote(running, policy); note != "" && policy != RestartNone {
+			step.Notes = append(step.Notes, note)
+			if change != nil {
+				step.Changes = append(step.Changes, *change)
+			}
+		}
+		plan.Steps = append(plan.Steps, step)
+	}
+	if !matched && len(plugins) > 0 {
+		return nil, Invalid("no selected server has %s", strings.Join(plugins, ", "))
+	}
+	return plan, nil
+}
+
+func (pluginUpdateAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.RawMessage, error) {
+	var req PluginUpdateRequest
+	if err := json.Unmarshal(run.Request, &req); err != nil {
+		return nil, err
+	}
+	id := run.Step.ServerID
+	items := autoUpdateItems(run.Step)
+	policy := req.RestartOptions.policy()
+	undo := fileUndo{ServerID: id, Policy: policy}
+	replace := false
+	for _, it := range items {
+		replace = replace || it.Status == AutoUpdateUpdate && it.Mode == AutoUpdateModeReplace
+	}
+	running, err := env.Servers.Running(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("checking whether the server runs: %w", err)
+	}
+	wasRunning := false
+	if running && replace && policy != RestartNone {
+		if wasRunning, err = stopForReplace(ctx, env, run, id, req.RestartOptions); err != nil {
+			return nil, err
+		}
+		running = false
+	}
+	failed := applyUpdateItems(ctx, env, run, id, items, running, &undo)
+	if err := startAfterReplace(ctx, env, run, id, wasRunning, policy); err != nil {
+		failed = append(failed, err.Error())
+	}
+	if len(failed) > 0 {
+		return undo.raw(), errors.New(strings.Join(failed, "; "))
+	}
+	return undo.raw(), nil
+}
+
+func (pluginUpdateAction) UndoStep(ctx context.Context, env *Env, run *StepRun, undo json.RawMessage) error {
+	return undoFiles(ctx, env, run, undo)
+}

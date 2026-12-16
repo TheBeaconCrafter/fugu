@@ -31,6 +31,10 @@ type NetworkMember struct {
 	// (added by fugu-network-20261216-member-excluded).
 	Excluded bool `gorm:"column:excluded;not null;default:false" json:"excluded"`
 
+	// RawSpinUpArgs are the blueprint inputs and request variables the server was spun up with (JSON
+	// {"inputs":{...},"variables":{...}}; added by fugu-network-20261216-member-spinup-args).
+	RawSpinUpArgs string `gorm:"column:spin_up_args;not null;size:65536;default:''" json:"-"`
+
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -39,6 +43,9 @@ func (NetworkMember) TableName() string { return "network_members" }
 
 // NetworkMemberColumns are the fields added after the network tables were created, in order.
 var NetworkMemberColumns = []string{"Excluded"}
+
+// NetworkMemberSpinUpColumns are the fields added by fugu-network-20261216-member-spinup-args.
+var NetworkMemberSpinUpColumns = []string{"RawSpinUpArgs"}
 
 // NetworkGroup is a named set of servers: explicit server ids and/or a dynamic match (JSON in Spec).
 type NetworkGroup struct {
@@ -271,3 +278,25 @@ type NetworkNodeAddress struct {
 }
 
 func (NetworkNodeAddress) TableName() string { return "network_node_addresses" }
+
+// NetworkPluginMapping remembers which catalog project an installed plugin comes from, per platform, so plugin
+// resolution and "update" requests need no catalog choice the next time. Platform "" applies to every platform
+// without its own row. Created by the migration fugu-network-20261216-plugin-mappings.
+type NetworkPluginMapping struct {
+	// Plugin is the lowercased descriptor id of the installed plugin (as in the plugin matrix).
+	Plugin string `gorm:"column:plugin;primaryKey;size:200" json:"plugin"`
+	// Platform is a plugin platform key (paper, velocity, bungeecord, fabric, ...) or "" for all.
+	Platform string `gorm:"column:platform;primaryKey;size:30;default:''" json:"platform"`
+	// Source is modrinth, hangar or github; ProjectID the project id, slug or owner/repo.
+	Source    string `gorm:"column:source;not null;size:20" json:"source"`
+	ProjectID string `gorm:"column:project_id;not null;size:200" json:"id"`
+	// Asset is a GitHub asset regular expression.
+	Asset      string `gorm:"column:asset;not null;size:500;default:''" json:"asset,omitempty"`
+	Prerelease bool   `gorm:"column:prerelease;not null;default:false" json:"prerelease,omitempty"`
+	CreatedBy  uint   `gorm:"column:created_by;not null;default:0" json:"createdBy"`
+
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (NetworkPluginMapping) TableName() string { return "network_plugin_mappings" }

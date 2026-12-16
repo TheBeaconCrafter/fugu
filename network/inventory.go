@@ -468,6 +468,7 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 			m.Role, m.ProxyName, m.Notes = r.row.Role, r.row.ProxyName, r.row.Notes
 			m.TemporaryUntil, m.TeardownWhenEmptyMinutes = r.row.TemporaryUntil, r.row.TeardownWhenEmptyMinutes
 			m.CreatedByNetwork, m.BlueprintID = r.row.CreatedByNetwork, r.row.BlueprintID
+			m.SpinUp = ParseSpinUpArgs(r.row.RawSpinUpArgs)
 		}
 		if m.ProxyName == "" {
 			m.ProxyName = proxyNames[s.Identifier]

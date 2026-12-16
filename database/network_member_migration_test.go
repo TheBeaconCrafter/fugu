@@ -51,3 +51,27 @@ func TestAddNetworkMemberColumns_ExistingDatabase(t *testing.T) {
 	require.NoError(t, addNetworkMemberColumns(fresh))
 	assert.True(t, fresh.Migrator().HasColumn(&models.NetworkMember{}, "Excluded"))
 }
+
+func TestNetworkSpinUpArgsAndPluginMappings_ExistingDatabase(t *testing.T) {
+	db := openTestDb(t, "file:"+filepath.Join(t.TempDir(), "members.db")+"?_foreign_keys=1&_busy_timeout=5000")
+	require.NoError(t, db.Migrator().CreateTable(&legacyNetworkMember{}))
+	require.NoError(t, addNetworkMemberColumns(db))
+	require.NoError(t, db.Create(&legacyNetworkMember{ServerID: "abcd1234", Role: "backend"}).Error)
+
+	m := db.Migrator()
+	assert.False(t, m.HasColumn(&models.NetworkMember{}, "RawSpinUpArgs"))
+	require.NoError(t, addNetworkMemberSpinUpColumns(db))
+	require.NoError(t, addNetworkMemberSpinUpColumns(db), "running it again is a no-op")
+	assert.True(t, m.HasColumn(&models.NetworkMember{}, "RawSpinUpArgs"))
+	var row models.NetworkMember
+	require.NoError(t, db.First(&row, "server_id = ?", "abcd1234").Error)
+	assert.Equal(t, "", row.RawSpinUpArgs, "existing members have no spin-up args")
+
+	assert.False(t, m.HasTable(&models.NetworkPluginMapping{}))
+	require.NoError(t, createPluginMappings(db))
+	require.NoError(t, createPluginMappings(db))
+	require.NoError(t, db.Create(&models.NetworkPluginMapping{Plugin: "luckperms", Platform: "velocity", Source: "modrinth", ProjectID: "luckperms"}).Error)
+	require.NoError(t, db.Create(&models.NetworkPluginMapping{Plugin: "luckperms", Source: "modrinth", ProjectID: "luckperms"}).Error)
+	require.Error(t, db.Create(&models.NetworkPluginMapping{Plugin: "luckperms", Platform: "velocity", Source: "hangar", ProjectID: "x"}).Error,
+		"one mapping per plugin and platform")
+}
