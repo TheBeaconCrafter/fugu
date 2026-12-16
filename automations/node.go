@@ -180,7 +180,19 @@ func (p *DBPermissions) HasServerScope(userId uint, serverId string, scope *scop
 	if userId == 0 {
 		return false, nil
 	}
+	// A suspended, locked, or non-login user may not run automations.
+	sec, err := (&services.UserSecurity{DB: p.DB}).Get(userId)
+	if err != nil {
+		return false, err
+	}
+	if services.BlocksSessions(sec, time.Now()) {
+		return false, nil
+	}
 	ps := &services.Permission{DB: p.DB}
+	canLogin, err := ps.HasPermission(userId, "", scopes.ScopeLogin)
+	if err != nil || !canLogin {
+		return false, err
+	}
 	return ps.HasPermission(userId, serverId, scope)
 }
 

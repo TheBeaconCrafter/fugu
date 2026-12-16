@@ -81,6 +81,7 @@ type runState struct {
 	targets    []*targetState
 	vars       map[string]string
 	chain      []uint
+	owners     []uint
 	ctx        context.Context
 	cancel     context.CancelCauseFunc
 }
@@ -501,8 +502,13 @@ func (e *Engine) begin(a *models.Automation, req RunRequest, parent context.Cont
 	st := &runState{run: run, automation: a, ctx: ctx, cancel: cancel}
 	if req.parent != nil {
 		st.chain = append(append([]uint{}, req.parent.chain...), a.ID)
+		st.owners = appendUniqueUint(req.parent.owners, a.OwnerID)
 	} else {
 		st.chain = []uint{a.ID}
+		st.owners = []uint{a.OwnerID}
+	}
+	if req.TriggeredBy != nil {
+		st.owners = appendUniqueUint(st.owners, *req.TriggeredBy)
 	}
 	st.vars = mergeVariables(a.Variables, req.Variables, map[string]string{
 		"automation.id":   strconv.FormatUint(uint64(a.ID), 10),
@@ -557,10 +563,7 @@ func (e *Engine) prepare(st *runState, req RunRequest) error {
 		}
 	}
 
-	users := []uint{a.OwnerID}
-	if req.TriggeredBy != nil && *req.TriggeredBy != a.OwnerID {
-		users = append(users, *req.TriggeredBy)
-	}
+	users := st.owners
 	required := RequiredScopes(a.Steps)
 
 	for _, t := range targets {
@@ -837,6 +840,16 @@ func (e *Engine) runNested(sc *StepContext, id uint, currentTarget bool) error {
 		return fmt.Errorf("automation %q %s: %s", child.Name, st.run.Status, st.run.Error)
 	}
 	return nil
+}
+
+func appendUniqueUint(list []uint, v uint) []uint {
+	out := append([]uint{}, list...)
+	for _, existing := range out {
+		if existing == v {
+			return out
+		}
+	}
+	return append(out, v)
 }
 
 func truncate(s string, max int) string {

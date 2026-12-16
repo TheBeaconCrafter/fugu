@@ -868,3 +868,60 @@ func TestSchemaAndRunRequestValidation(t *testing.T) {
 	assert.True(t, IsRunID("0b7c1f5e-1a2b-4c3d-8e9f-0123456789ab"))
 	assert.False(t, IsRunID("../../x"))
 }
+
+func TestNestedAutomationEnforcesParentOwner(t *testing.T) {
+	env := newTestEnv(t)
+	env.addServer("srv1", "allowed", "minecraft-java", 0)
+	env.addServer("srv2", "restricted", "minecraft-java", 0)
+
+	// User 2 (parent owner) cannot stop srv1 or view srv2, while User 1 (child owner/admin) has full access.
+	env.perms.Deny(2, "srv1", scopes.ScopeServerStop)
+	env.perms.Deny(2, "srv2", scopes.ScopeServerView)
+
+	child := env.create(&models.Automation{
+		Name:    "admin-child",
+		OwnerID: 1,
+		Targets: models.AutomationTargets{Servers: []string{"srv1", "srv2"}},
+		Steps:   []models.AutomationStep{step(StepPower, map[string]interface{}{"action": "stop"})},
+	})
+	parent := env.create(&models.Automation{
+		Name:    "user-parent",
+		OwnerID: 2,
+		Targets: models.AutomationTargets{Servers: []string{"srv1"}},
+		Steps:   []models.AutomationStep{step(StepRunAutomation, map[string]interface{}{"automationId": child.ID, "target": "own"})},
+	})
+
+	// Scheduled run (TriggeredBy == nil) must still enforce user 2's permissions on the child run.
+	d := env.run(parent, RunRequest{Trigger: "cron"})
+	assert.Equal(t, models.AutomationStatusFailed, d.Status)
+	assert.Empty(t, env.ctrl.callsOf("power"), "child automation must not execute with only child owner's permissions")
+}
+
+func TestDBPermissionsBlocksSuspendedOrNonLoginUser(t *testing.T) {
+	env := newTestEnv(t)
+	require.NoError(t, env.db.AutoMigrate(&models.User{}, &models.Permissions{}, &models.UserSecurity{}))
+
+	u := &models.User{Username: "alice", Email: "alice@example.com", HashedPassword: "x"}
+	require.NoError(t, env.db.Create(u).Error)
+	require.NoError(t, env.db.Create(&models.Permissions{UserId: &u.ID, Scopes: []*scopes.Scope{scopes.ScopeLogin, scopes.ScopeAdmin}}).Error)
+
+	p := &DBPermissions{DB: env.db}
+	ok, err := p.HasServerScope(u.ID, "srv1", scopes.ScopeServerStop)
+	require.NoError(t, err)
+	assert.True(t, ok)
+
+	// Suspended user is blocked
+	require.NoError(t, env.db.Create(&models.UserSecurity{UserId: u.ID, Status: models.UserStatusSuspended}).Error)
+	ok, err = p.HasServerScope(u.ID, "srv1", scopes.ScopeServerStop)
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	// Active again, but login scope removed -> blocked
+	require.NoError(t, env.db.Model(&models.UserSecurity{}).Where("user_id = ?", u.ID).Update("status", models.UserStatusActive).Error)
+	require.NoError(t, env.db.Where("user_id = ?", u.ID).Delete(&models.Permissions{}).Error)
+	srvId := "srv1"
+	require.NoError(t, env.db.Create(&models.Permissions{UserId: &u.ID, ServerIdentifier: &srvId, Scopes: []*scopes.Scope{scopes.ScopeServerStop}}).Error)
+	ok, err = p.HasServerScope(u.ID, "srv1", scopes.ScopeServerStop)
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
