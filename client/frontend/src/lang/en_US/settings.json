@@ -284,7 +284,8 @@
       "Port": "Enter a port between 1 and 65535",
       "RelativePath": "Use a path inside the server folder, like plugins/BeaconLabsVelocity",
       "TooMany": "Pick at most 32 servers",
-      "ProxyRequired": "Pick the proxy server before turning the page on"
+      "ProxyRequired": "Pick the proxy server before turning the page on",
+      "PasswordAgain": "Enter the password again (or remove it) after changing the host, port or TLS mode"
     }
   },
   "backups": {

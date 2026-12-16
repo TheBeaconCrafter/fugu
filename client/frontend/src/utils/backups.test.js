@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatSize, isJobRunning, jobTone, retentionParts, scheduleError, scheduleForm, scheduleFromForm,
-  targetBody, targetErrors, targetLocation
+  targetBody, targetErrors, targetLocation, targetNeedsPassword, webdavEndpointChanged
 } from './backups'
 
 describe('schedule form', () => {
@@ -110,5 +110,36 @@ describe('targets', () => {
     expect(targetLocation({ type: 'webdav', config: { url: 'https://nas/dav', basePath: 'fugu' } })).toBe('https://nas/dav/fugu')
     expect(targetLocation({ type: 's3', config: {} })).toBe('')
     expect(targetLocation(null)).toBe('')
+  })
+})
+
+describe('webdav password re-entry', () => {
+  const stored = { hasPassword: true, type: 'webdav', config: { url: 'https://nas.lan/dav', username: 'f', basePath: 'b', insecureSkipVerify: false } }
+  const form = config => ({ name: 'NAS', type: 'webdav', config: { ...stored.config, ...config } })
+
+  it.each([
+    [{}, false],
+    [{ username: 'other', basePath: 'c' }, false],
+    [{ url: 'https://NAS.lan/other/path' }, false],
+    [{ url: 'https://evil.example/dav' }, true],
+    [{ url: 'http://nas.lan/dav' }, true],
+    [{ url: 'https://nas.lan:8443/dav' }, true],
+    [{ insecureSkipVerify: true }, true]
+  ])('%o -> %s', (config, want) => {
+    expect(webdavEndpointChanged(stored.config, form(config).config)).toBe(want)
+    expect(targetNeedsPassword(form(config), stored)).toBe(want)
+  })
+
+  it('only asks when a password is stored', () => {
+    expect(targetNeedsPassword(form({ url: 'https://evil.example/dav' }), { ...stored, hasPassword: false })).toBe(false)
+    expect(targetNeedsPassword(form({ url: 'https://evil.example/dav' }), null)).toBe(false)
+  })
+
+  it('reports a missing password until one is typed', () => {
+    const f = form({ url: 'https://evil.example/dav' })
+    expect(targetErrors(f, stored)).toEqual({ password: 'passwordAgain' })
+    expect(targetErrors({ ...f, password: '' }, stored)).toEqual({ password: 'passwordAgain' })
+    expect(targetErrors({ ...f, password: 'pw' }, stored)).toEqual({})
+    expect(targetErrors(form({ basePath: 'x' }), stored)).toEqual({})
   })
 })

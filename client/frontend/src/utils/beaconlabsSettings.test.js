@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyImport, blChangeCount, blForm, blPayload, proxyCandidates, tableSummary, validateBlForm } from './beaconlabsSettings.js'
+import { applyImport, blChangeCount, blForm, blNeedsPassword, blPayload, proxyCandidates, tableSummary, validateBlForm } from './beaconlabsSettings.js'
 
 const settings = {
   enabled: true, readOnly: true, proxyServers: ['a1b2c3d4'],
@@ -84,5 +84,32 @@ describe('proxyCandidates', () => {
   })
   it('keeps configured servers that no longer exist', () => {
     expect(proxyCandidates(servers, ['gone'])[0]).toEqual({ id: 'gone', name: 'gone', type: '', node: '', missing: true })
+  })
+})
+
+describe('blNeedsPassword', () => {
+  const initial = blForm({ ...settings, database: { ...settings.database, tls: 'true' } })
+  it.each([
+    [{}, null, false],
+    [{ name: 'other', user: 'u' }, null, false],
+    [{ host: 'DB' }, null, false],
+    [{ host: 'attacker.example' }, null, true],
+    [{ port: 13306 }, null, true],
+    [{ tls: 'skip-verify' }, null, true],
+    [{ tls: 'false' }, null, true],
+    [{ host: 'attacker.example' }, { mode: 'set', value: '' }, true],
+    [{ host: 'attacker.example' }, { mode: 'set', value: 'pw' }, false],
+    [{ host: 'attacker.example' }, { mode: 'clear' }, false]
+  ])('%o %o -> %s', (change, edit, want) => {
+    expect(blNeedsPassword(initial, { ...initial, ...change }, edit)).toBe(want)
+    expect(validateBlForm({ ...initial, ...change }, initial, edit).password === 'PasswordAgain').toBe(want)
+  })
+  it('skip-verify and preferred rank the same', () => {
+    const sv = blForm({ ...settings, database: { ...settings.database, tls: 'skip-verify' } })
+    expect(blNeedsPassword(sv, { ...sv, tls: 'preferred' })).toBe(false)
+  })
+  it('does not ask without a stored password or host', () => {
+    expect(blNeedsPassword({ ...initial, passwordSet: false }, { ...initial, host: 'x' })).toBe(false)
+    expect(blNeedsPassword({ ...initial, host: '' }, { ...initial, host: 'x' })).toBe(false)
   })
 })

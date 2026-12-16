@@ -30,8 +30,27 @@ function isRelativeInside(p) {
   return !v.split(/[\\/]+/).some(seg => seg === '..')
 }
 
-export function validateBlForm(form) {
+// Mirrors beaconlabs.dbTLSRank: only 'true' verifies the server.
+function tlsRank(mode) {
+  if (mode === 'true') return 2
+  if (mode === 'preferred' || mode === 'skip-verify') return 1
+  return 0
+}
+
+// The panel refuses to point a stored password at another database (host, port) or to lower
+// TLS unless the password is entered again or removed (beaconlabs.ApplyUpdate).
+export function blNeedsPassword(initial, form, passwordEdit = null) {
+  if (!initial || !initial.passwordSet || !String(initial.host || '').trim()) return false
+  if (passwordEdit && (passwordEdit.mode === 'clear' || (passwordEdit.mode === 'set' && passwordEdit.value !== ''))) return false
+  const host = String(form.host || '').trim().toLowerCase()
+  return host !== String(initial.host || '').trim().toLowerCase() ||
+    Number(form.port) !== Number(initial.port) ||
+    tlsRank(form.tls) < tlsRank(initial.tls)
+}
+
+export function validateBlForm(form, initial = null, passwordEdit = null) {
   const errors = {}
+  if (blNeedsPassword(initial, form, passwordEdit)) errors.password = 'PasswordAgain'
   const port = Number(form.port)
   if (form.port === '' || !Number.isInteger(port) || port < 1 || port > 65535) errors.port = 'Port'
   if (!isRelativeInside(form.pluginDir)) errors.pluginDir = 'RelativePath'

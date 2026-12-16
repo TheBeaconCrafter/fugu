@@ -120,9 +120,35 @@ export function formatSize(bytes) {
   return `${i === 0 ? v : v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`
 }
 
-// Target form errors: { field: key below backups.errors }
-export function targetErrors(form) {
+function urlEndpoint(raw) {
+  const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i.exec(String(raw || '').trim())
+  if (!m) return null
+  return { scheme: m[1].toLowerCase(), host: m[2].slice(m[2].lastIndexOf('@') + 1).toLowerCase() }
+}
+
+// Mirrors services.webdavEndpointChanged: pointing a WebDAV target with a stored password at
+// another scheme or host, or turning off certificate checks, needs the password again.
+export function webdavEndpointChanged(prev, next) {
+  const p = prev || {}
+  const n = next || {}
+  if (n.insecureSkipVerify && !p.insecureSkipVerify) return true
+  const a = urlEndpoint(p.url)
+  const b = urlEndpoint(n.url)
+  if (!a || !b) return true
+  return a.scheme !== b.scheme || a.host !== b.host
+}
+
+// True when saving form over the stored target needs the password typed again.
+export function targetNeedsPassword(form, original) {
+  if (!original || !original.hasPassword || form.type !== 'webdav') return false
+  return webdavEndpointChanged(original.config, form.config)
+}
+
+// Target form errors: { field: key below backups.errors }. original is the stored target
+// when editing.
+export function targetErrors(form, original = null) {
   const e = {}
+  if (targetNeedsPassword(form, original) && !form.password) e.password = 'passwordAgain'
   if (!(form.name || '').trim()) e.name = 'required'
   const c = form.config || {}
   if (form.type === 'local') {
