@@ -16,8 +16,9 @@ import (
 // Network proxies: access (BeaconLabs server guard + LuckPerms), free ports and spin-up (docs/features/network.md).
 
 // @Summary Network access rules
-// @Description Fugu addition. Per proxy server name: server guard rule, permission, LuckPerms groups that have it
-// @Description (when LuckPerms uses yaml/json file storage) and the proxies that list it.
+// @Description Fugu addition. Per proxy server name: server guard rule, permission, LuckPerms groups that set it and
+// @Description groups that inherit it (LuckPerms yaml/json files, or MySQL/MariaDB/PostgreSQL storage the panel can
+// @Description reach), and the proxies that list it. The proxy list comes from the inventory cache.
 // @Success 200 {object} network.AccessView
 // @Router /api/network/access [get]
 // @Security OAuth2Application[network.view]

@@ -2,7 +2,9 @@ package network_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/pufferpanel/pufferpanel/v3/network"
@@ -42,6 +44,9 @@ func TestGetAccess(t *testing.T) {
 
 func TestGetAccessDatabaseLuckPerms(t *testing.T) {
 	f := newFakeNet(t)
+	network.SetLuckPermsSQL(t, func(network.LuckPermsSQLSource) (*sql.DB, error) {
+		return nil, errors.New("dial tcp [::1]:3306: connect: connection refused")
+	})
 	for _, id := range []string{"proxyna1", "proxyeu1"} {
 		f.Files.Put(id, "plugins/luckperms/config.yml", "storage-method: MySQL\n")
 	}
@@ -54,7 +59,7 @@ func TestGetAccessDatabaseLuckPerms(t *testing.T) {
 		}
 	}
 	assert.False(t, view.Proxies[0].LuckPermsReadable)
-	assert.Contains(t, view.Notes[0], "mysql storage")
+	assert.Contains(t, view.Notes[0], "could not read LuckPerms groups from MySQL database minecraft on localhost:3306")
 }
 
 func TestAccessApply(t *testing.T) {
@@ -116,7 +121,6 @@ func TestAccessApplyValidation(t *testing.T) {
 	for _, body := range []string{
 		`{}`,
 		`{"entries":[{"name":"x","mode":"maybe"}]}`,
-		`{"entries":[{"name":"x","mode":"open","groups":["staff"]}]}`,
 		`{"entries":[{"name":"x","mode":"permission","permission":"bad perm"}]}`,
 		`{"entries":[{"name":"x","mode":"permission","groups":["bad group"]}]}`,
 		`{"entries":[{"name":"x","mode":"open"},{"name":"x","mode":"open"}]}`,
@@ -124,6 +128,17 @@ func TestAccessApplyValidation(t *testing.T) {
 	} {
 		_, err := network.PlanFor(context.Background(), f.Env.Env, "access-apply", json.RawMessage(body))
 		assert.Error(t, err, body)
+	}
+}
+
+func TestAccessApplyIgnoresGroupsWithoutPermission(t *testing.T) {
+	f := newFakeNet(t)
+	plan, err := network.PlanFor(context.Background(), f.Env.Env, "access-apply",
+		json.RawMessage(`{"entries":[{"name":"survival","mode":"open","groups":["default"]}]}`))
+	require.NoError(t, err)
+	assert.Contains(t, plan.Warnings, "survival is open: its LuckPerms groups are not changed")
+	for _, s := range plan.Steps {
+		assert.NotContains(t, s.Name, "LuckPerms")
 	}
 }
 

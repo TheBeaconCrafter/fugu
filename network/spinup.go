@@ -786,8 +786,12 @@ func planSpinUp(ctx context.Context, env *Env, inv *Inventory, r *spinUpResolved
 
 	if r.access != nil && r.access.Mode != "" {
 		e := AccessEntryRequest{Name: name, Mode: r.access.Mode, Permission: r.access.Permission, Groups: r.access.Groups}
-		if err := e.normalize(); err != nil {
+		warn, err := e.normalize()
+		if err != nil {
 			return nil, err
+		}
+		if warn != "" {
+			warnings = append(warnings, warn)
 		}
 		var refs []string
 		for _, p := range r.proxies {
