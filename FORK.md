@@ -266,6 +266,24 @@ add a note saying so.
   behind Velocity. Spin-up templates may now reference network secrets; plans
   and jobs store a placeholder and the value is filled in when files are
   written.
+- Temporary servers can have only an empty timeout, only a lifetime or both,
+  with presets (`GET /api/network/temporary/presets`). Their teardown can be
+  changed, extended, paused, made permanent, re-armed or run now
+  (`/api/network/temporary/...`); members carry a `temporary` state. Additive
+  migration `fugu-network-20261217-temporary-finalize` adds
+  `network_members.teardown_paused` and `network_jobs.finalized_at`. Automatic
+  teardowns re-check the stored state before deleting, so a cancel wins.
+- `POST /api/network/jobs/:id/finalize` confirms a job and deletes its rollback
+  files under `.fugu/previous/`; jobs and steps show `rollbackAvailable` and
+  `finalizedAt`.
+- Every network mutation is recorded in the audit log (`network.*` actions);
+  automatic teardowns and plugin auto-updates as system actions.
+- LuckPerms databases on the panel's own node are read through 127.0.0.1 when
+  the config names the node's public address; proxies sharing a database read
+  it once.
+- The network inventory is warmed right at startup, never blocks long when an
+  older snapshot exists, and detection reads plugin descriptors with one query
+  per server and asks status while it reads files.
 
 ### Restic backups and network backups
 

@@ -132,8 +132,18 @@ Concurrent requests share one build. `GET /api/network` adds `detectedAt`
 and `refreshing`; while `refreshing` is true the screen loads the overview
 again every 3 s. Job steps, rollbacks, member and group changes, key file
 writes and server create/edit/delete/rename invalidate the snapshot, so they
-show at once. The panel warms the snapshot 15 s after start. Jobs and plans
-still build a fresh inventory.
+show at once. A request never waits long while an older snapshot exists:
+a snapshot older than 10 min is waited for at most 3 s
+(`InventoryStaleWait`), an invalidated one at most 15 s
+(`InventoryChangedWait`); after that the older snapshot is answered with
+`refreshing: true`, and a failed build answers the older snapshot too. The
+panel starts a build right at startup and once more 16 s later (when remote
+nodes had time to come up). Jobs and plans still build a fresh inventory.
+
+A build asks each server's status and player count while its files are
+read, lists `plugins/` and `mods/` while the software is detected, and reads
+the server's cached jar descriptors (`network_plugin_cache`) with one query
+instead of one per jar.
 
 Per member, cached (invalidated by file size/mtime and on job completion):
 
@@ -525,13 +535,117 @@ servers (not after the last). A rolling restart is `sequential` + `whenEmpty`
 
 ## Temporary servers
 
+A server the network created (`createdByNetwork`) is temporary when it has a
+**lifetime** (`temporaryUntil`), an **empty timeout**
+(`teardownWhenEmptyMinutes`) or both. Either one alone is enough; with both,
+whichever comes first tears it down.
+
 A ticker in the panel (started with `fugu run` when `panel.network.enable` is
 on, stopped on shutdown) checks every minute: a member with
 `temporaryUntil` in the past, or a running member that has been empty for
 `teardownWhenEmptyMinutes`, gets a `teardown` job with the summary
-`automatic teardown: …` (created by user 0). It does not start a second job
-while one for the server is pending. Empty time is counted in memory, so it
-starts again after a panel restart.
+`automatic teardown: …` (created by user 0, audit action
+`network.temporary.teardown` as a system action with `reason` `expired` or
+`empty`). It does not start a second job while one for the server is
+pending. Empty time is counted in memory, so it starts again after a panel
+restart. Members whose teardown is paused are skipped (and not counted).
+
+Races with the user are settled per server:
+
+- an automatic teardown step reads the stored state again right before it
+  touches anything. When the teardown was cancelled or paused, the lifetime
+  extended, the empty timeout turned off or (for `empty`) a player joined
+  meanwhile, the step ends as `skipped` with a message such as
+  `not torn down: the teardown was cancelled meanwhile`, and the server stays;
+- once a teardown step started deleting (`temporary.tearingDown: true`),
+  changes and cancels answer `409 ErrNetworkTeardownRunning`.
+
+### Spin-up request
+
+`temporary` in a spin-up request (or blueprint default):
+
+```jsonc
+{ "minutes": 120,                  // lifetime from the job start, or
+  "until": "2026-12-20T18:00:00Z", // an absolute end
+  "teardownWhenEmptyMinutes": 15,  // empty timeout
+  "preset": "4h-or-empty-30m" }    // fills the values not given
+```
+
+At least one of lifetime and empty timeout is required (`400` otherwise);
+minutes are 0–525600. A blueprint with `temporary.enabled` but neither a
+duration nor an empty timeout no longer makes servers temporary.
+
+### Presets
+
+`GET /api/network/temporary/presets` (`network.view`) for a dropdown:
+
+```json
+[ { "id": "empty-15m", "label": "When empty for 15 minutes", "emptyMinutes": 15 },
+  { "id": "1h", "label": "After 1 hour", "durationMinutes": 60 },
+  { "id": "4h-or-empty-30m", "label": "After 4 hours, or when empty for 30 minutes",
+    "durationMinutes": 240, "emptyMinutes": 30 } ]
+```
+
+Built in: `empty-15m`, `empty-1h`, `1h`, `4h`, `4h-or-empty-30m`, `24h`,
+`24h-or-empty-1h`, `7d`. `durationMinutes` / `emptyMinutes` are left out
+when not part of the preset.
+
+### State on members
+
+Members (`GET /api/network`, `GET /api/network/members/:id`) carry
+`temporary` when they are temporary (the old `temporaryUntil` and
+`teardownWhenEmptyMinutes` fields stay). It is read from the database on
+every request, so changes and the empty counter show at once even while the
+inventory snapshot is older:
+
+```jsonc
+"temporary": {
+  "expiresAt": "2026-12-20T18:00:00Z", // lifetime end (absent: none)
+  "emptyMinutes": 15,                   // empty timeout (absent: off)
+  "emptySince": "2026-12-20T16:02:00Z", // running and empty since (absent: players online, stopped, paused or not counted yet)
+  "paused": true,                       // teardown cancelled, values kept for re-arming
+  "teardownAt": "2026-12-20T16:17:00Z", // earliest teardown as things stand (absent when paused or unknown)
+  "tearingDown": true                   // a teardown job deletes it right now
+}
+```
+
+Filter temporary servers with `member.temporary != null`; count down to
+`teardownAt`.
+
+`GET /api/network/temporary` (`network.view`) lists only temporary servers,
+from the database without asking any node (fast, soonest `teardownAt`
+first): `[{ serverId, name, proxyName, nodeId, temporary }]`.
+
+### Changing a running temporary server
+
+All need `network.servers.create`. `:serverId` is a server id (or a member's
+slug, proxy name or name). They answer
+`{ serverId, temporary, before }` (`temporary` is `null` once the server is
+permanent). `409 ErrNetworkNotTemporary` for servers the network did not
+create (or, for cancel, that are not temporary), `409
+ErrNetworkTeardownRunning` while it is being deleted, `400` for invalid
+values.
+
+| Method | Path | Body | Does |
+| --- | --- | --- | --- |
+| PUT | `/temporary/:serverId` | `TemporaryUpdate` | extend or change lifetime and empty timeout (makes a permanent network server temporary again); a paused teardown stays paused |
+| POST | `/temporary/:serverId/cancel` | `{ permanent?: bool }` | `permanent: false` (default) pauses the teardown, keeping the values; `true` clears lifetime and empty timeout (the server stays for good) |
+| POST | `/temporary/:serverId/resume` | `TemporaryUpdate` (optional) | re-arms a paused teardown; values are required when the server was made permanent or its lifetime ended while paused |
+| POST | `/temporary/:serverId/teardown` | none | tears it down now: a `teardown` job (`202` with the job; also needs `server.delete`) |
+
+`TemporaryUpdate` (omitted fields stay; `preset` first, explicit fields win):
+
+```jsonc
+{ "preset": "4h",              // a preset id: lifetime from now and empty timeout
+  "expiresAt": "2026-12-21T00:00:00Z", // new end (future), or
+  "durationMinutes": 120,      // end = now + minutes; 0 removes the lifetime, or
+  "extendMinutes": 30,         // end = current end (or now, when none or over) + minutes
+  "emptyMinutes": 10 }         // empty timeout; 0 turns it off
+```
+
+Only one of `expiresAt`, `durationMinutes` and `extendMinutes` per request.
+A change that would leave neither lifetime nor empty timeout is refused
+(use cancel with `permanent`).
 
 ## Access (BeaconLabs server guard + LuckPerms)
 
@@ -579,7 +693,21 @@ LuckPerms storage that Fugu reads:
   (`localhost`, `127.0.0.1`) is the proxy's own machine: Fugu connects only
   when the proxy runs on the panel's node and not in Docker; otherwise the
   proxy gets a note and another proxy that shares the database is used. A
-  real host name is connected to from the panel.
+  real host name is connected to from the panel. When that host is an
+  address of the panel's own machine (a local interface address, directly
+  or through DNS, or an address of the panel's node), Fugu connects to
+  `127.0.0.1` first and to the configured host only when that fails: a
+  server often cannot reach its own public IP. When it is an address of the
+  proxy's node on another node, that node's private and extra addresses
+  (Node addresses) are tried first. `luckpermsSource` then ends with
+  `(connected through 127.0.0.1:3306)`; when every address fails the note
+  names each try, e.g. `could not read LuckPerms groups from MariaDB
+  database luckperms on 152.53.52.102:3306: … (tried 127.0.0.1:3306
+  (152.53.52.102 is an address of the panel's own node) first: …)`.
+  Proxies whose config points at the same database (same driver, host after
+  this mapping, port, database, table prefix and credentials; `localhost` on
+  the panel's node and the node's public IP count as the same host) read it
+  once per request; contexts are applied per proxy afterwards.
 - Others (`h2`, `sqlite`, `mongodb`): groups are unknown (`groupsKnown: false`).
 
 Only nodes that apply to every player on the proxy count: server `global` or
@@ -1288,6 +1416,8 @@ Read (`network.view`):
 | GET | `/catalog/plugins/:source/:id/versions?platform=&mc=` | |
 | GET | `/jobs`, `/jobs/:id` | jobs with per-server steps and log |
 | GET | `/files/:serverId?path=` | key file parsed: `{ path, format, exists, raw, tree, editor, error? }` (`network.edit`) |
+| GET | `/temporary` | temporary servers `[{ serverId, name, proxyName, nodeId, temporary }]` (see Temporary servers) |
+| GET | `/temporary/presets` | `[{ id, label, durationMinutes?, emptyMinutes? }]` |
 
 Write (`network.edit`, plans first):
 
@@ -1306,6 +1436,9 @@ Write (`network.edit`, plans first):
 | POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |
 | POST | `/jobs` | `{ action, ..., planHash }` → job |
 | POST | `/jobs/:id/cancel`, `/jobs/:id/rollback` | |
+| POST | `/jobs/:id/finalize` | `{ servers?: [ids] }` confirm the job and delete its rollback files (see Finalizing jobs) |
+| PUT | `/temporary/:serverId` | `TemporaryUpdate` (`network.servers.create`, see Temporary servers) |
+| POST | `/temporary/:serverId/cancel`, `/resume`, `/teardown` | see Temporary servers (`network.servers.create`) |
 | PUT | `/files/:serverId?path=` | `{ raw }` or `{ patches, format? }` |
 | POST | `/artifacts` | multipart jar upload → `{ sha256, kind, descriptor }` |
 | POST | `/declarative/plan`, `/declarative/apply` | `{ yaml, planHash?, skipFiles? }` |
@@ -1320,6 +1453,77 @@ Job statuses: `pending`, `running`, `success`, `partial`, `failed`,
 `cancelled`, `interrupted` (the panel restarted mid-job); step statuses add
 `skipped` and `rolled-back`. `POST /jobs/:id/rollback` takes `{ steps?: [ids] }`.
 `GET /jobs?limit=&active=true` lists without logs, `GET /jobs/:id` includes them.
+Jobs also carry `rollbackAvailable` (any step can still be rolled back) and
+`finalizedAt`; steps carry `rollbackAvailable` and, in `GET /jobs/:id`,
+`rollbackFiles` (see Finalizing jobs).
+
+### Finalizing jobs ("looks good")
+
+Steps that replace files keep the old ones for a rollback under
+`.fugu/previous/<run>/…` (software upgrades: the old jar; plugin changes:
+the old plugin jar; config apply: the old config). After checking that a job
+worked, `POST /api/network/jobs/:id/finalize` (`network.edit`) with
+`{ "servers": ["a1b2"] }` (only those servers) or an empty body (all)
+deletes those files through the daemon's file API and drops the steps'
+rollback. Only the paths a step recorded in its own undo data and only below
+`.fugu/previous/<run>/` are deleted; run folders are removed when they end up
+empty. Steps without files (access, spin-up registration) just lose their
+rollback. Answer:
+
+```jsonc
+{ "job": { /* JobView with logs */ "finalizedAt": "2026-12-17T10:00:00Z", "rollbackAvailable": false },
+  "servers": [ { "serverId": "a1b2", "deleted": [".fugu/previous/20261217-093000/paper.jar"] },
+               { "serverId": "c3d4", "deleted": [], "error": "…: permission denied" } ] }
+```
+
+A server whose files could not be deleted keeps its rollback (`error`
+set). `finalizedAt` is set once no step of the job can be rolled back; a
+rollback afterwards answers `409 ErrNetworkNothingToUndo`. Finalizing a
+running job answers `409 ErrNetworkJobRunning`, an unknown server in
+`servers` `400`. In the step log the finalize appears as `--- finalized`
+with the deleted files.
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| `rollbackAvailable` | job | some step can still be rolled back (job finished) |
+| `finalizedAt` | job | when the job was finalized (absent: not yet, or only partly) |
+| `rollbackAvailable` | step | succeeded and still has its rollback |
+| `rollbackFiles` | step (detail only) | files finalize would delete |
+| `canUndo` | step | unchanged: the step has undo data |
+
+### Audit log
+
+Every network mutation is recorded in the panel's audit log (`GET
+/api/audit`, settings page) after it succeeded, with the user (or OAuth2
+client) as actor. Automatic actions are system actions. Details hold a few
+safe request and response fields; secret values, file contents and YAML are
+never recorded. The audit page's action filter lists actions from the log,
+so the `network.*` family shows up there by itself.
+
+| Action | Target | Details |
+| --- | --- | --- |
+| `network.job.start` | `network.job` id | `action`, `summary`, `planHash` (any action without its own entry) |
+| `network.server.spinup` | `network.job` id | `name`, `node`, `port`, `blueprintId`, `temporary`, `proxies`, `groups` (`POST /servers` or a `spinup` job) |
+| `network.server.teardown` | `network.job` id | `action`, `summary` (a `teardown` job) |
+| `network.access.change` | `network.job` id | `action`, `summary` (an `access-apply` job) |
+| `network.job.cancel`, `network.job.rollback`, `network.job.finalize` | `network.job` id | rollback: `steps`, `status`; finalize: `servers`, `deletedFiles`, `failedServers`, `finalizedAt` |
+| `network.temporary.update`, `.cancel`, `.resume` | `server` id | request fields, `before` and `after` state |
+| `network.temporary.teardown` | `server` id | manual: `jobId`; automatic (system): `automatic`, `reason`, `summary`, `jobId` |
+| `network.member.update` | `server` id | changed fields |
+| `network.members.refresh` | `network` | `servers` |
+| `network.exclude.add` / `network.exclude.remove` | `server` id(s) | `servers` |
+| `network.group.create` / `.update` / `.delete` | `network.group` name | `display`, `servers`, `match` |
+| `network.blueprint.create` / `.update` / `.delete` / `.import` | `network.blueprint` id | `name`, `display`; import: `server`, `files`, `plugins` |
+| `network.configset.create` / `.update` / `.delete` | `network.configset` id | `name` |
+| `network.file.update` | `server` id | `path` |
+| `network.secret.set` / `.delete` | `network.secret` name | none (never the value) |
+| `network.artifact.upload` / `.delete` | `network.artifact` sha256 | `fileName`, `version`, `source` |
+| `network.node.addresses` | `node` id | `addresses` |
+| `network.declarative.apply` | `network` | `planHash`, `skipFiles` |
+| `network.autoupdate.run` | `network.job` id | system: `automatic`, `jobId`, `summary` (or `error`) |
+
+Settings changes of `panel.network.*` keys are recorded as
+`settings.update` by the settings API.
 While `panel.network.enable` is off every route except `/status` answers
 `409 ErrNetworkDisabled`. `GET /declarative` answers YAML text;
 `/declarative/plan` and `/declarative/apply` take `{ yaml, planHash?, skipFiles? }`.
