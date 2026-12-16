@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
+  matchVersion,
+  versionLines,
   pluginRow,
   inventoryGroups,
   resolve,
@@ -150,4 +152,61 @@ it('shows shared backends under each proxy and preserves unassigned rows', () =>
     ['eu', [shared]],
     ['', [{}]]
   ])
+})
+
+it.each([
+  ['26.2', '26.2', true],
+  ['26.2', '26.2.1', true],
+  ['26.2', '26.20', false],
+  ['26.2', '26.3', false],
+  ['26', '26.3.1', true],
+  ['1.21', '1.21.4', true],
+  ['1.21.4', '1.21.4', true],
+  ['1.21.4', '1.21.40', false],
+  ['1.21.x', '1.21.11', true],
+  ['1.21.*', '1.20.1', false],
+  ['26.0+', '26.0', true],
+  ['26.0+', '26.3', true],
+  ['26.0+', '1.21.4', false],
+  ['26.0+', '26.1-rc1', true],
+  ['>=26.0', '26.2', true],
+  ['>=26.0', '1.21.11', false],
+  ['>=26.0', '26.1-snapshot-2', true],
+  ['>=1.21, <26', '1.21.4', true],
+  ['>=1.21, <26', '26.1', false],
+  ['<26.2', '26.1.3', true],
+  ['!=26.2', '26.3', true],
+  ['26.0 - 26.2', '26.2.3', true],
+  ['26.0 - 26.2', '26.3', false],
+  ['26.0 - 26.2', '25.9', false],
+  ['26.0 - 26.2', '26.1', true],
+  [' 26.2 ', '26.2.1', true],
+  ['26.0+', '', false],
+  ['>=1', '', false],
+  ['26.2', 'b3eebddf', false],
+  ['latest', '26.2', false],
+  ['>=foo', '26.2', false],
+  ['', '26.2', false]
+])('matches %s against %s', (expr, version, expected) => {
+  expect(matchVersion(expr, version)).toBe(expected)
+})
+
+it('groups patches by software and intersects version alternatives with explicit targets', () => {
+  const rows = ['26.2', '26.2.1', '1.21.4', '26.3', ''].map((version, i) => ({
+    serverId: String(i),
+    software: i === 3 ? 'fabric' : 'paper',
+    version,
+    name: 'test'
+  }))
+  expect(versionLines(rows)[0].lines).toEqual([
+    ['1.21', 1],
+    ['26.2', 2]
+  ])
+  expect(resolve(rows, { match: { version: ['26.0+'] } })).toEqual(['0', '1', '3'])
+  expect(
+    resolve(rows, {
+      servers: ['1', '2', '3'],
+      match: { software: ['paper'], version: ['26.2', '1.21.x'] }
+    })
+  ).toEqual(['1', '2'])
 })
