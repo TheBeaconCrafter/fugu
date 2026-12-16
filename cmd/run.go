@@ -165,7 +165,8 @@ func internalRun() (terminate chan bool, success bool) {
 	web.RegisterRoutes(router)
 
 	webService = &http.Server{
-		Handler: router,
+		// Fugu: gzip for panel API responses (web/compress.go)
+		Handler: web.CompressResponses(router),
 		Addr:    config.WebHost.Value(),
 	}
 
