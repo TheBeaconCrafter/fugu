@@ -65,6 +65,26 @@ func createNetworkTables(db *gorm.DB) error {
 	return nil
 }
 
+// addResticColumns adds the restic profile and run columns that databases created before them lack. New
+// databases already have them (createNetworkTables creates the tables from the current models).
+func addResticColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, t := range []struct {
+		model  interface{}
+		fields []string
+	}{{&models.ResticProfile{}, models.ResticProfileColumns}, {&models.ResticRun{}, models.ResticRunColumns}} {
+		for _, f := range t.fields {
+			if m.HasColumn(t.model, f) {
+				continue
+			}
+			if err := m.AddColumn(t.model, f); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Models returns the models whose tables Upgrade creates, in declaration order.
 func Models() []interface{} {
 	result := append([]interface{}{}, dbObjects...)
@@ -593,6 +613,11 @@ var migrations = [][]*gormigrate.Migration{
 			// Fugu 0.2.0: Minecraft network screen and restic backups (docs/features/network.md)
 			ID:      "fugu-network-20261216-tables",
 			Migrate: createNetworkTables,
+		},
+		{
+			// Fugu 0.2.0: restic schedule, retention, allowed roots, flags and run results
+			ID:      "fugu-restic-20261216-profile-columns",
+			Migrate: addResticColumns,
 		},
 	},
 }
