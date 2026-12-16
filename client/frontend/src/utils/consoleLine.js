@@ -1,4 +1,12 @@
-import { escapeHtml } from './markdownLazy'
+// Runs inside the console web worker: keep this file free of imports (markdownLazy pulls in vue).
+function escapeHtml(text) {
+  return String(text ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
 
 export function handleCarriageReturn(line) {
   if (line.indexOf('\r') !== -1) {
