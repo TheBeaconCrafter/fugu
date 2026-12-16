@@ -177,7 +177,8 @@ provide('network', {
   <div class="page network">
     <div v-if="page !== 'beaconlabs'" class="page-header">
       <div class="page-heading">
-        <h1 class="page-title">{{ l(page) }}</h1>
+        <h1 class="page-title">{{ l(page === 'software' ? 'upgradeTitle' : page) }}</h1>
+        <p v-if="featureFlags.network && page !== 'overview'" class="page-guide">{{ l('guide.' + page) }}</p>
       </div>
       <details v-if="jobs.some(active) && !dismissed" class="tray">
         <summary>{{ l('jobs') }} · {{ jobs.filter(active).length }}</summary>
@@ -216,7 +217,7 @@ provide('network', {
             </tr>
           </tbody>
         </table>
-        <p v-if="!jobs.length">{{ l('empty') }}</p>
+        <p v-if="!jobs.length">{{ l('noJobs') }}</p>
       </div>
       <component
         :is="

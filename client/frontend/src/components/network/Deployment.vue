@@ -210,7 +210,7 @@ function submit() {
         </tr>
       </tbody>
     </table>
-    <p v-if="!plugins.length">{{ l('empty') }}</p>
+    <p v-if="!plugins.length">{{ l('noPlugins') }}</p>
   </div>
   <div v-else class="grid proxies">
     <article v-for="(members, type) in types" :key="type" class="box">
@@ -325,16 +325,18 @@ function submit() {
             ...builds.map((v) => ({ value: v.build || v.id || v, label: v.build || v.id || v }))
           ]"
       /></label>
-      <div v-if="!spin" class="file-pick">
-        <span>{{ l('upload') }}</span>
-        <input ref="jarInput" type="file" accept=".jar" @change="upload($event.target.files[0]); $event.target.value = ''" />
-        <div class="jar-row">
-          <Btn type="button" :disabled="progress != null" @click="jarInput.click()">{{ l('chooseJar') }}</Btn>
-          <progress v-if="progress != null" :value="progress" max="100" />
-          <small v-else-if="artifact" :title="artifact">{{ artifact.slice(0, 12) }}</small>
-          <button v-if="artifact" type="button" class="link" @click="artifact = ''">{{ l('clear') }}</button>
+      <details v-if="!spin" class="jar-upload">
+        <summary>{{ l('upload') }} {{ artifact ? '· ' + artifact.slice(0, 8) : '' }}</summary>
+        <div class="file-pick">
+          <input ref="jarInput" type="file" accept=".jar" @change="upload($event.target.files[0]); $event.target.value = ''" />
+          <div class="jar-row">
+            <Btn type="button" :disabled="progress != null" @click="jarInput.click()">{{ l('chooseJar') }}</Btn>
+            <progress v-if="progress != null" :value="progress" max="100" />
+            <small v-else-if="artifact" :title="artifact">{{ artifact.slice(0, 12) }}</small>
+            <button v-if="artifact" type="button" class="link" @click="artifact = ''">{{ l('clear') }}</button>
+          </div>
         </div>
-      </div>
+      </details>
     </div>
     <template v-if="spin">
       <div class="box bar fields">

@@ -164,7 +164,7 @@ function render(id) {
   </template>
   <template v-else-if="page === 'backups'">
     <SelectorPicker v-if="edit" v-model="ids" />
-    <Btn v-if="edit" :disabled="!ids.length" @click="plan('backup', { selector: { servers: ids } })"
+    <Btn v-if="edit" color="primary" :disabled="!ids.length" @click="plan('backup', { selector: { servers: ids } })"
       >{{ l('backup') }} · {{ ids.length }}</Btn
     >
     <ResticProfiles v-if="has('backups.restic')" />
@@ -196,9 +196,9 @@ function render(id) {
   <template v-else>
     <SelectorPicker v-if="!blueprint" v-model="ids" />
     <div class="bar">
-      <Btn v-if="edit" color="primary" @click="open()">{{ l(blueprint ? 'newBlueprint' : 'newConfig') }}</Btn>
+      <Btn v-if="edit && !draft" color="primary" @click="open()">{{ l(blueprint ? 'newBlueprint' : 'newConfig') }}</Btn>
       <label v-if="!blueprint"
-        >{{ l('files')
+        >{{ l('keyFiles')
         }}<Dropdown
           :model-value="member?.serverId"
           :options="[{ value: '', label: '—' }, ...rows.map((r) => ({ value: r.serverId, label: r.name }))]"
@@ -228,7 +228,7 @@ function render(id) {
         </div>
       </article>
     </div>
-    <p v-if="!items.length && !draft">{{ l('empty') }}</p>
+    <p v-if="!items.length && !draft">{{ l(blueprint ? 'noBlueprints' : 'noConfigs') }}</p>
     <section v-for="s in rendered" :key="s.serverId" class="box">
       <h3>{{ name(s.serverId) }}</h3>
       <div v-for="f in s.files" :key="f.path">
@@ -252,7 +252,8 @@ function render(id) {
           "
           >{{ l('import') }}</Btn
         >
-        <Btn v-if="edit" :disabled="!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(draft.name)" @click="save">{{
+        <Btn @click="draft = null">{{ l(edit ? 'cancel' : 'close') }}</Btn>
+        <Btn v-if="edit" color="primary" :disabled="!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(draft.name)" @click="save">{{
           l('review')
         }}</Btn>
       </div>

@@ -4,8 +4,8 @@ import SoftwareIcon from './SoftwareIcon.vue'
 import { computed, inject, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import Btn from '@/components/ui/Btn.vue'
-import Icon from '@/components/ui/Icon.vue'
-import { inventoryGroups, pages, filterRows, split, accessRequest } from '@/utils/network'
+import { warningGroups, warningTitle } from '@/utils/networkWarnings'
+import { inventoryGroups, filterRows, split, accessRequest } from '@/utils/network'
 import MemberDrawer from './MemberDrawer.vue'
 const props = defineProps({ page: { type: String, required: true } })
 const { overview, rows, l, net, run, plan, edit, has, name, preview } = inject('network')
@@ -86,68 +86,53 @@ onMounted(() => {
 </script>
 <template>
   <template v-if="page === 'overview'">
-    <div class="grid">
-      <div v-for="k in ['proxies', 'servers', 'running', 'groups']" :key="k" class="box metric">
-        <span
-          ><Icon
-            :name="
-              {
-                running: pages.overview,
-                proxies: pages.servers,
-                servers: pages.servers,
-                groups: pages.blueprints
-              }[k]
-            "
-          />
-          {{ l(k) }}</span
-        ><strong>{{
-          k === 'servers'
-            ? rows.length
-            : k === 'running'
-              ? rows.filter((r) => r.running).length
-              : overview[k]?.length || 0
-        }}</strong>
-      </div>
+    <div class="bar totals">
+      <span>{{ rows.length }} {{ l('servers') }}</span>
+      <span>{{ rows.filter((r) => r.running).length }} {{ l('running') }}</span>
+      <span v-if="overview.groups?.length">{{ overview.groups.length }} {{ l('groups') }}</span>
+      <router-link class="link" to="/network/servers">{{ l('viewServers') }}</router-link>
     </div>
-    <h2>{{ l('proxies') }}</h2>
-    <div class="grid proxies">
+    <h2>{{ l('proxies') }} ({{ overview.proxies?.length || 0 }})</h2>
+    <p v-if="!overview.proxies?.length">{{ l('noProxies') }}</p>
+    <div class="grid proxies proxy-list">
       <article v-for="p in overview.proxies" :key="p.serverId" class="box">
-        <h3>
-          <SoftwareIcon :software="p.software" :version="p.version" :size="28" />
-          <i :class="{ up: p.running }" />{{ p.name }}
-        </h3>
-        <p>{{ p.software }} {{ p.version }} · {{ p.publicHostname || p.proxyId }}</p>
         <div class="bar">
+          <h3>
+            <SoftwareIcon :software="p.software" :version="p.version" :size="28" />
+            <i :class="{ up: p.running }" />{{ p.name }}
+          </h3>
           <span
             >{{ p.players ?? '—'
             }}<template v-if="members.get(p.serverId)?.maxPlayers">
               / {{ members.get(p.serverId).maxPlayers }}</template
             >
             {{ l('players') }}</span
-          ><span>{{ p.servers?.length || 0 }} {{ l('servers') }}</span>
-        </div>
-        <progress
-          v-if="p.players != null && members.get(p.serverId)?.maxPlayers"
-          class="capacity"
-          :aria-label="l('players')"
-          :value="p.players"
-          :max="members.get(p.serverId).maxPlayers"
-        />
-        <div class="chips">
-          <component
-            :is="members.has(e.serverId) ? 'button' : 'span'"
-            v-for="e in p.servers"
-            :key="e.name"
-            class="chip"
-            :title="e.name + ' · ' + e.address"
-            @click="member = members.get(e.serverId)"
-            ><i :class="{ up: members.get(e.serverId)?.running }" /><SoftwareIcon
-              :size="15"
-              :software="members.get(e.serverId)?.software"
-              :version="members.get(e.serverId)?.version"
-            /><span class="truncate">{{ e.name }}</span></component
           >
         </div>
+        <p>{{ p.software }} {{ p.version }} · {{ p.publicHostname || p.proxyId }}</p>
+        <details v-if="p.servers?.length">
+          <summary>
+            {{ $t('network.serverCount', p.servers.length) }} ·
+            {{ p.servers.filter((e) => members.get(e.serverId)?.running).length }}
+            {{ l('running') }}
+          </summary>
+          <div class="chips">
+            <component
+              :is="members.has(e.serverId) ? 'button' : 'span'"
+              v-for="e in p.servers"
+              :key="e.name"
+              class="chip"
+              :title="e.name + ' · ' + e.address"
+              @click="member = members.get(e.serverId)"
+              ><i :class="{ up: members.get(e.serverId)?.running }" /><SoftwareIcon
+                :size="15"
+                :software="members.get(e.serverId)?.software"
+                :version="members.get(e.serverId)?.version"
+              /><span class="truncate">{{ e.name }}</span></component
+            >
+          </div>
+        </details>
+        <span v-else>{{ $t('network.serverCount', 0) }}</span>
         <small v-if="p.beaconlabs">BeaconLabs {{ p.beaconlabs.version }} · {{ p.proxyId }}</small>
         <p v-if="p.error">{{ p.error }}</p>
       </article>
@@ -155,31 +140,35 @@ onMounted(() => {
     <h2>{{ l('warnings') }}</h2>
     <div class="box">
       <p v-if="!overview.warnings?.length">{{ l('clearWarnings') }}</p>
-      <div v-for="(w, i) in overview.warnings" :key="i" class="step bar">
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 20 20"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          :style="{ color: 'var(--' + w.severity + ')' }"
-          :aria-label="w.severity"
-        >
-          <circle cx="10" cy="10" r="8" />
-          <path d="M10 5v6m0 2v2" /></svg
-        >{{ w.message }}
-        <button v-for="id in w.servers" :key="id" class="chip" @click="member = members.get(id)">
-          <SoftwareIcon :size="15" :software="members.get(id)?.software" />{{ name(id) }}
-        </button>
-      </div>
+      <section v-for="issueGroup in warningGroups(overview.warnings)" :key="issueGroup.key" class="issues">
+        <h3>{{ l('issues.' + issueGroup.key) }}</h3>
+        <details v-for="(w, i) in issueGroup.items" :key="w.message + i">
+          <summary>
+            <span class="issue-text" :title="w.message">{{ warningTitle(w) }}</span>
+            <span>{{ $t('network.serverCount', w.servers?.length || 0) }}</span>
+          </summary>
+          <p>{{ w.message }}</p>
+          <div class="chips">
+            <component
+              :is="members.has(id) ? 'button' : 'span'"
+              v-for="id in w.servers"
+              :key="id"
+              class="chip"
+              @click="member = members.get(id)"
+              >{{ name(id) }}</component
+            >
+          </div>
+        </details>
+      </section>
     </div>
   </template>
   <div v-else-if="page === 'access'" class="box scroll">
     <table class="rules">
       <thead>
         <tr>
-          <th v-for="k in ['proxyName', 'rule', 'permission', 'luck', 'proxies']" :key="k">{{ l(k) }}</th>
+          <th v-for="k in ['proxyName', 'rule', 'permission', 'luck', 'proxies']" :key="k">
+            {{ l(k) }}
+          </th>
           <th />
         </tr>
       </thead>
@@ -191,10 +180,17 @@ onMounted(() => {
               v-model="r.rule"
               :disabled="!edit"
               :aria-label="l('rule')"
-              :options="['default', 'open', 'permission'].map((v) => ({ value: v, label: l(v) }))"
+              :options="
+                ['default', 'open', 'permission'].map((v) => ({
+                  value: v,
+                  label: l(v)
+                }))
+              "
             />
           </td>
-          <td><input v-model="r.permission" :disabled="!edit" :aria-label="l('permission')" /></td>
+          <td>
+            <input v-model="r.permission" :disabled="!edit" :aria-label="l('permission')" />
+          </td>
           <td>
             <input
               :value="r.groups?.join(', ')"
@@ -210,7 +206,7 @@ onMounted(() => {
         </tr>
       </tbody>
     </table>
-    <p v-if="!rules.length">{{ l('empty') }}</p>
+    <p v-if="!rules.length">{{ l('noRules') }}</p>
   </div>
   <template v-else>
     <div class="bar filters">
@@ -246,7 +242,8 @@ onMounted(() => {
       <span>{{ filtered.length }} / {{ rows.length }}</span>
     </div>
     <div v-if="edit && selected.length" class="bar box bulk">
-      <button class="link" @click="selected = []">{{ l('clear') }}</button> {{ selected.length }}
+      <button class="link" @click="selected = []">{{ l('clear') }}</button>
+      {{ selected.length }}
       {{ l('selected') }}
       <Dropdown
         v-model="action"
@@ -267,7 +264,9 @@ onMounted(() => {
         }"
         >{{ l('continue') }}</router-link
       >
-      <Btn v-else :disabled="action === 'addGroup' && !group" @click="bulk">{{ l('review') }}</Btn>
+      <Btn v-else color="primary" :disabled="action === 'addGroup' && !group" @click="bulk">{{
+        l('review')
+      }}</Btn>
     </div>
     <div class="box scroll">
       <table class="inventory">
@@ -282,7 +281,16 @@ onMounted(() => {
               />
             </th>
             <th
-              v-for="k in ['name', 'proxyName', 'software', 'version', 'players', 'nodeName', 'port', 'groups']"
+              v-for="k in [
+                'name',
+                'proxyName',
+                'software',
+                'version',
+                'players',
+                'nodeName',
+                'port',
+                'groups'
+              ]"
               :key="k"
               :class="{ num: ['players', 'port'].includes(k) }"
             >
@@ -309,7 +317,8 @@ onMounted(() => {
                 @click="collapsed.has(key) ? collapsed.delete(key) : collapsed.add(key)"
               >
                 {{ collapsed.has(key) ? '▸' : '▾' }}
-                {{ key ? (grouping === 'groups' ? key : name(key)) : l('unassigned') }} · {{ list.length }}
+                {{ key ? (grouping === 'groups' ? key : name(key)) : l('unassigned') }}
+                · {{ list.length }}
               </button>
             </th>
           </tr>
@@ -327,9 +336,13 @@ onMounted(() => {
               <small v-if="r.temporaryUntil" class="chip">{{ remaining(r) }} {{ l('minutes') }}</small>
             </td>
             <td>
-              {{ r.proxyName }} <span v-for="id in r.onProxies" :key="id" class="chip">{{ name(id) }}</span>
+              {{ r.proxyName }}
+              <span v-for="id in r.onProxies" :key="id" class="chip">{{ name(id) }}</span>
             </td>
-            <td><SoftwareIcon :software="r.software" :version="r.version" /> {{ r.software }}</td>
+            <td>
+              <SoftwareIcon :software="r.software" :version="r.version" />
+              {{ r.software }}
+            </td>
             <td>
               <span
                 :class="{ mixed: mixed.has(r.software) }"
@@ -349,7 +362,7 @@ onMounted(() => {
           </tr>
         </tbody>
       </table>
-      <p v-if="!filtered.length">{{ l('empty') }}</p>
+      <p v-if="!filtered.length">{{ l('noMatches') }}</p>
     </div>
   </template>
   <MemberDrawer v-if="member" :member="member" @close="member = null" />
