@@ -340,7 +340,7 @@ html[dir="rtl"] .power-menu-list {
       flex: 0 0 auto;
       border-bottom-width: 2px;
       border-bottom-color: transparent;
-      margin-bottom: -1px;
+      margin-bottom: 0;
       padding: var(--space-2) var(--space-3);
       &.has-icon {
         flex-direction: row;
