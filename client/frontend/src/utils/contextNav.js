@@ -16,6 +16,7 @@ export function normalizeSidebarMode(value) {
 
 // 'server' | 'account' | 'main'
 export function sidebarContextFor(route, mode) {
+  if (route?.name === 'Network') return 'network'
   if (normalizeSidebarMode(mode) !== 'contextual' || !route) return 'main'
   if (route.name === 'ServerView') return 'server'
   if (route.name === 'Self') return 'account'

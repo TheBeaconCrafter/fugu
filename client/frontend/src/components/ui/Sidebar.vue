@@ -8,6 +8,7 @@ import BrandMark from '@/components/ui/BrandMark.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { filterNavRoutes, groupNavRoutes, isNavActive, navLabelKey } from '@/utils/shell'
 import { accountSections, activeSectionId, groupAccountSections, serverSections } from '@/utils/contextNav'
+import { pages, visiblePages } from '@/utils/network'
 import { isFeatureVisible } from '@/utils/beaconlabs'
 import { featureFlags, refreshFeatureFlags } from '@/plugins/featureFlags'
 
@@ -36,7 +37,7 @@ const router = useRouter()
 const route = useRoute()
 const navRoutes = filterNavRoutes(router.getRoutes(), api.auth.isLoggedIn(), s => api.auth.hasScope(s))
 // optional pages (meta.feature) appear once their flag is known to be on
-const groups = computed(() => groupNavRoutes(navRoutes.filter(r => isFeatureVisible(r.meta, featureFlags))))
+const groups = computed(() => groupNavRoutes(navRoutes.filter(r => !(featureFlags.network && r.name === 'BeaconLabs') && isFeatureVisible(r.meta, featureFlags))))
 onMounted(() => refreshFeatureFlags(api))
 const brandName = computed(() => config.branding.isDefault ? undefined : config.branding.name)
 const content = ref(null)
@@ -113,7 +114,21 @@ function label(r) {
     </div>
     <div ref="content" class="sidebar-content-wrapper">
       <transition name="sidebar-swap" mode="out-in" @after-enter="onSwapped">
-        <div v-if="context === 'server'" key="server" tabindex="-1" class="sidebar-content-top sidebar-context">
+        <div v-if="context === 'network'" key="network" class="sidebar-content-top sidebar-context">
+          <router-link to="/servers" class="sidebar-back" :title="t('network.overview')">
+            <icon name="arrow-back" /><span class="sidebar-back-label">{{ t('network.overview') }}</span>
+          </router-link>
+          <div class="sidebar-server-name truncate">{{ t('network.title') }}</div>
+          <list>
+            <list-item
+v-for="id in visiblePages(featureFlags, s => api.auth.hasScope(s))" :key="id"
+              :to="'/network/' + id" :title="t('network.' + id)" :class="{ 'nav-active': (route.params.section || 'overview') === id }">
+              <list-item-icon :icon="pages[id]" />
+              <list-item-content v-text="t('network.' + id)" />
+            </list-item>
+          </list>
+        </div>
+        <div v-else-if="context === 'server'" key="server" tabindex="-1" class="sidebar-content-top sidebar-context">
           <router-link :to="{ name: 'ServerList' }" class="sidebar-back" :title="mini ? t('servers.Servers') : undefined">
             <icon name="arrow-back" />
             <span class="sidebar-back-label" v-text="t('servers.Servers')" />
