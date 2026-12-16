@@ -15,6 +15,7 @@ const ids = ref(split(useRoute().query.servers || '')),
   picker = ref(0)
 const filter = ref({})
 const backup = ref(false)
+const jarInput = ref()
 const types = computed(() => Object.groupBy(rows.value, (r) => r.software))
 const form = ref({
   name: '',
@@ -324,16 +325,16 @@ function submit() {
             ...builds.map((v) => ({ value: v.build || v.id || v, label: v.build || v.id || v }))
           ]"
       /></label>
-      <label v-if="!spin"
-        >{{ l('upload') }}<input type="file" accept=".jar" @change="upload($event.target.files[0])"
-      /></label>
-      <progress v-if="progress != null" :value="progress" max="100" /><button
-        v-if="artifact"
-        class="link"
-        @click="artifact = ''"
-      >
-        {{ l('clear') }} · {{ artifact.slice(0, 10) }}
-      </button>
+      <div v-if="!spin" class="file-pick">
+        <span>{{ l('upload') }}</span>
+        <input ref="jarInput" type="file" accept=".jar" @change="upload($event.target.files[0]); $event.target.value = ''" />
+        <div class="jar-row">
+          <Btn type="button" :disabled="progress != null" @click="jarInput.click()">{{ l('chooseJar') }}</Btn>
+          <progress v-if="progress != null" :value="progress" max="100" />
+          <small v-else-if="artifact" :title="artifact">{{ artifact.slice(0, 12) }}</small>
+          <button v-if="artifact" type="button" class="link" @click="artifact = ''">{{ l('clear') }}</button>
+        </div>
+      </div>
     </div>
     <template v-if="spin">
       <div class="box bar fields">
@@ -364,7 +365,7 @@ function submit() {
       <p v-if="form.name">{{ l('join') }} · {{ form.name }}</p></template
     >
     <Toggle v-if="!spin && !plugin" v-model="backup" :label="l('backupFirst')" :hint="l('backupHint')" />
-    <div class="bar">
+    <div class="submit-row">
       <label v-if="!spin"
         >{{ l('policy')
         }}<Dropdown

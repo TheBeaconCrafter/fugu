@@ -68,8 +68,9 @@ watch(
       <label><input v-model="later" type="checkbox" />{{ l('andLater') }}</label>
       <button class="link" type="button" @click="clear">{{ l('clear') }}</button>
     </div>
-    <div v-for="item in lines" :key="item.software" class="bar version-lines">
+    <div v-for="item in lines" :key="item.software" class="version-lines">
       <span><SoftwareIcon :software="item.software" :size="16" /> {{ item.software }}</span>
+      <div class="version-chips">
       <button
         v-for="[value, count] in item.lines"
         :key="value"
@@ -84,6 +85,7 @@ watch(
             : count
         }})
       </button>
+      </div>
     </div>
     <p aria-live="polite" class="target-names">
       {{ l('targets') }} ({{ resolved.length }}) ·
