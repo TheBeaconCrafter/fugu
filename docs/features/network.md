@@ -123,6 +123,17 @@ changing anything. Every write action has a plan endpoint the UI shows first.
 
 ## Detection
 
+The network pages (overview, members, groups, plugin matrix) read a shared
+inventory snapshot (`network/inventory_cache.go`): a build younger than 15 s
+is served as is, an older one (up to 10 min) is served while a new build runs
+in the background, and only an older or missing one is waited for.
+Concurrent requests share one build. `GET /api/network` adds `detectedAt`
+and `refreshing`; while `refreshing` is true the screen loads the overview
+again every 3 s. Job steps, rollbacks, member and group changes, key file
+writes and server create/edit/delete/rename invalidate the snapshot, so they
+show at once. The panel warms the snapshot 15 s after start. Jobs and plans
+still build a fresh inventory.
+
 Per member, cached (invalidated by file size/mtime and on job completion):
 
 1. Run command and jar name from the server definition (`-jar <file>`, the
