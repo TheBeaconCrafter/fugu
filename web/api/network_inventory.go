@@ -62,6 +62,8 @@ func netOverview(c *gin.Context) {
 		return
 	}
 	o := overviewOf(snap.Inventory, jobs)
+	// teardown changes and empty counters show at once, without a new detection
+	o.Members = network.OverlayTemporary(netEnv(c), o.Members)
 	builtAt := snap.BuiltAt.UTC()
 	o.DetectedAt = &builtAt
 	o.Refreshing = snap.Refreshing
@@ -90,6 +92,7 @@ func netGetMember(c *gin.Context) {
 		response.HandleError(c, pufferpanel.ErrServerNotFound, http.StatusNotFound)
 		return
 	}
+	d.Member = network.OverlayTemporary(netEnv(c), []network.MemberView{d.Member})[0]
 	c.JSON(http.StatusOK, d)
 }
 
