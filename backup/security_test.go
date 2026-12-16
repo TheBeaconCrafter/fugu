@@ -106,6 +106,34 @@ func TestSymlinkChainEscapeRejected(t *testing.T) {
 	}
 }
 
+// TestDanglingSymlinkChainEscapeRejected: an intermediate symlink resets depth to the
+// component root, and the following ".." segments escape to a non-existent path outside
+// the target. Lexical path.Join would collapse the path to stay inside, so checkLinkInside
+// must expand intermediate symlinks even for dangling targets.
+func TestDanglingSymlinkChainEscapeRejected(t *testing.T) {
+	base := t.TempDir()
+	target := filepath.Join(base, "target")
+	archive := filepath.Join(base, "evil-dangling.tar.gz")
+	craftArchive(t, archive, genericDir(target), []tarEntry{
+		{Name: "path0/", Type: tar.TypeDir},
+		{Name: "path0/a/", Type: tar.TypeDir},
+		{Name: "path0/a/b/", Type: tar.TypeDir},
+		{Name: "path0/a/b/c/", Type: tar.TypeDir},
+		{Name: "path0/a/b/c/up", Type: tar.TypeSymlink, Link: "../../.."},
+		{Name: "path0/escape", Type: tar.TypeSymlink, Link: "a/b/c/up/../../../nonexistent-outside"},
+	}, nil)
+	if _, err := Verify(archive); err != nil {
+		t.Fatalf("archive is lexically valid, verify should pass: %v", err)
+	}
+	_, err := Restore(RestoreOptions{Archive: archive})
+	if !errors.Is(err, ErrUnsafePath) {
+		t.Fatalf("expected ErrUnsafePath for dangling symlink chain escape, got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(target, "escape")); !os.IsNotExist(err) {
+		t.Fatal("escaping dangling link left in place")
+	}
+}
+
 // TestWriteThroughSymlinkStaysInside: a file entry below a symlinked directory must never
 // be written outside the target, even if the symlink in the target pre-exists.
 func TestWriteThroughPreexistingSymlinkBlocked(t *testing.T) {

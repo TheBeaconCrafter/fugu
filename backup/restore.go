@@ -1044,6 +1044,9 @@ func extract(src restoreSource, plan *RestorePlan, opts *RestoreOptions, warn fu
 		if !trusted && typ != exp.Type {
 			return invalid("entry %s type changed since verification", name)
 		}
+		if t.Component.Kind == TypeFile && typ != TypeFile {
+			return invalid("file component %s cannot contain %s entry %s", t.Component.Name, typ, name)
+		}
 		switch typ {
 		case TypeDir:
 			if relPath != "." {
@@ -1181,16 +1184,60 @@ func checkLinkInside(l createdLink) error {
 	if err != nil {
 		return err
 	}
-	resolved, err := filepath.EvalSymlinks(l.full)
+	parent, err := filepath.EvalSymlinks(filepath.Dir(l.full))
 	if err != nil {
-		// dangling link: check the lexical target from the real parent directory
-		parent, perr := filepath.EvalSymlinks(filepath.Dir(l.full))
-		if perr != nil {
-			return perr
-		}
-		resolved = filepath.Join(parent, filepath.FromSlash(l.link))
+		return err
 	}
-	if _, ok := within(rootReal, resolved); !ok {
+	if _, ok := within(rootReal, parent); !ok {
+		return fmt.Errorf("%w: symlink %s parent resolves outside of %s", ErrUnsafePath, l.full, l.compRoot)
+	}
+	if filepath.IsAbs(l.link) || strings.HasPrefix(l.link, "\\") {
+		return fmt.Errorf("%w: absolute symlink %s -> %s", ErrUnsafePath, l.full, l.link)
+	}
+
+	// Walk the link target component-by-component, expanding intermediate symlinks on disk
+	// even when the final target does not exist (dangling link chains).
+	const maxSymlinkHops = 40
+	cur := parent
+	queue := strings.Split(filepath.ToSlash(l.link), "/")
+	hops := 0
+	for len(queue) > 0 {
+		seg := queue[0]
+		queue = queue[1:]
+		if seg == "" || seg == "." {
+			continue
+		}
+		if seg == ".." {
+			if cur == rootReal {
+				return fmt.Errorf("%w: symlink %s resolves outside of %s", ErrUnsafePath, l.full, l.compRoot)
+			}
+			cur = filepath.Dir(cur)
+			if _, ok := within(rootReal, cur); !ok {
+				return fmt.Errorf("%w: symlink %s resolves outside of %s", ErrUnsafePath, l.full, l.compRoot)
+			}
+			continue
+		}
+		next := filepath.Join(cur, seg)
+		fi, lerr := os.Lstat(next)
+		if lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			hops++
+			if hops > maxSymlinkHops {
+				return fmt.Errorf("%w: symlink loop at %s", ErrUnsafePath, l.full)
+			}
+			target, rerr := os.Readlink(next)
+			if rerr != nil {
+				return rerr
+			}
+			if filepath.IsAbs(target) || strings.HasPrefix(target, "\\") {
+				return fmt.Errorf("%w: symlink %s resolves through absolute link %s", ErrUnsafePath, l.full, target)
+			}
+			parts := strings.Split(filepath.ToSlash(target), "/")
+			queue = append(parts, queue...)
+			continue
+		}
+		cur = next
+	}
+	if _, ok := within(rootReal, cur); !ok {
 		return fmt.Errorf("%w: symlink %s resolves outside of %s", ErrUnsafePath, l.full, l.compRoot)
 	}
 	return nil
