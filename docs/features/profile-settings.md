@@ -268,7 +268,7 @@ may also hold:
   of `themes.settings` in `GET /api/config`, it is public, like the favicon it
   replaces. It never goes into a user's personal settings.
 - `palette`: a class setting of the built-in theme (`palette-fugu`,
-  `palette-harbor`, `palette-woodland`, `palette-ember`). Picking a palette
+  `palette-harbor`, `palette-woodland`, `palette-ember`, `palette-crimson` with accent `#880000`). Picking a palette
   also sets `color` to the palette's accent; the colour can be changed after.
 
 A user's personal `theme` / `themeSettings` user settings hold overrides only:

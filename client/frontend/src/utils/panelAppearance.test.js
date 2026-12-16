@@ -140,6 +140,8 @@ describe('palette presets', () => {
     expect(palette.options.filter(o => o.default)).toHaveLength(1)
     for (const option of palette.options) expect(option.accent).toMatch(/^#[0-9a-f]{6}$/i)
     expect(palette.options.find(o => o.default).accent).toBe(defaultManifest.settings.color.default)
+    expect(palette.options.map(o => o.value)).toEqual(['palette-fugu', 'palette-harbor', 'palette-woodland', 'palette-ember', 'palette-crimson'])
+    expect(palette.options.find(o => o.value === 'palette-crimson')).toMatchObject({ label: 'Crimson', accent: '#880000' })
   })
 
   it.each(defaultManifest.settings.palette.options.map(o => [o.value, o.accent]))('%s moves the accent to %s', (value, accent) => {
