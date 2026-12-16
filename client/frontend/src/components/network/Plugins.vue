@@ -1,7 +1,9 @@
 <script setup>
-// Plugins across the network. Updates come first: what can be updated, to
-// which version, on which servers, one click each. "All plugins" lists every
-// plugin once with a detail panel; "By server" is the per-server view.
+// Plugins across the network. Updates come first (GET /plugins/updates):
+// what can be updated, to which version, on which servers, one plan each or
+// all in one. Held updates and plugins without a source sit below, quiet.
+// "All plugins" lists every plugin once with a detail panel; "By server" is
+// the per-server view.
 import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -9,25 +11,30 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
 import PluginAction from './PluginAction.vue'
+import SourceDialog from './SourceDialog.vue'
 import { split } from '@/utils/network'
 import { filterPlugins, pluginList, serverPlugins } from '@/utils/networkPlugins'
-import { loadUpdates, sourceLabel, updateAllRequest, updateRequest } from '@/utils/networkPluginUpdates'
+import { allRequest, groupRequest, groupUpdates, majorRequest, sourceLabel, sourceText, sourcesBySoftware } from '@/utils/networkPluginUpdates'
 import { formatRelativeTime } from '@/utils/format'
 
-const { api, net, rows, l, edit, run, plan, name } = inject('network')
+const { net, rows, l, edit, run, plan, name } = inject('network')
 const { t, locale } = useI18n()
 const route = useRoute()
 
 const tab = ref(route.query.show || route.query.servers ? 'all' : 'updates')
 const matrix = ref(),
   updates = ref(),
+  registry = ref([]),
+  mappings = ref([]),
   loading = ref(true),
+  checking = ref(true),
   restart = ref('none'),
   open = ref(new Set()),
   search = ref(''),
   show = ref(route.query.show === 'drift' ? 'drift' : 'all'),
   selectedId = ref(''),
   action = ref(null),
+  source = ref(null),
   preselect = ref(split(route.query.servers || '')),
   expandedServer = ref('')
 
@@ -35,21 +42,36 @@ const list = computed(() => pluginList(matrix.value, rows.value))
 const shown = computed(() => filterPlugins(list.value, { search: search.value, show: show.value }))
 const selected = computed(() => list.value.find((p) => p.id === selectedId.value))
 const byServer = computed(() => serverPlugins(list.value, rows.value))
-const ready = computed(() => (updates.value?.updates || []).filter((u) => u.servers.length))
-const held = computed(() => (updates.value?.updates || []).filter((u) => u.held.length))
-const affected = computed(() => new Set(ready.value.flatMap((u) => u.servers.map((s) => s.serverId))).size)
-const bundle = computed(() => updateAllRequest(ready.value, restart.value))
+const grouped = computed(() => groupUpdates(updates.value))
+const ready = computed(() => grouped.value.ready)
 const members = computed(() => new Map(rows.value.map((r) => [r.serverId, r])))
 
+async function loadUpdates() {
+  checking.value = true
+  await run(async () => {
+    updates.value = await net.getPluginUpdates()
+  })
+  checking.value = false
+}
+async function loadSources() {
+  await run(async () => {
+    const [r, m] = await Promise.all([net.getPluginRegistry(), net.getPluginMappings()])
+    registry.value = r || []
+    mappings.value = m || []
+  })
+}
 async function load() {
   loading.value = true
   await run(async () => {
     matrix.value = await net.getPlugins()
-    updates.value = await loadUpdates(api, list.value)
   })
   loading.value = false
 }
-onMounted(load)
+onMounted(() => {
+  load()
+  loadUpdates()
+  loadSources()
+})
 
 // the detail opens as a sheet below the two pane width
 const narrow = ref(false)
@@ -81,25 +103,12 @@ function toggle(key) {
   next.has(key) ? next.delete(key) : next.add(key)
   open.value = next
 }
-const key = (u) => u.plugin + ':' + (u.software || '')
-const fromVersions = (u) => [...new Set(u.servers.map((s) => s.from))].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
-const variantLine = (u) =>
-  (u.variants || [])
-    .filter((v) => v.file || v.platform || v.software)
-    .map((v) => `${cap(v.software || v.platform)}: ${v.file || u.name} ${v.version || v.versions?.[0] || u.latest}`)
-    .join(' · ')
-const cap = (s = '') => s.charAt(0).toUpperCase() + s.slice(1)
-const pluginRowFor = (u) => list.value.find((p) => p.id === u.plugin)
+const key = (g) => g.logical || g.plugin
+const versionText = (v) => v?.version || v?.number || ''
 
-function update(u) {
-  if (u.live) return plan('plugin-upgrade', updateRequest(u, { restart: restart.value }))
-  // without the update endpoint the catalog project is not known yet: ask
-  const p = pluginRowFor(u)
-  if (p) action.value = { plugin: p, operation: 'plugin-upgrade', servers: u.servers.map((s) => s.serverId) }
-}
-function updateAll() {
-  if (bundle.value) plan('plugin-upgrade', bundle.value)
-}
+const update = (g) => plan('plugin-update', groupRequest(g, restart.value))
+const updateAll = () => plan('plugin-update', allRequest(ready.value, restart.value))
+const allowMajor = (item) => plan('plugin-update', majorRequest(item, restart.value))
 function act(plugin, operation) {
   const servers = preselect.value.length
     ? preselect.value.filter((id) => (operation === 'plugin-install' ? !plugin.servers.includes(id) : plugin.servers.includes(id)))
@@ -107,8 +116,48 @@ function act(plugin, operation) {
   sheet.value?.close?.()
   action.value = { plugin, operation, servers }
 }
-const reason = (h) => t('network.heldReason.' + (h.reason || 'other'), { mc: h.mc || members.value.get(h.serverId)?.version || '' })
+
+// "Change source" / "Find source": the servers that have the plugin
+function changeSource({ plugin, name: display, logical, items }) {
+  sheet.value?.close?.()
+  const installs = items || list.value.find((p) => p.id === plugin)?.installs || []
+  source.value = {
+    plugin,
+    name: display,
+    logical: logical || '',
+    servers: installs.map((i) => ({ serverId: i.serverId, software: i.software || members.value.get(i.serverId)?.software, installed: i.installed || i.version }))
+  }
+}
+function sourceSaved() {
+  loadSources()
+  loadUpdates()
+}
+
+// the selected plugin's updates and where each of its softwares updates from
+const selectedUpdate = computed(() => selected.value && ready.value.find((g) => g.plugin === selected.value.id))
+const selectedItem = computed(() => selected.value && (updates.value?.items || []).find((i) => i.plugin === selected.value.id))
+const selectedSources = computed(() =>
+  selected.value
+    ? sourcesBySoftware({
+        plugin: selected.value.id,
+        logical: selectedItem.value?.logical,
+        softwares: selected.value.variants.map((v) => v.software),
+        registry: registry.value,
+        mappings: mappings.value
+      })
+    : []
+)
+const selectedStatus = computed(() => {
+  const items = (updates.value?.items || []).filter((i) => i.plugin === selected.value?.id)
+  if (!items.length) return ''
+  if (items.some((i) => i.status === 'held')) return l('heldMajor')
+  if (items.every((i) => i.status === 'current')) return l('pluginCurrent')
+  return ''
+})
+const variantFor = (software) => selected.value?.variants.find((v) => v.software === software)
+const byLabel = (by) => (by === 'remembered' ? l('remembered') : by === 'known' ? l('registry') : '')
 const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(updates.value.checkedAt, locale.value) : ''))
+const heldCount = computed(() => grouped.value.held.length)
 </script>
 <template>
   <div class="nw-plugins">
@@ -124,17 +173,21 @@ const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(up
       </button>
     </div>
 
-    <p v-if="loading && !matrix" class="nw-meta">{{ l('loading') }}</p>
-
     <!-- updates -->
-    <template v-else-if="tab === 'updates'">
+    <template v-if="tab === 'updates'">
       <div class="nw-panel">
         <header class="nw-panel-head">
           <div class="nw-row-main">
-            <h2>{{ ready.length ? t('network.updatesReady', { n: ready.length, servers: affected }, ready.length) : l('upToDate') }}</h2>
-            <span class="nw-meta">{{
-              updates?.live ? (checked ? t('network.checkedAgo', { when: checked }) : l('newestCompatible')) : l('comparedInstalled')
-            }}</span>
+            <h2>
+              {{
+                checking && !updates
+                  ? l('checkingUpdates')
+                  : ready.length
+                    ? t('network.updatesReady', { n: ready.length, servers: grouped.servers }, ready.length)
+                    : l('upToDate')
+              }}
+            </h2>
+            <span class="nw-meta">{{ checking && updates ? l('checkingUpdates') : checked ? t('network.checkedAgo', { when: checked }) : l('newestCompatible') }}</span>
           </div>
           <template v-if="edit && ready.length">
             <label class="nw-restart">
@@ -143,58 +196,91 @@ const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(up
                 <option v-for="v in ['none', 'restart', 'when-empty']" :key="v" :value="v">{{ l(v) }}</option>
               </select>
             </label>
-            <Btn v-if="bundle" color="primary" @click="updateAll">{{ l('updateAll') }}</Btn>
+            <Btn color="primary" data-shot="update-all" @click="updateAll">{{ l('updateAll') }}</Btn>
           </template>
         </header>
         <ul v-if="ready.length" class="nw-rows nw-updates">
-          <li v-for="u in ready" :key="key(u)" class="nw-update" :class="{ open: open.has(key(u)) }">
+          <li v-for="g in ready" :key="key(g)" class="nw-update" :class="{ open: open.has(key(g)) }">
             <div class="nw-update-row">
-              <button type="button" class="nw-expand" :aria-expanded="open.has(key(u))" :aria-label="u.name" @click="toggle(key(u))">
+              <button type="button" class="nw-expand" :aria-expanded="open.has(key(g))" :aria-label="g.name" @click="toggle(key(g))">
                 <Icon name="chevron-right" />
               </button>
-              <div class="nw-row-main nw-clickable" @click="toggle(key(u))">
-                <span class="nw-row-title">
-                  <span>{{ u.name }}</span>
-                  <SoftwareIcon v-if="u.software" :software="u.software" :size="14" />
-                </span>
-                <span class="nw-meta">{{ u.source ? t('network.fromSourceShort', { source: sourceLabel(u.source) }) : l('sourceUnknown') }}</span>
+              <div class="nw-row-main nw-clickable" @click="toggle(key(g))">
+                <span class="nw-row-title"><span>{{ g.name }}</span></span>
+                <span class="nw-meta nw-ellipsis">{{ sourceLabel(g.source?.source) }}<template v-if="g.search"> · {{ l('matchedByName') }}</template></span>
               </div>
               <span class="nw-update-versions">
-                <span class="nw-muted">{{ fromVersions(u).slice(0, 2).join(', ') }}<template v-if="fromVersions(u).length > 2">…</template></span>
+                <span class="nw-muted">{{ g.from.slice(0, 2).join(', ') }}<template v-if="g.from.length > 2">…</template></span>
                 <span class="nw-arrow" aria-hidden="true">→</span>
-                <strong>{{ u.latest }}</strong>
+                <strong>{{ g.to }}</strong>
               </span>
-              <span class="nw-update-count nw-meta">{{ t('network.serverCount', u.servers.length) }}</span>
-              <Btn v-if="edit" class="sm" @click="update(u)">{{ u.live ? l('update') : l('updateEllipsis') }}</Btn>
+              <span class="nw-update-count nw-meta">{{ t('network.serverCount', g.items.length) }}</span>
+              <Btn v-if="edit" class="sm" data-shot="update-one" @click="update(g)">{{ l('update') }}</Btn>
             </div>
-            <div v-if="open.has(key(u))" class="nw-update-detail">
-              <p v-if="variantLine(u)" class="nw-meta">{{ variantLine(u) }}</p>
+            <div v-if="open.has(key(g))" class="nw-update-detail">
               <ul class="nw-update-servers">
-                <li v-for="s in u.servers" :key="s.serverId">
-                  <SoftwareIcon :software="members.get(s.serverId)?.software" :size="14" />
-                  <span class="nw-ellipsis">{{ name(s.serverId) }}</span>
-                  <span class="nw-meta">{{ s.from }} → {{ s.to }}</span>
+                <li v-for="i in g.items" :key="i.serverId">
+                  <SoftwareIcon :software="i.software || members.get(i.serverId)?.software" :size="14" />
+                  <span class="nw-ellipsis">{{ i.server || name(i.serverId) }}</span>
+                  <span class="nw-meta">{{ i.installed }} → {{ versionText(i.target) }}</span>
                 </li>
               </ul>
+              <p class="nw-update-source nw-meta">
+                <span class="nw-ellipsis">{{ t('network.updatesFrom', { source: sourceText(g.source) }) }}</span>
+                <button type="button" class="nw-link" data-shot="change-source" @click="changeSource(g)">{{ l('changeSource') }}</button>
+              </p>
             </div>
           </li>
         </ul>
-        <p v-else-if="!held.length" class="nw-empty">{{ l('pluginsCurrent') }}</p>
+        <p v-else-if="checking && !updates" class="nw-empty">{{ l('checkingHint') }}</p>
+        <p v-else-if="!heldCount && !grouped.sources.length" class="nw-empty">{{ l('pluginsCurrent') }}</p>
       </div>
 
-      <details v-if="held.length" class="nw-panel nw-disclosure nw-held">
-        <summary>{{ t('network.heldCount', held.reduce((n, u) => n + u.held.length, 0)) }}</summary>
+      <details v-if="heldCount" class="nw-panel nw-disclosure nw-held" data-shot="held">
+        <summary>{{ t('network.heldCount', heldCount) }}</summary>
         <ul class="nw-rows">
-          <li v-for="u in held" :key="'h' + key(u)">
+          <li v-for="h in grouped.held" :key="h.plugin + h.serverId" class="nw-held-row">
             <div class="nw-row-main">
-              <span class="nw-row-title"><span>{{ u.name }}</span></span>
-              <span v-for="h in u.held" :key="h.serverId" class="nw-meta">{{ name(h.serverId) }} · {{ h.from }} → {{ h.to }} · {{ reason(h) }}</span>
+              <span class="nw-row-title">
+                <span>{{ h.name || h.plugin }}</span>
+                <span class="nw-meta nw-ellipsis">{{ h.server || name(h.serverId) }}</span>
+              </span>
+              <span class="nw-meta">{{ h.major && versionText(h.latest) ? t('network.heldMajorTo', { version: versionText(h.latest) }) : h.message || l('heldMajor') }}</span>
             </div>
-            <button v-if="edit && pluginRowFor(u)" type="button" class="nw-link quiet" @click="act(pluginRowFor(u), 'plugin-upgrade')">{{ l('updateAnyway') }}</button>
+            <span class="nw-update-versions">
+              <span class="nw-muted">{{ h.installed }}</span>
+              <span class="nw-arrow" aria-hidden="true">→</span>
+              <strong>{{ versionText(h.latest) }}</strong>
+            </span>
+            <button v-if="edit" type="button" class="nw-link quiet" data-shot="allow-major" @click="allowMajor(h)">{{ l('allowMajor') }}</button>
+          </li>
+        </ul>
+      </details>
+
+      <details v-if="grouped.sources.length || grouped.other.length" class="nw-panel nw-disclosure nw-held">
+        <summary>{{ t('network.notUpdatable', grouped.sources.length + grouped.other.length) }}</summary>
+        <ul class="nw-rows">
+          <li v-for="s in grouped.sources" :key="'s' + s.plugin" class="nw-held-row">
+            <div class="nw-row-main">
+              <span class="nw-row-title"><span>{{ s.name }}</span></span>
+              <span class="nw-meta nw-ellipsis">{{ l(s.status === 'unknown' ? 'versionUnknown' : 'noSourceYet') }} · {{ s.items.map((i) => i.server || name(i.serverId)).join(', ') }}</span>
+            </div>
+            <button v-if="edit" type="button" class="nw-link quiet" @click="changeSource(s)">{{ l('findSource') }}</button>
+          </li>
+          <li v-for="o in grouped.other" :key="'o' + o.plugin + o.serverId" class="nw-held-row">
+            <div class="nw-row-main">
+              <span class="nw-row-title">
+                <span>{{ o.name || o.plugin }}</span>
+                <span class="nw-meta nw-ellipsis">{{ o.server || name(o.serverId) }}</span>
+              </span>
+              <span class="nw-meta">{{ o.message || l(o.status === 'none' ? 'noCompatibleRelease' : 'failed') }}</span>
+            </div>
           </li>
         </ul>
       </details>
     </template>
+
+    <p v-else-if="loading && !matrix" class="nw-meta">{{ l('loading') }}</p>
 
     <!-- all plugins -->
     <template v-else-if="tab === 'all'">
@@ -245,20 +331,30 @@ const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(up
           </header>
           <div :class="narrow ? 'nw-sheet-body' : 'nw-panel-body nw-detail-body'">
             <div v-if="edit" class="nw-detail-actions">
-              <Btn :color="selected.behind.length ? 'primary' : 'neutral'" data-shot="plugin-update" @click="act(selected, 'plugin-upgrade')">{{
-                selected.behind.length ? t('network.updateOnN', selected.behind.length) : l('updateEllipsis')
+              <Btn v-if="selectedUpdate" color="primary" data-shot="plugin-update" @click="update(selectedUpdate)">{{
+                t('network.updateOnN', selectedUpdate.items.length)
               }}</Btn>
               <Btn data-shot="plugin-install" @click="act(selected, 'plugin-install')">{{ l('installOnEllipsis') }}</Btn>
               <Btn @click="act(selected, 'plugin-remove')">{{ l('removeFromEllipsis') }}</Btn>
             </div>
-            <section v-if="selected.variants.length > 1">
-              <h3 class="nw-section-title">{{ l('perSoftware') }}</h3>
+            <p v-if="!selectedUpdate && selectedStatus" class="nw-meta">{{ selectedStatus }}</p>
+            <section>
+              <div class="nw-detail-sub">
+                <h3 class="nw-section-title">{{ l('perSoftware') }}</h3>
+                <button v-if="edit" type="button" class="nw-link" @click="changeSource({ plugin: selected.id, name: selected.name, logical: selectedItem?.logical })">{{ l('changeSource') }}</button>
+              </div>
               <ul class="nw-variants">
-                <li v-for="v in selected.variants" :key="v.software">
-                  <SoftwareIcon :software="v.software" :size="16" />
-                  <span class="nw-variant-sw">{{ v.software }}</span>
-                  <span class="nw-ellipsis">{{ v.file }}</span>
-                  <span class="nw-meta" :title="v.versions.join(', ')">{{ v.versions[0] }}<template v-if="v.versions.length > 1"> +{{ v.versions.length - 1 }}</template></span>
+                <li v-for="s in selectedSources" :key="s.software">
+                  <SoftwareIcon :software="s.software" :size="16" />
+                  <span class="nw-variant-sw">{{ s.software }}</span>
+                  <span class="nw-variant-main">
+                    <span class="nw-ellipsis">{{ variantFor(s.software)?.file || selected.name }} <span class="nw-meta">{{ variantFor(s.software)?.versions[0] }}</span></span>
+                    <span class="nw-meta nw-ellipsis" :title="s.asset || s.note">
+                      <template v-if="s.by !== 'none'">{{ t('network.updatesFrom', { source: sourceText(s) }) }}<template v-if="s.asset"> · {{ s.asset }}</template></template>
+                      <template v-else>{{ s.note || l('noSourceYet') }}</template>
+                    </span>
+                  </span>
+                  <span v-if="byLabel(s.by)" class="nw-badge" :class="{ accent: s.by === 'remembered' }">{{ byLabel(s.by) }}</span>
                 </li>
               </ul>
             </section>
@@ -312,6 +408,7 @@ const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(up
     </section>
   </div>
   <PluginAction v-if="action" :key="action.plugin.id + action.operation" v-bind="action" @close="action = null" />
+  <SourceDialog v-if="source" :key="source.plugin" v-bind="source" :mappings="mappings" @close="source = null" @saved="sourceSaved" />
 </template>
 <style scoped lang="scss">
 .nw-plugins {
@@ -412,7 +509,36 @@ const checked = computed(() => (updates.value?.checkedAt ? formatRelativeTime(up
   border-top: 1px solid var(--border);
 }
 .nw-held .nw-row-main {
-  gap: 4px;
+  gap: 2px;
+}
+.nw-held-row {
+  gap: 16px;
+}
+.nw-held-row .nw-row-title {
+  gap: 10px;
+  min-width: 0;
+}
+.nw-held-row > .nw-link {
+  flex: none;
+}
+.nw-update-source {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 2px 0 0;
+  min-width: 0;
+}
+.nw-detail-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nw-variant-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  white-space: nowrap;
 }
 .nw-preselect {
   display: flex;
@@ -472,7 +598,6 @@ dialog h2 {
 .nw-variants li {
   display: grid;
   grid-template-columns: 16px 72px minmax(0, 1fr) auto;
-  white-space: nowrap;
   gap: 8px;
   align-items: center;
   font-size: var(--text-sm);
@@ -581,6 +706,16 @@ dialog h2 {
   }
   .nw-panel-head .nw-restart {
     order: 3;
+  }
+  .nw-held-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .nw-held-row .nw-row-main {
+    flex-basis: 100%;
+  }
+  .nw-held-row > .nw-link {
+    margin-left: auto;
   }
 }
 </style>

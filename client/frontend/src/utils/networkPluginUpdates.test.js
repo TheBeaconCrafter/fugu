@@ -1,144 +1,152 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  normalizeUpdates,
-  fallbackUpdates,
-  loadUpdates,
-  resolvePlugin,
-  updateRequest,
-  updateAllRequest,
-  sourceLabel
+  allRequest,
+  groupRequest,
+  groupUpdates,
+  majorRequest,
+  mappingFor,
+  mappingRequest,
+  pluginUpdateRequest,
+  registryVariant,
+  sourceText,
+  sourcesBySoftware,
+  validMapping
 } from './networkPluginUpdates'
-import { pluginList } from './networkPlugins'
 
-const live = {
-  checkedAt: '2026-12-16T10:00:00Z',
-  updates: [
-    {
-      plugin: 'tab',
-      name: 'TAB-Bridge',
-      source: 'github',
-      project: 'NEZNAMY/TAB-Bridge',
-      latest: '6.0.2',
-      servers: [{ serverId: 'a', from: '6.0.1' }]
-    },
-    {
-      plugin: 'luckperms',
-      name: 'LuckPerms',
-      source: 'modrinth',
-      project: 'luckperms',
-      latest: '5.4.146',
-      servers: [
-        { serverId: 'a', from: '5.4.141' },
-        { serverId: 'p', from: '5.4.145' }
-      ],
-      held: [{ serverId: 'b', from: '5.4.102', to: '5.4.146', reason: 'no-build' }],
-      variants: [{ platform: 'paper' }, { platform: 'velocity' }]
-    },
-    { plugin: 'none', name: 'Nothing', servers: [] }
+const modrinth = { source: 'modrinth', id: 'luckperms' }
+const item = (extra) => ({
+  plugin: 'luckperms',
+  name: 'LuckPerms',
+  logical: 'luckperms',
+  software: 'paper',
+  source: modrinth,
+  by: 'known',
+  confidence: 'high',
+  ...extra
+})
+const updates = {
+  checkedAt: '2026-12-16T12:00:00Z',
+  items: [
+    item({ serverId: 'a', server: 'lobby', installed: '5.4.100', target: { version: '5.4.145' }, status: 'update' }),
+    item({ serverId: 'b', server: 'games', installed: '5.4.120', target: { version: '5.4.145' }, status: 'update' }),
+    item({ serverId: 'c', server: 'event', installed: '5.4.145', latest: { version: '6.0.0' }, major: true, status: 'held', message: '6.0.0 is a major update (allowMajor)' }),
+    { serverId: 'a', server: 'lobby', plugin: 'tab', name: 'TAB', installed: '4.1', target: { version: '4.2' }, status: 'update', by: 'search', source: { source: 'modrinth', id: 'tab-was-taken' } },
+    { serverId: 'a', server: 'lobby', plugin: 'customcore', name: 'CustomCore', installed: '1.0', status: 'unresolved', by: 'none' },
+    { serverId: 'b', server: 'games', plugin: 'customcore', name: 'CustomCore', installed: '1.0', status: 'unresolved', by: 'none' },
+    { serverId: 'b', server: 'games', plugin: 'old', name: 'Old', installed: 'dev', status: 'unknown' },
+    { serverId: 'a', server: 'lobby', plugin: 'spark', name: 'spark', status: 'none', message: 'spark has no known build for paper' },
+    item({ serverId: 'd', status: 'current', installed: '5.4.145' })
   ]
 }
 
-describe('normalizeUpdates', () => {
-  it('keeps updates with servers or held ones, most servers first', () => {
-    const list = normalizeUpdates(live)
-    expect(list.map((u) => u.plugin)).toEqual(['luckperms', 'tab'])
-    expect(list[0].servers[0].to).toBe('5.4.146')
-    expect(list[0].live).toBe(true)
-    expect(normalizeUpdates([{ id: 'x', name: 'X', held: [{}] }])[0].plugin).toBe('x')
+describe('groupUpdates', () => {
+  const g = groupUpdates(updates)
+  it('groups ready updates per plugin with the versions involved', () => {
+    expect(g.ready.map((r) => r.name)).toEqual(['LuckPerms', 'TAB'])
+    expect(g.ready[0].from).toEqual(['5.4.120', '5.4.100'])
+    expect(g.ready[0].to).toBe('5.4.145')
+    expect(g.ready[0].items.map((i) => i.serverId)).toEqual(['a', 'b'])
+    expect(g.servers).toBe(2)
+  })
+  it('marks name matches from a catalog search', () => {
+    expect(g.ready[0].search).toBe(false)
+    expect(g.ready[1].search).toBe(true)
+  })
+  it('keeps held, source-less and other items apart', () => {
+    expect(g.held.map((h) => h.serverId)).toEqual(['c'])
+    expect(g.sources.map((s) => [s.name, s.items.length])).toEqual([
+      ['CustomCore', 2],
+      ['Old', 1]
+    ])
+    expect(g.other.map((o) => o.plugin)).toEqual(['spark'])
+  })
+  it('copes with an empty answer', () => {
+    expect(groupUpdates(undefined)).toEqual({ ready: [], held: [], sources: [], other: [], servers: 0 })
   })
 })
 
-describe('fallbackUpdates', () => {
-  it('derives updates per software from the newest installed version', () => {
-    const plugins = pluginList(
-      {
-        plugins: [
-          {
-            id: 'lp',
-            name: 'LuckPerms',
-            installs: [
-              { serverId: 's1', version: '5.4.141', file: 'LuckPerms-Bukkit-5.4.141.jar' },
-              { serverId: 's2', version: '5.4.145', file: 'LuckPerms-Bukkit-5.4.145.jar' },
-              { serverId: 'p1', version: '5.4.100', file: 'LuckPerms-Velocity-5.4.100.jar' }
-            ]
-          }
-        ]
-      },
-      [
-        { serverId: 's1', software: 'paper' },
-        { serverId: 's2', software: 'paper' },
-        { serverId: 'p1', software: 'velocity' }
-      ]
-    )
-    const updates = fallbackUpdates(plugins)
-    expect(updates).toHaveLength(1)
-    expect(updates[0]).toMatchObject({ plugin: 'lp', software: 'paper', latest: '5.4.145', live: false, source: '' })
-    expect(updates[0].servers).toEqual([{ serverId: 's1', from: '5.4.141', to: '5.4.145' }])
+describe('plugin-update requests', () => {
+  const g = groupUpdates(updates)
+  it('updates one plugin on its servers', () => {
+    expect(groupRequest(g.ready[0], 'restart')).toEqual({ restart: 'restart', selector: { servers: ['a', 'b'] }, plugins: ['luckperms'] })
+    expect(groupRequest(g.ready[1]).search).toBe(true)
+  })
+  it('updates everything with all', () => {
+    expect(allRequest(g.ready)).toEqual({ restart: 'none', all: true, search: true })
+    expect(allRequest([])).toEqual({ restart: 'none', all: true })
+  })
+  it('crosses a major only for the held item', () => {
+    expect(majorRequest(g.held[0])).toEqual({ restart: 'none', selector: { servers: ['c'] }, plugins: ['luckperms'], allowMajor: true })
+  })
+  it('dedupes plugins and servers', () => {
+    expect(pluginUpdateRequest({ plugins: ['a', 'a'], servers: ['y', 'x', 'y'] })).toEqual({ restart: 'none', selector: { servers: ['x', 'y'] }, plugins: ['a'] })
   })
 })
 
-describe('loadUpdates', () => {
-  it('uses the endpoint when the panel has it', async () => {
-    const api = { get: vi.fn(async () => ({ data: live })) }
-    const res = await loadUpdates(api, [])
-    expect(res.live).toBe(true)
-    expect(res.checkedAt).toBe(live.checkedAt)
-    expect(api.get.mock.calls[0][0]).toBe('/api/network/plugins/updates')
-  })
-  it('falls back to the plugin list when the endpoint is missing', async () => {
-    const api = { get: vi.fn(async (url, p, h, options) => options.onError({ response: { status: 404 } })) }
-    const res = await loadUpdates(api, [])
-    expect(res).toEqual({ live: false, updates: [] })
-  })
-})
+const registry = [
+  {
+    key: 'tab-bridge',
+    name: 'TAB-Bridge',
+    ids: ['tab-bridge', 'tabbridge'],
+    variants: [
+      { platforms: ['paper', 'purpur', 'spigot', 'bukkit'], source: 'github', id: 'NEZNAMY/TAB-Bridge', asset: 'Bukkit.jar' },
+      { platforms: ['fabric'], source: 'github', id: 'NEZNAMY/TAB-Bridge', asset: 'Fabric.jar' }
+    ]
+  },
+  { key: 'spark', name: 'spark', ids: ['spark'], notes: 'Paper bundles spark', variants: [{ platforms: ['fabric'], source: 'modrinth', id: 'spark' }] }
+]
 
-describe('resolvePlugin', () => {
-  const plugin = { id: 'luckperms', name: 'LuckPerms' }
-  it('returns the panel candidates', async () => {
-    const api = { post: vi.fn(async () => ({ data: { candidates: [{ source: 'modrinth', id: 'luckperms' }] } })) }
-    const net = { searchPlugins: vi.fn() }
-    expect(await resolvePlugin(api, net, plugin)).toEqual({ candidates: [{ source: 'modrinth', id: 'luckperms' }], resolved: true })
-    expect(net.searchPlugins).not.toHaveBeenCalled()
+describe('sources per software', () => {
+  it('picks the registry variant in platform key order', () => {
+    expect(registryVariant(registry[0], 'purpur').asset).toBe('Bukkit.jar')
+    expect(registryVariant(registry[0], 'fabric').asset).toBe('Fabric.jar')
+    expect(registryVariant(registry[0], 'velocity')).toBeNull()
   })
-  it('searches the catalog by name without the endpoint', async () => {
-    const api = { post: vi.fn(async (u, d, p, h, options) => options.onError({ response: { status: 404 } })) }
-    const net = { searchPlugins: vi.fn(async () => [{ id: 'a' }, { id: 'b' }]) }
-    expect(await resolvePlugin(api, net, plugin)).toEqual({ candidates: [{ id: 'a' }, { id: 'b' }], resolved: false })
-    expect(net.searchPlugins).toHaveBeenCalledWith({ source: 'modrinth', q: 'LuckPerms' })
+  it('prefers a remembered mapping, most specific platform first', () => {
+    const mappings = [
+      { plugin: 'tabbridge', platform: '', source: 'modrinth', id: 'any' },
+      { plugin: 'tabbridge', platform: 'paper', source: 'hangar', id: 'TAB-Bridge' }
+    ]
+    expect(mappingFor(mappings, 'TabBridge', 'purpur').source).toBe('hangar')
+    expect(mappingFor(mappings, 'tabbridge', 'fabric').id).toBe('any')
+    expect(mappingFor(mappings, 'other', 'paper')).toBeNull()
   })
-})
-
-describe('update requests', () => {
-  const [lp, tab] = normalizeUpdates(live)
-  it('names the catalog project for a single software plugin', () => {
-    expect(updateRequest(tab)).toEqual({
-      selector: { servers: ['a'] },
-      plugin: 'tab',
-      restart: 'none',
-      source: { type: 'github', id: 'NEZNAMY/TAB-Bridge', version: '6.0.2' }
+  it('lists each software with where it updates from', () => {
+    const rows = sourcesBySoftware({
+      plugin: 'tabbridge',
+      softwares: ['paper', 'fabric', 'paper', 'velocity'],
+      registry,
+      mappings: [{ plugin: 'tabbridge', platform: 'fabric', source: 'modrinth', id: 'tab-bridge' }]
     })
+    expect(rows).toEqual([
+      { software: 'fabric', by: 'remembered', source: 'modrinth', id: 'tab-bridge', asset: '', platform: 'fabric' },
+      { software: 'paper', by: 'known', source: 'github', id: 'NEZNAMY/TAB-Bridge', asset: 'Bukkit.jar' },
+      { software: 'velocity', by: 'none', note: '' }
+    ])
+    expect(sourcesBySoftware({ plugin: 'spark', softwares: ['paper'], registry })[0]).toEqual({ software: 'paper', by: 'none', note: 'Paper bundles spark' })
   })
-  it('leaves the jar per software to the panel for variants', () => {
-    expect(updateRequest(lp, { servers: ['a'], restart: 'when-empty' })).toEqual({
-      selector: { servers: ['a'] },
-      plugin: 'luckperms',
-      restart: 'when-empty'
+})
+
+describe('mappings', () => {
+  it('builds the PUT body from a candidate', () => {
+    expect(mappingRequest({ source: 'github', id: 'o/r', asset: '^x\\.jar$', name: 'X', score: 100 }, 'paper')).toEqual({
+      platform: 'paper',
+      source: 'github',
+      id: 'o/r',
+      asset: '^x\\.jar$'
     })
+    expect(mappingRequest({ source: 'modrinth', id: 'luckperms', prerelease: true })).toEqual({ platform: '', source: 'modrinth', id: 'luckperms', prerelease: true })
   })
-  it('bundles live updates and refuses fallback ones', () => {
-    expect(updateAllRequest([lp, tab])).toEqual({
-      selector: { servers: ['a', 'p'] },
-      plugins: [
-        { plugin: 'luckperms', servers: ['a', 'p'] },
-        { plugin: 'tab', servers: ['a'] }
-      ],
-      restart: 'none'
-    })
-    expect(updateAllRequest([{ ...tab, live: false }])).toBe(null)
-    expect(updateAllRequest([])).toBe(null)
-  })
-  it('labels sources', () => {
-    expect(sourceLabel('modrinth')).toBe('Modrinth')
-    expect(sourceLabel('other')).toBe('other')
+  it.each([
+    [{ source: 'modrinth', id: 'luckperms' }, true],
+    [{ source: 'github', id: 'owner/repo', asset: '.*\\.jar' }, true],
+    [{ source: 'github', id: 'repo' }, false],
+    [{ source: 'github', id: 'o/r', asset: '(' }, false],
+    [{ source: 'spigot', id: '123' }, false],
+    [{ source: 'hangar', id: ' ' }, false]
+  ])('validates %o', (m, ok) => expect(validMapping(m)).toBe(ok))
+  it('names a source', () => {
+    expect(sourceText(modrinth)).toBe('Modrinth luckperms')
+    expect(sourceText(null)).toBe('')
   })
 })

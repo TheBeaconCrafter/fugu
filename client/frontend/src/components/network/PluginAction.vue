@@ -1,15 +1,16 @@
 <script setup>
-// Install, update or remove one plugin, started from that plugin: the servers,
-// the catalog project and the version are filled in. The catalog lookup runs
-// on its own (networkPluginUpdates.js resolvePlugin); picking another source
-// or uploading a jar stays under "Change source".
+// Install or remove one plugin, started from that plugin: the servers, the
+// catalog project and the version are filled in. The source comes from
+// POST /plugins/resolve (remembered mapping, registry, catalog search);
+// picking another source or uploading a jar stays under "Change source".
+// Updates go through the plugin-update action on the Updates tab instead.
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
 import { pluginRequest, targetsFor } from '@/utils/networkPlugins'
-import { resolvePlugin, sourceLabel } from '@/utils/networkPluginUpdates'
+import { sourceLabel } from '@/utils/networkPluginUpdates'
 
 const props = defineProps({
   plugin: { type: Object, required: true },
@@ -17,7 +18,7 @@ const props = defineProps({
   servers: { type: Array, default: () => null }
 })
 const emit = defineEmits(['close'])
-const { api, net, rows, l, plan, run, preview } = inject('network')
+const { net, rows, l, plan, run, preview } = inject('network')
 const { t } = useI18n()
 const dialog = ref()
 const install = computed(() => props.operation === 'plugin-install')
@@ -67,10 +68,10 @@ function choose(candidate) {
 async function lookup() {
   resolving.value = true
   await run(async () => {
-    const res = await resolvePlugin(api, net, props.plugin)
-    options.value = res.candidates
-    resolved.value = res.resolved
-    choose(res.candidates[0] || null)
+    const [res] = await net.resolvePlugins([{ plugin: props.plugin.id, name: props.plugin.name, software: platform.value }], { search: true, versions: false })
+    options.value = res?.candidates || []
+    resolved.value = !!res?.source
+    choose(options.value[0] || null)
   })
   resolving.value = false
 }

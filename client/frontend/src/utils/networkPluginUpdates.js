@@ -1,117 +1,168 @@
-// Adapter for plugin updates and catalog lookup.
-//
-// The panel is getting two endpoints (docs/features/network.md):
-//   GET  /api/network/plugins/updates  the newest compatible version per plugin
-//   POST /api/network/plugins/resolve  catalog candidates for an installed plugin
-// and name based upgrade plans (plugin-upgrade with a plugin id and no source).
-// Until a panel has them, this file falls back to what exists today: updates
-// derived from the plugin matrix (servers behind the newest installed version)
-// and a catalog search by the plugin's name. The screens only talk to this
-// file, so swapping the fallback out touches nothing else.
+// Plugin updates and sources (docs/features/network.md, "Plugin updates and
+// sources"): the updates list grouped per plugin, the plugin-update request,
+// remembered source mappings and the registry variant per server software.
 
-const numeric = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true })
+const numeric = (a, b) => String(a || '').localeCompare(String(b || ''), 'en', { numeric: true })
+const versionOf = (r) => r?.version || r?.number || ''
 
-// normalizeUpdates accepts the planned response ({ updates: [...] } or a
-// bare list) and returns rows the Updates view renders:
-// { plugin, name, source, project, latest, servers: [{ serverId, from, to }],
-//   held: [{ serverId, from, to, reason }], variants, live: true }
-export function normalizeUpdates(data) {
-  const list = Array.isArray(data) ? data : data?.updates || []
-  return list
-    .map((u) => ({
-      plugin: u.plugin || u.id,
-      name: u.name || u.plugin || u.id,
-      source: u.source || '',
-      project: u.project || u.projectId || '',
-      latest: u.latest || u.to || '',
-      servers: (u.servers || []).map((s) => ({ ...s, to: s.to || u.latest })),
-      held: u.held || [],
-      variants: u.variants || [],
-      live: true
-    }))
-    .filter((u) => u.servers.length || u.held.length)
-    .sort((a, b) => b.servers.length - a.servers.length || a.name.localeCompare(b.name))
-}
-
-// fallbackUpdates derives updates from the plugin list (networkPlugins.js
-// pluginList): per plugin and software, servers on an older version than the
-// newest one installed on that software. Without a catalog they carry no
-// source; the screen asks for one (prefilled search) before planning.
-export function fallbackUpdates(plugins = []) {
-  const out = []
-  for (const p of plugins) {
-    for (const v of p.variants || []) {
-      const newest = v.versions[0]
-      if (!newest) continue
-      const behind = p.installs.filter(
-        (i) => v.servers.includes(i.serverId) && i.version && numeric(i.version, newest) < 0
-      )
-      if (!behind.length) continue
-      out.push({
-        plugin: p.id,
-        name: p.name,
-        software: v.software,
-        source: '',
-        project: '',
-        latest: newest,
-        servers: behind.map((i) => ({ serverId: i.serverId, from: i.version, to: newest })),
-        held: [],
-        variants: [v],
-        live: false
-      })
+// groupUpdates turns GET /plugins/updates into what the Updates tab shows:
+//   ready:   plugins with at least one server that can update (status update)
+//   held:    items held back because only a newer major exists
+//   sources: plugins without a usable source (unresolved, unknown)
+//   other:   items that cannot be updated right now (none, error)
+// Each ready group: { plugin, name, logical, source, by, items, from, to, search }
+export function groupUpdates(data) {
+  const items = data?.items || []
+  const groups = new Map()
+  const held = [],
+    sources = new Map(),
+    other = []
+  for (const it of items) {
+    if (it.status === 'update') {
+      const key = it.logical || it.plugin
+      if (!groups.has(key))
+        groups.set(key, { plugin: it.plugin, name: it.name || it.plugin, logical: it.logical || '', source: it.source, by: it.by, items: [] })
+      groups.get(key).items.push(it)
+    } else if (it.status === 'held') held.push(it)
+    else if (it.status === 'unresolved' || it.status === 'unknown') {
+      const key = it.logical || it.plugin
+      if (!sources.has(key)) sources.set(key, { plugin: it.plugin, name: it.name || it.plugin, logical: it.logical || '', status: it.status, items: [] })
+      sources.get(key).items.push(it)
+    } else if (it.status === 'none' || it.status === 'error') other.push(it)
+  }
+  const ready = [...groups.values()].map((g) => {
+    const from = [...new Set(g.items.map((i) => i.installed).filter(Boolean))].sort((a, b) => numeric(b, a))
+    const targets = [...new Set(g.items.map((i) => versionOf(i.target)).filter(Boolean))].sort((a, b) => numeric(b, a))
+    return {
+      ...g,
+      from,
+      to: targets[0] || '',
+      mixedTargets: targets.length > 1,
+      // a name match from a catalog search: the update needs search on
+      search: g.items.some((i) => i.by === 'search')
     }
+  })
+  ready.sort((a, b) => b.items.length - a.items.length || a.name.localeCompare(b.name))
+  held.sort((a, b) => (a.name || a.plugin).localeCompare(b.name || b.plugin) || (a.server || '').localeCompare(b.server || ''))
+  return {
+    ready,
+    held,
+    sources: [...sources.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    other,
+    servers: new Set(ready.flatMap((g) => g.items.map((i) => i.serverId))).size
   }
-  return out.sort((a, b) => b.servers.length - a.servers.length || a.name.localeCompare(b.name))
 }
 
-// planned endpoints answer 404 on panels without them; the adapter then
-// falls back instead of showing an error toast
-const quiet = { onError: (error) => ({ error }) }
-
-// loadUpdates asks the panel for updates and falls back to the matrix
-export async function loadUpdates(api, plugins) {
-  const res = await api.get('/api/network/plugins/updates', {}, {}, quiet)
-  if (res && !res.error && res.data) return { live: true, checkedAt: res.data.checkedAt, updates: normalizeUpdates(res.data) }
-  return { live: false, updates: fallbackUpdates(plugins) }
-}
-
-// resolvePlugin finds catalog candidates for an installed plugin: the
-// resolve endpoint when the panel has it, else a catalog search by name.
-// Returns { candidates, resolved } where resolved says the panel matched it.
-export async function resolvePlugin(api, net, plugin) {
-  const res = await api.post('/api/network/plugins/resolve', { plugin: plugin.id, name: plugin.name }, {}, {}, quiet)
-  const candidates = res && !res.error ? res.data?.candidates || res.data || [] : []
-  if (Array.isArray(candidates) && candidates.length) return { candidates, resolved: true }
-  const found = await net.searchPlugins({ source: 'modrinth', q: plugin.name })
-  return { candidates: (found?.results || found || []).slice(0, 5), resolved: false }
-}
-
-// updateRequest is the plugin-upgrade request for one update row. A live
-// update names its catalog project; the planned name based plans also take
-// the plugin id alone, which lets the panel pick the right jar per software.
-export function updateRequest(update, { servers, restart = 'none' } = {}) {
-  const request = {
-    selector: { servers: servers || update.servers.map((s) => s.serverId) },
-    plugin: update.plugin,
-    restart
-  }
-  if (update.source && update.project && (update.variants?.length || 0) <= 1)
-    request.source = { type: update.source, id: update.project, ...(update.latest ? { version: update.latest } : {}) }
+// pluginUpdateRequest is the plugin-update action: plugins by descriptor id
+// (or all), limited to servers when given. allowMajor is an explicit opt-in.
+export function pluginUpdateRequest({ plugins = [], all = false, servers = [], allowMajor = false, search = false, restart = 'none' } = {}) {
+  const request = { restart }
+  if (servers.length) request.selector = { servers: [...new Set(servers)].sort() }
+  if (all) request.all = true
+  else request.plugins = [...new Set(plugins)]
+  if (allowMajor) request.allowMajor = true
+  if (search) request.search = true
   return request
 }
 
-// updateAllRequest bundles every live update in one plan (planned: the
-// backend accepts `plugins`); null when the panel only has the fallback.
-export function updateAllRequest(updates = [], restart = 'none') {
-  const live = updates.filter((u) => u.live && u.servers.length)
-  if (!live.length || live.length !== updates.filter((u) => u.servers.length).length) return null
-  return {
-    selector: { servers: [...new Set(live.flatMap((u) => u.servers.map((s) => s.serverId)))].sort() },
-    plugins: live.map((u) => ({ plugin: u.plugin, servers: u.servers.map((s) => s.serverId) })),
-    restart
+// groupRequest updates one ready group on its servers
+export const groupRequest = (group, restart = 'none') =>
+  pluginUpdateRequest({ plugins: [group.plugin], servers: group.items.map((i) => i.serverId), search: group.search, restart })
+
+// allRequest updates every ready plugin on every server; search follows the list
+export const allRequest = (ready = [], restart = 'none') =>
+  pluginUpdateRequest({ all: true, search: ready.some((g) => g.search), restart })
+
+// majorRequest crosses the major version for one held item
+export const majorRequest = (item, restart = 'none') =>
+  pluginUpdateRequest({ plugins: [item.plugin], servers: [item.serverId], allowMajor: true, search: item.by === 'search', restart })
+
+// platform keys per server software, in order (network/known_plugins.go)
+export const PLATFORM_KEYS = {
+  paper: ['paper', 'spigot', 'bukkit'],
+  purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+  folia: ['folia'],
+  spigot: ['spigot', 'bukkit'],
+  bukkit: ['bukkit'],
+  velocity: ['velocity'],
+  bungeecord: ['bungeecord', 'waterfall'],
+  waterfall: ['waterfall', 'bungeecord'],
+  fabric: ['fabric'],
+  forge: ['forge'],
+  neoforge: ['neoforge'],
+  sponge: ['sponge']
+}
+export const platformKeys = (software = '') => PLATFORM_KEYS[software] || (software ? [software] : [])
+
+// registryEntry finds the registry plugin for a descriptor id or key
+export function registryEntry(registry = [], plugin = '') {
+  const id = String(plugin).toLowerCase()
+  return registry.find((r) => r.key === id || (r.ids || []).includes(id)) || null
+}
+
+// registryVariant is the variant the registry picks for a server software:
+// the first whose platforms contain one of the software's keys, in key order
+export function registryVariant(entry, software) {
+  if (!entry) return null
+  for (const key of platformKeys(software)) {
+    const v = (entry.variants || []).find((x) => (x.platforms || []).includes(key))
+    if (v) return v
   }
+  return null
+}
+
+// mappingFor is the remembered source for a plugin on a software: its
+// platform keys in order, then the all-platform mapping
+export function mappingFor(mappings = [], plugin = '', software = '', logical = '') {
+  const ids = [String(plugin).toLowerCase(), logical].filter(Boolean)
+  for (const id of ids) {
+    for (const key of [...platformKeys(software), '']) {
+      const m = mappings.find((x) => x.plugin === id && (x.platform || '') === key)
+      if (m) return m
+    }
+  }
+  return null
+}
+
+// sourcesBySoftware lists, per software the plugin is installed on, where
+// updates come from: a remembered mapping, the registry, or nothing
+export function sourcesBySoftware({ plugin, logical, softwares = [], registry = [], mappings = [] }) {
+  const entry = registryEntry(registry, logical || plugin)
+  return [...new Set(softwares.filter(Boolean))].sort().map((software) => {
+    const m = mappingFor(mappings, plugin, software, entry?.key || logical)
+    if (m) return { software, by: 'remembered', source: m.source, id: m.id, asset: m.asset || '', platform: m.platform || '' }
+    const v = registryVariant(entry, software)
+    if (v) return { software, by: 'known', source: v.source, id: v.id, asset: v.asset || '' }
+    return { software, by: 'none', note: entry?.notes || '' }
+  })
+}
+
+// mappingRequest is the PUT /plugins/mappings body for a chosen candidate;
+// platform '' remembers it for every software
+export function mappingRequest(candidate, platform = '') {
+  const body = { platform, source: candidate.source, id: candidate.id }
+  if (candidate.asset) body.asset = candidate.asset
+  if (candidate.prerelease) body.prerelease = true
+  return body
+}
+
+// validMapping checks a hand-written source before saving
+export function validMapping({ source, id, asset } = {}) {
+  if (!['modrinth', 'hangar', 'github'].includes(source) || !id?.trim()) return false
+  if (source === 'github' && !/^[\w.-]+\/[\w.-]+$/.test(id.trim())) return false
+  if (asset) {
+    try {
+      new RegExp(asset)
+    } catch {
+      return false
+    }
+  }
+  return true
 }
 
 // sourceLabel: "modrinth" → "Modrinth"
 export const sourceLabel = (s = '') =>
-  ({ modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'Spigot', artifact: 'uploaded jar' })[s] || s
+  ({ modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'Spigot', artifact: 'uploaded jar', url: 'URL', auto: 'registry' })[s] || s
+
+// sourceText: "Modrinth luckperms", "GitHub NEZNAMY/TAB-Bridge"
+export const sourceText = (s) => (s ? [sourceLabel(s.source), s.id].filter(Boolean).join(' ') : '')
