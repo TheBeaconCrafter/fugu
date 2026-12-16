@@ -29,6 +29,10 @@ PP_SERVICE=pufferpanel
 FUGU_SERVICE=fugu
 BACKUP_DIR=/var/backups/fugu
 HEALTH_URL=
+# 1 while HEALTH_URL is our own default: then /daemon also counts as healthy (a node with
+# panel.enable false has no /api/config)
+HEALTH_DAEMON_FALLBACK=0
+HEALTHY_URL=
 HEALTH_TIMEOUT=90
 DRY_RUN=0
 ASSUME_YES=0
@@ -161,11 +165,26 @@ http_ok() {
 	fi
 }
 
+# health_ok <url>: the panel answers on /api/config; a daemon-only node (panel.enable false)
+# only on /daemon, which is tried as well unless --health-url was given
+health_ok() {
+	HEALTHY_URL=$1
+	http_ok "$1" && return 0
+	[ "$HEALTH_DAEMON_FALLBACK" = 1 ] && [ "${1%/api/config}" != "$1" ] || return 1
+	HEALTHY_URL=${1%/api/config}/daemon
+	http_ok "$HEALTHY_URL"
+}
+
+health_fallback_note() {
+	[ "$HEALTH_DAEMON_FALLBACK" = 1 ] && printf ' (or /daemon on a node without the panel)'
+	return 0
+}
+
 wait_healthy() {
 	local service=$1 url=$2 deadline
 	deadline=$(($(date +%s) + HEALTH_TIMEOUT))
 	while [ "$(date +%s)" -le "$deadline" ]; do
-		if sc is-active --quiet "$service" && http_ok "$url"; then
+		if sc is-active --quiet "$service" && health_ok "$url"; then
 			return 0
 		fi
 		sleep 2
@@ -219,7 +238,7 @@ if [ "$BACKUP" -eq 1 ]; then
 	[ -x "$FUGU_BIN" ] || die "fugu binary not found at $FUGU_BIN (needed for --backup)"
 	[ -f "$TO_CONFIG" ] || die "Fugu config $TO_CONFIG not found (needed for --backup)"
 fi
-[ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$PP_CONFIG")
+[ -n "$HEALTH_URL" ] || { HEALTH_URL=$(health_url_for "$PP_CONFIG"); HEALTH_DAEMON_FALLBACK=1; }
 
 sc is-active --quiet "$FUGU_SERVICE" && FUGU_WAS_ACTIVE=1
 sc is-enabled --quiet "$FUGU_SERVICE" && FUGU_WAS_ENABLED=1
@@ -301,7 +320,7 @@ log "enabling and starting $PP_SERVICE"
 sc enable "$PP_SERVICE" || fail "could not enable $PP_SERVICE"
 sc start "$PP_SERVICE" || fail "could not start $PP_SERVICE, check: journalctl -u $PP_SERVICE"
 
-log "waiting for $HEALTH_URL"
+log "waiting for $HEALTH_URL$(health_fallback_note)"
 if ! wait_healthy "$PP_SERVICE" "$HEALTH_URL"; then
 	if command -v journalctl >/dev/null 2>&1; then
 		journalctl -u "$PP_SERVICE" -n 30 --no-pager 2>/dev/null || true
@@ -316,7 +335,7 @@ if [ -x "$FUGU_BIN" ]; then
 fi
 
 echo
-log "rollback complete: PufferPanel is running and answering on $HEALTH_URL"
+log "rollback complete: PufferPanel is running and answering on ${HEALTHY_URL:-$HEALTH_URL}"
 if [ -n "$BACKUP_FILE" ]; then
 	echo "    Fugu backup: $BACKUP_FILE"
 fi

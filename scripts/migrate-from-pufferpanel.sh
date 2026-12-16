@@ -35,6 +35,10 @@ TO_LOGS=/var/log/fugu
 TO_WEB=/var/www/fugu
 BACKUP_DIR=/var/backups/fugu
 HEALTH_URL=
+# 1 while HEALTH_URL is our own default: then /daemon also counts as healthy (a node with
+# panel.enable false has no /api/config)
+HEALTH_DAEMON_FALLBACK=0
+HEALTHY_URL=
 HEALTH_TIMEOUT=90
 
 DRY_RUN=0
@@ -180,11 +184,26 @@ http_ok() {
 	fi
 }
 
+# health_ok <url>: the panel answers on /api/config; a daemon-only node (panel.enable false)
+# only on /daemon, which is tried as well unless --health-url was given
+health_ok() {
+	HEALTHY_URL=$1
+	http_ok "$1" && return 0
+	[ "$HEALTH_DAEMON_FALLBACK" = 1 ] && [ "${1%/api/config}" != "$1" ] || return 1
+	HEALTHY_URL=${1%/api/config}/daemon
+	http_ok "$HEALTHY_URL"
+}
+
+health_fallback_note() {
+	[ "$HEALTH_DAEMON_FALLBACK" = 1 ] && printf ' (or /daemon on a node without the panel)'
+	return 0
+}
+
 wait_healthy() {
 	local service=$1 url=$2 deadline
 	deadline=$(($(date +%s) + HEALTH_TIMEOUT))
 	while [ "$(date +%s)" -le "$deadline" ]; do
-		if sc is-active --quiet "$service" && http_ok "$url"; then
+		if sc is-active --quiet "$service" && health_ok "$url"; then
 			return 0
 		fi
 		sleep 2
@@ -325,7 +344,7 @@ check_space() {
 }
 
 if [ "$DRY_RUN" -eq 1 ]; then
-	[ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$FROM_CONFIG")
+	[ -n "$HEALTH_URL" ] || { HEALTH_URL=$(health_url_for "$FROM_CONFIG"); HEALTH_DAEMON_FALLBACK=1; }
 	printf '%s\n' "$plan"
 	if [ -n "$estimate" ]; then
 		echo
@@ -405,7 +424,7 @@ if [ "$BACKUP" -eq 1 ]; then
 fi
 
 # ---------------------------------------------------------------- switch over
-[ -n "$HEALTH_URL" ] || HEALTH_URL=$(health_url_for "$TO_CONFIG")
+[ -n "$HEALTH_URL" ] || { HEALTH_URL=$(health_url_for "$TO_CONFIG"); HEALTH_DAEMON_FALLBACK=1; }
 ROLLBACK_ARMED=1
 if [ "$PP_WAS_ACTIVE" -eq 1 ] && [ "$KEEP_RUNNING" -eq 1 ]; then
 	log "stopping $PP_SERVICE"
@@ -419,7 +438,7 @@ log "enabling and starting $FUGU_SERVICE"
 sc enable "$FUGU_SERVICE" || fail "could not enable $FUGU_SERVICE"
 sc start "$FUGU_SERVICE" || fail "could not start $FUGU_SERVICE, check: journalctl -u $FUGU_SERVICE"
 
-log "waiting for $HEALTH_URL"
+log "waiting for $HEALTH_URL$(health_fallback_note)"
 if ! wait_healthy "$FUGU_SERVICE" "$HEALTH_URL"; then
 	if command -v journalctl >/dev/null 2>&1; then
 		journalctl -u "$FUGU_SERVICE" -n 30 --no-pager 2>/dev/null || true
@@ -430,7 +449,7 @@ ROLLBACK_ARMED=0
 trap - INT TERM HUP
 
 echo
-log "migration complete: Fugu is running and answering on $HEALTH_URL"
+log "migration complete: Fugu is running and answering on ${HEALTHY_URL:-$HEALTH_URL}"
 if [ -n "$backup_file" ]; then
 	echo "    pre-migration backup: $backup_file"
 else

@@ -60,6 +60,13 @@ wait_http() {
 	done
 	return 1
 }
+wait_until_http() {
+	for _ in $(seq 1 60); do
+		http_ok "$1" && return 0
+		sleep 0.5
+	done
+	return 1
+}
 can_login() {
 	command -v curl >/dev/null 2>&1 || return 0
 	curl -fsS -o /dev/null --max-time 10 -H 'Content-Type: application/json' \
@@ -320,6 +327,57 @@ check "pre-upgrade backup written" test -n "$(ls /var/backups/fugu/pre-upgrade-*
 for f in /var/backups/fugu/pre-upgrade-*.tar.gz; do
 	check "pre-upgrade backup $f verifies" fugu backup verify "$f"
 done
+
+step "daemon-only PufferPanel with a relative database, over a fresh Fugu package"
+# like a node whose config has no panel section: "file:pufferpanel.db" next to the config
+# (never created, the panel is off) and no /api/config, only /daemon
+systemctl stop fugu || true
+systemctl disable fugu || true
+systemctl stop pufferpanel || true
+rm -rf /var/lib/fugu /var/lib/fugu.replaced-* /etc/fugu
+mkdir -p /etc/fugu
+cp "$SRC/systemd/fugu/config.fugu.json" /etc/fugu/config.json
+sh "$SRC/packaging/scripts/postinstall.sh" configure >/dev/null
+check "fresh package database exists" test -f /var/lib/fugu/database.db
+cat >/etc/pufferpanel/config.json <<'JSON'
+{
+  "logs": "/var/log/pufferpanel",
+  "panel": {
+    "enable": false,
+    "database": {
+      "dialect": "sqlite3",
+      "url": "file:pufferpanel.db"
+    }
+  },
+  "daemon": {
+    "data": {
+      "root": "/var/lib/pufferpanel"
+    }
+  },
+  "web": {
+    "host": "0.0.0.0:8080"
+  }
+}
+JSON
+chown pufferpanel:pufferpanel /etc/pufferpanel/config.json
+systemctl enable pufferpanel
+systemctl start pufferpanel
+DAEMON_URL=http://127.0.0.1:8080/daemon
+check "pufferpanel daemon answers on /daemon" wait_until_http "$DAEMON_URL"
+if command -v curl >/dev/null 2>&1 && http_ok "$URL"; then bad "daemon-only node answers on /api/config"; fi
+fugu migrate --yes | tee /tmp/daemon-only.out
+check "package database counted as a fresh default" contains /tmp/daemon-only.out "target only holds the defaults of a fresh Fugu package install"
+check "health check also accepts /daemon" contains /tmp/daemon-only.out "or /daemon on a node without the panel"
+check "migration completed" contains /tmp/daemon-only.out "migration complete"
+check "the answering /daemon URL is reported" contains /tmp/daemon-only.out "answering on $DAEMON_URL"
+check "fugu running" active fugu
+check "pufferpanel stopped" inactive pufferpanel
+check "fugu daemon answers" wait_until_http "$DAEMON_URL"
+check "server data copied" contains /var/lib/fugu/servers/abc12345/server.properties "hello from pufferpanel"
+fugu rollback --yes | tee /tmp/daemon-only-rb.out
+check "rollback completed on a daemon-only node" contains /tmp/daemon-only-rb.out "rollback complete: PufferPanel is running and answering on $DAEMON_URL"
+check "pufferpanel running again" active pufferpanel
+check "fugu stopped" inactive fugu
 
 systemctl stop fugu || true
 systemctl stop pufferpanel || true

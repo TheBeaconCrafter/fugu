@@ -179,6 +179,14 @@ add a note saying so.
   package's postinstall prints a summary instead of pages of
   `PRAGMA_index_list` queries. The upstream `pufferpanel` package scripts are
   unchanged.
+- Daemon-only nodes and relative databases: when PufferPanel's config keeps
+  its database next to the config (`file:pufferpanel.db`), the migrated
+  config points at `/etc/fugu/pufferpanel.db`, and the fresh package's own
+  empty `/var/lib/fugu/database.db` (with its `-shm`/`-wal` files) still
+  counts as a default file instead of blocking the migration
+  (`packageDatabase` in `backup/migrate.go`). The migration and rollback
+  scripts accept `/daemon` as well as `/api/config` for their default health
+  check, so a node with `panel.enable` false no longer rolls back after 90s.
 
 ### Scheduled backups
 
