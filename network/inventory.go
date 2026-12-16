@@ -585,16 +585,23 @@ func inventoryWarnings(inv *Inventory, results []*serverResult, now time.Time) [
 	byPlugin := map[string]map[string][]string{}
 	pluginName := map[string]string{}
 	for id, d := range inv.Detections {
-		for _, list := range [][]PluginInfo{d.Plugins, d.Mods} {
+		for i, list := range [][]PluginInfo{d.Plugins, d.Mods} {
 			for _, p := range list {
 				if p.Error != "" || p.Version == "" {
 					continue
 				}
-				if byPlugin[p.ID] == nil {
-					byPlugin[p.ID] = map[string][]string{}
+				// mods are built per Minecraft version: only servers on the same version can drift
+				key := p.ID
+				if i == 1 {
+					key = p.ID + "\x00" + d.Version
 				}
-				byPlugin[p.ID][p.Version] = append(byPlugin[p.ID][p.Version], id)
-				pluginName[p.ID] = p.Name
+				if byPlugin[key] == nil {
+					byPlugin[key] = map[string][]string{}
+				}
+				if !containsString(byPlugin[key][p.Version], id) {
+					byPlugin[key][p.Version] = append(byPlugin[key][p.Version], id)
+				}
+				pluginName[key] = p.Name
 			}
 		}
 	}
@@ -605,7 +612,11 @@ func inventoryWarnings(inv *Inventory, results []*serverResult, now time.Time) [
 		}
 		var ids []string
 		for _, v := range versions {
-			ids = append(ids, v...)
+			for _, id := range v {
+				if !containsString(ids, id) {
+					ids = append(ids, id)
+				}
+			}
 		}
 		sort.Strings(ids)
 		out = append(out, Warning{Kind: "plugin-drift", Severity: SeverityInfo, Servers: ids,
