@@ -55,15 +55,8 @@ var stepKinds map[string]stepKind
 
 func init() {
 	stepKinds = map[string]stepKind{
-		kindGuard: typedKind(runGuardStep, undoFile),
-		kindLuckPerms: typedKind(runLuckPermsStep, func(ctx context.Context, env *Env, run *StepRun, u luckPermsStep) error {
-			for _, c := range u.Commands {
-				if err := runLogged(ctx, env, run, run.Step.ServerID, c, "", ""); err != nil {
-					return err
-				}
-			}
-			return nil
-		}),
+		kindGuard:      typedKind(runGuardStep, undoFile),
+		kindLuckPerms:  typedKind(runLuckPermsStep, undoLuckPermsStep),
 		kindCreate:     typedKind(runCreateStep, undoCreateStep),
 		kindInstall:    typedKind[installStep, struct{}](runInstallStep, nil),
 		kindFiles:      typedKind[filesStep, struct{}](runFilesStep, nil),

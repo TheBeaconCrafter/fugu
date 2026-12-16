@@ -2,12 +2,7 @@ package network
 
 import (
 	"context"
-	"fmt"
-	"path"
-	"sort"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 )
 
 // Proxy file helpers: BeaconLabsVelocity's server guard (servers.yml), LuckPerms file storage, velocity.toml
@@ -102,126 +97,6 @@ func guardPatches(g *BeaconLabsGuard, name, mode, permission string) []Patch {
 			out = append(out, Patch{Op: PatchUnset, Path: "permissions." + escapeKey(name)})
 		}
 	}
-	return out
-}
-
-// luckPermsInfo is what Fugu can read of LuckPerms on a proxy.
-type luckPermsInfo struct {
-	Storage string
-	// Readable is true for yaml/json file storage; Groups is then group -> permissions set to true.
-	Readable bool
-	Groups   map[string][]string
-	Note     string
-}
-
-// maxLuckPermsGroups caps how many group files are read.
-const maxLuckPermsGroups = 300
-
-func readLuckPerms(ctx context.Context, env *Env, proxyID string) *luckPermsInfo {
-	dir := findPluginDir(ctx, env, proxyID, "luckperms")
-	cfgData, err := env.Files.ReadFile(ctx, proxyID, dir+"/config.yml", MaxTextFile)
-	if err != nil {
-		if IsNotFound(err) {
-			return nil
-		}
-		return &luckPermsInfo{Note: "could not read LuckPerms config.yml: " + err.Error()}
-	}
-	var cfg struct {
-		Storage string `yaml:"storage-method"`
-	}
-	_ = yaml.Unmarshal(cfgData, &cfg)
-	info := &luckPermsInfo{Storage: strings.ToLower(cfg.Storage)}
-	if info.Storage == "" {
-		info.Storage = "h2"
-	}
-	var folder string
-	switch info.Storage {
-	case "yaml", "json":
-		folder = dir + "/" + info.Storage + "-storage/groups"
-	default:
-		info.Note = fmt.Sprintf("LuckPerms uses %s storage; Fugu reads groups only from yaml or json file storage, so which groups have a permission is unknown", info.Storage)
-		return info
-	}
-	entries, err := env.Files.List(ctx, proxyID, folder)
-	if err != nil {
-		info.Note = "could not list LuckPerms groups: " + err.Error()
-		return info
-	}
-	info.Readable = true
-	info.Groups = map[string][]string{}
-	n := 0
-	for _, e := range entries {
-		ext := path.Ext(e.Name)
-		if !e.File || (ext != ".yml" && ext != ".yaml" && ext != ".json") {
-			continue
-		}
-		if n++; n > maxLuckPermsGroups {
-			info.Note = fmt.Sprintf("only the first %d groups were read", maxLuckPermsGroups)
-			break
-		}
-		data, err := env.Files.ReadFile(ctx, proxyID, folder+"/"+e.Name, MaxTextFile)
-		if err != nil {
-			continue
-		}
-		name, perms := parseLuckPermsGroup(data)
-		if name == "" {
-			name = strings.TrimSuffix(e.Name, ext)
-		}
-		info.Groups[strings.ToLower(name)] = perms
-	}
-	return info
-}
-
-// parseLuckPermsGroup reads a LuckPerms yaml/json group file and returns its name and the permissions set to
-// true (without context). Accepted item shapes: "perm", {perm: {value: true}}, {permission: perm, value: true}.
-func parseLuckPermsGroup(data []byte) (string, []string) {
-	var doc struct {
-		Name        string `yaml:"name"`
-		Permissions []any  `yaml:"permissions"`
-	}
-	if yaml.Unmarshal(data, &doc) != nil {
-		return "", nil
-	}
-	var out []string
-	for _, item := range doc.Permissions {
-		switch v := item.(type) {
-		case string:
-			out = append(out, v)
-		case map[string]any:
-			if p, ok := v["permission"].(string); ok {
-				if val, ok := v["value"].(bool); !ok || val {
-					out = append(out, p)
-				}
-				continue
-			}
-			for k, inner := range v {
-				m, _ := inner.(map[string]any)
-				if val, ok := m["value"].(bool); ok && !val {
-					continue
-				}
-				out = append(out, k)
-			}
-		}
-	}
-	sort.Strings(out)
-	return doc.Name, out
-}
-
-// groupsWith returns the groups that have a permission.
-func (l *luckPermsInfo) groupsWith(perm string) []string {
-	out := []string{}
-	if l == nil || !l.Readable {
-		return out
-	}
-	for g, perms := range l.Groups {
-		for _, p := range perms {
-			if strings.EqualFold(p, perm) {
-				out = append(out, g)
-				break
-			}
-		}
-	}
-	sort.Strings(out)
 	return out
 }
 

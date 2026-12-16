@@ -29,6 +29,8 @@ const testSecret = "s3cr3tForwarding"
 func newFakeNet(t *testing.T) *fakeNet {
 	t.Helper()
 	network.FastTimings(t)
+	network.ResetInventoryCache()
+	t.Cleanup(network.ResetInventoryCache)
 	env := networktest.NewEnv(t, &models.Node{})
 	require.NoError(t, env.DB.Create(&models.Node{ID: 3, Name: "node3", PublicHost: "eu.example.com", PrivateHost: "10.0.0.3",
 		PublicPort: 8080, PrivatePort: 8080, SFTPPort: 5657, Secret: "x"}).Error)
@@ -71,7 +73,17 @@ func newFakeNet(t *testing.T) *fakeNet {
 			env.Servers.AppendConsole(id, fmt.Sprintf("[12:00:00 INFO]: BeaconLabs servers: registered %s -> %s", parts[3], parts[4]))
 		case len(parts) == 4 && parts[0] == "labsvelocity" && parts[2] == "unregister":
 			env.Servers.AppendConsole(id, "[12:00:00 INFO]: BeaconLabs servers: unregistered "+parts[3])
-		case strings.HasPrefix(cmd, "lpv ") || cmd == "serverguard reload":
+		case len(parts) >= 6 && (parts[0] == "lpv" || parts[0] == "lpb") && parts[1] == "group" && parts[3] == "permission":
+			// LuckPerms 5 replies (console colours stripped)
+			switch {
+			case parts[2] == "nosuch":
+				env.Servers.AppendConsole(id, "[12:00:00 INFO]: [LP] A group named nosuch could not be found.")
+			case parts[4] == "set" && len(parts) == 7:
+				env.Servers.AppendConsole(id, fmt.Sprintf("[12:00:00 INFO]: [LP] Set %s to %s for %s in context global.", parts[5], parts[6], parts[2]))
+			case parts[4] == "unset":
+				env.Servers.AppendConsole(id, fmt.Sprintf("[12:00:00 INFO]: [LP] Unset %s for %s in context global.", parts[5], parts[2]))
+			}
+		case strings.HasPrefix(cmd, "lpv ") || strings.HasPrefix(cmd, "lpb ") || cmd == "serverguard reload":
 			env.Servers.AppendConsole(id, "[12:00:00 INFO]: ok")
 		}
 	}

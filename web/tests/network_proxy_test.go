@@ -73,9 +73,12 @@ func TestNetworkProxyAPI(t *testing.T) {
 		inv.Proxies = []network.ProxyView{p}
 		return inv, nil
 	}
+	// GET /access reads the cached inventory: drop what other tests cached
+	network.InvalidateInventory()
 	require.NoError(t, config.NetworkEnabled.Set(true, false))
 	t.Cleanup(func() {
 		runner.Stop()
+		network.InvalidateInventory()
 		api.NetworkRunner, network.BuildInventory = prevRunner, prevInv
 		_ = config.NetworkEnabled.Set(false, false)
 	})
@@ -97,6 +100,8 @@ func TestNetworkProxyAPI(t *testing.T) {
 	})
 
 	t.Run("Access", func(t *testing.T) {
+		fakes.Files.Put("netprox1", "plugins/luckperms/config.yml", "server: proxy\nstorage-method: YAML\n")
+		fakes.Files.Put("netprox1", "plugins/luckperms/yaml-storage/groups/vip.yml", "name: vip\npermissions:\n- beaconlabs.server.lobby\n")
 		res := CallAPI("GET", "/api/network/access", nil, admin)
 		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 		var view network.AccessView
@@ -107,6 +112,13 @@ func TestNetworkProxyAPI(t *testing.T) {
 		assert.Equal(t, "lobby", view.Entries[0].Name)
 		assert.Equal(t, network.AccessDefault, view.Entries[0].Rule)
 		assert.Equal(t, []string{"netprox1"}, view.Entries[0].Proxies)
+		assert.True(t, view.Proxies[0].LuckPermsReadable)
+		assert.Equal(t, "global and server=proxy", view.Proxies[0].LuckPermsContext)
+		assert.Equal(t, "netprox1", view.LuckPermsProxy)
+		assert.Equal(t, []string{"vip"}, view.LuckPermsGroups)
+		assert.True(t, view.Entries[0].GroupsKnown)
+		assert.NotNil(t, view.InventoryAt)
+		assert.Contains(t, res.Body.String(), `"inheritedGroups":[]`)
 	})
 
 	t.Run("Ports", func(t *testing.T) {

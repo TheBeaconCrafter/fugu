@@ -496,39 +496,104 @@ starts again after a panel restart.
 
 ## Access (BeaconLabs server guard + LuckPerms)
 
-`GET /api/network/access` (`network.view`):
+`GET /api/network/access` (`network.view`) takes the proxy list from the
+inventory cache (`network.CachedInventory`, so it answers at once after the
+first build) and reads `servers.yml` and LuckPerms of every proxy in parallel:
 
 ```jsonc
 {
-  "proxies": [ { "serverId": "a1b2", "name": "Proxy NA", "beaconlabs": true, "guardDefault": "BLOCK",
-                 "guardFile": "plugins/beaconlabsvelocity/servers.yml", "luckperms": "yaml",
-                 "luckpermsReadable": true, "notes": [], "error": "" } ],
+  "proxies": [ { "serverId": "a1b2", "name": "Proxy NA", "software": "velocity", "running": true,
+                 "beaconlabs": true, "guardDefault": "BLOCK",
+                 "guardFile": "plugins/beaconlabsvelocity/servers.yml",
+                 "luckperms": "mariadb", "luckpermsReadable": true,
+                 "luckpermsSource": "MariaDB database luckperms on localhost:3306",
+                 "luckpermsContext": "global and server=proxy",
+                 "notes": [], "error": "" },
+               { "serverId": "e5f6", "name": "Proxy EU", "luckperms": "mariadb", "luckpermsReadable": false,
+                 "notes": ["LuckPerms uses MariaDB at localhost, which is the proxy's node nc-eu; the panel runs on another node …"] } ],
   "entries": [ { "name": "survival", "serverId": "c3d4",
                  "rule": "permission",              // always-allowed | permission | default
                  "permission": "beaconlabs.server.survival",
                  "effective": "permission",         // what applies on the first proxy: allowed | permission | blocked
-                 "groups": ["default"], "groupsKnown": true,   // LuckPerms groups granting it (false: storage not readable)
+                 "groups": ["vip"],                 // groups that set the permission themselves (editable)
+                 "inheritedGroups": ["admin", "vip+"], // groups that get it through parents (group.<name>) or wildcards
+                 "groupsKnown": true,               // false: LuckPerms storage could not be read
                  "proxies": ["a1b2"], "rules": { "e5f6": "default" } } ],  // rules: proxies that disagree
-  "notes": ["LuckPerms groups are unknown: LuckPerms uses mysql storage; …"]
+  "luckpermsProxy": "a1b2",                         // whose LuckPerms the entries show
+  "luckpermsGroups": ["admin", "default", "vip", "vip+"],  // every group there (for pickers)
+  "inventoryAt": "2026-12-16T10:00:00Z",
+  "notes": []
 }
 ```
+
+LuckPerms storage that Fugu reads:
+
+- `yaml` / `json`: the group files in `plugins/luckperms/<storage>-storage/groups`
+  (permissions, `parents`, `context`, `expiry`).
+- `MySQL`, `MariaDB`, `PostgreSQL`: the `<table-prefix>groups` and
+  `<table-prefix>group_permissions` tables (prefix from `data.table-prefix`,
+  default `luckperms_`), with `data.address` (default ports 3306 / 5432),
+  `data.database`, `data.username` and `data.password` of the proxy's
+  `config.yml` (`split-storage.methods.group` wins when split storage is on).
+  Fugu runs two read-only `SELECT`s over one connection that is closed right
+  after (3 s connect, 5 s query timeout). A loopback `data.address`
+  (`localhost`, `127.0.0.1`) is the proxy's own machine: Fugu connects only
+  when the proxy runs on the panel's node and not in Docker; otherwise the
+  proxy gets a note and another proxy that shares the database is used. A
+  real host name is connected to from the panel.
+- Others (`h2`, `sqlite`, `mongodb`): groups are unknown (`groupsKnown: false`).
+
+Only nodes that apply to every player on the proxy count: server `global` or
+the proxy's LuckPerms `server:` name, world `global` (on a proxy the world is
+the backend server), no other contexts, not expired. `luckpermsContext` says
+which. `groups` are direct `true` nodes; `inheritedGroups` resolve like
+LuckPerms (own nodes first, then parents depth first; an exact node beats a
+wildcard, `beaconlabs.server.*` beats `beaconlabs.*` beats `*`). Entries show
+the LuckPerms of the best proxy (readable storage, with BeaconLabsVelocity,
+first in the list).
 
 Action `access-apply` (`network.edit`):
 
 ```json
-{ "entries": [ { "name": "survival", "mode": "permission", "permission": "beaconlabs.server.survival", "groups": ["default"] } ],
+{ "entries": [ { "name": "survival", "mode": "permission", "permission": "beaconlabs.server.survival",
+                 "groups": ["vip", "vip+"], "exactGroups": true } ],
   "proxies": ["na"], "luckpermsProxy": "na" }
 ```
 
 `mode` is `open` (in `always-allowed`), `permission` (a `permissions:`
-entry, default permission `beaconlabs.server.<name>`) or `default` (no rule:
-the guard's `default-action` applies). One step per BeaconLabsVelocity proxy (default:
-all of them) patches `servers.yml` (comments kept; the plan shows the diff)
-and sends `serverguard reload` when the proxy runs. One LuckPerms step on
-`luckpermsProxy` (default: the first proxy with LuckPerms) runs
-`lpv group <group> permission set <permission> true` per group and
-`lpv networksync`; its undo runs `unset`. Undoing a guard step restores the
+entry) or `default` (no rule: the guard's `default-action` applies). Without
+`permission`, permission mode keeps the name's current permission from
+`servers.yml` (`bw1: beaconlabs.server.bw` stays) and only falls back to
+`beaconlabs.server.<name>` for new names. `groups` are only used in
+permission mode; in `open`/`default` they are ignored with a plan warning.
+Group names are lower-cased and must exist when the storage is readable.
+
+One step per BeaconLabsVelocity proxy (default: all of them) patches
+`servers.yml` (comments kept; the plan shows the diff) and sends
+`serverguard reload` when the proxy runs. Undoing a guard step restores the
 whole previous `servers.yml`.
+
+One LuckPerms step on `luckpermsProxy` (default: the best proxy with
+LuckPerms: running, readable storage, with BeaconLabsVelocity) changes groups
+through LuckPerms itself, so it writes its storage and syncs the other proxies:
+
+- each listed group that does not already set the permission gets
+  `lpv group <group> permission set <permission> true` (`lpb` on
+  BungeeCord/Waterfall); with `exactGroups`, groups that set it and are not
+  listed get `… permission unset <permission>` (needs readable storage,
+  otherwise a warning); then `lpv networksync`;
+- every command waits for LuckPerms' reply (`… in context global.`) and fails
+  on `could not be found`;
+- the undo reverts each change (`unset`, or `set … false` when the group had
+  it set to false before);
+- a stopped proxy with yaml/json storage gets its group files edited instead
+  (global context only); with database storage the step fails with
+  "start the proxy and run the job again", Fugu never writes the LuckPerms
+  database.
+
+`go test ./network -run TestReadLuckPermsRealDatabases` reads real servers
+when `FUGU_TEST_LP_MARIADB` / `FUGU_TEST_LP_POSTGRES` name a `host:port` with
+user `lp`, password `lp` and database `luckperms`; it is skipped otherwise.
 
 ## End-to-end test
 
