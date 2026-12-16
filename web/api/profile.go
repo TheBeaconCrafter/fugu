@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
@@ -39,7 +40,11 @@ func registerUserProfile(g *gin.RouterGroup) {
 	g.Handle("OPTIONS", "/:id/profile", response.CreateOptions("GET"))
 
 	g.Handle("GET", "/:id/avatar", middleware.RequiresPermission(scopes.ScopeLogin), getUserAvatar)
-	g.Handle("OPTIONS", "/:id/avatar", response.CreateOptions("GET"))
+	//Fugu: admins change or remove other users' pictures; POST and PUT are the same
+	g.Handle("POST", "/:id/avatar", middleware.RequiresPermission(scopes.ScopeUserInfoEdit), uploadUserAvatar)
+	g.Handle("PUT", "/:id/avatar", middleware.RequiresPermission(scopes.ScopeUserInfoEdit), uploadUserAvatar)
+	g.Handle("DELETE", "/:id/avatar", middleware.RequiresPermission(scopes.ScopeUserInfoEdit), deleteUserAvatar)
+	g.Handle("OPTIONS", "/:id/avatar", response.CreateOptions("GET", "POST", "PUT", "DELETE"))
 }
 
 // @Summary Get your profile
@@ -244,6 +249,72 @@ func getUserAvatar(c *gin.Context) {
 		return
 	}
 	c.Data(http.StatusOK, avatar.ContentType, avatar.Data)
+}
+
+// @Summary Change a user's profile picture
+// @Description Admins upload a picture for another user, with the same rules as POST /api/self/avatar (PNG, JPEG, GIF or WebP of at most 2 MB in the multipart field "avatar", cropped and scaled to 256x256). The picture replaces the one the user uploaded and is shown instead of their Gravatar or initials. PUT does the same. Non-admins cannot change an admin's picture. (Fugu addition)
+// @Accept multipart/form-data
+// @Success 200 {object} models.AvatarInfo
+// @Failure 400 {object} pufferpanel.ErrorResponse
+// @Failure 403 {object} pufferpanel.ErrorResponse
+// @Failure 404 {object} pufferpanel.ErrorResponse
+// @Param id path uint true "User ID"
+// @Param avatar formData file true "The picture"
+// @Router /api/users/{id}/avatar [post]
+// @Security OAuth2Application[users.info.edit]
+func uploadUserAvatar(c *gin.Context) {
+	db := middleware.GetDatabase(c)
+	user, ok := userFromParam(c)
+	if !ok {
+		return
+	}
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
+	if !config.AllowUserAvatars.Value() {
+		response.HandleError(c, pufferpanel.ErrAvatarsDisabled, http.StatusForbidden)
+		return
+	}
+
+	data, err := readAvatarUpload(c)
+	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+	processed, contentType, err := services.ProcessAvatar(data)
+	if response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
+
+	avatar, err := (&services.Profile{DB: db}).ReplaceAvatarAsAdmin(user.ID, processed, contentType)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	audit.Record(c, userEntry("user.avatar.change", user, nil))
+	c.JSON(http.StatusOK, services.AvatarFor(user, avatar))
+}
+
+// @Summary Remove a user's profile picture
+// @Description Admins remove the pictures another user uploaded (through the API or the web UI); the user falls back to Gravatar, or initials when they picked those. GET /api/users/{id}/avatar answers 404 afterwards. Non-admins cannot change an admin's picture. (Fugu addition)
+// @Success 200 {object} models.AvatarInfo
+// @Failure 403 {object} pufferpanel.ErrorResponse
+// @Failure 404 {object} pufferpanel.ErrorResponse
+// @Param id path uint true "User ID"
+// @Router /api/users/{id}/avatar [delete]
+// @Security OAuth2Application[users.info.edit]
+func deleteUserAvatar(c *gin.Context) {
+	db := middleware.GetDatabase(c)
+	user, ok := userFromParam(c)
+	if !ok {
+		return
+	}
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
+	if response.HandleError(c, (&services.Profile{DB: db}).RemoveAvatarAsAdmin(user.ID), http.StatusInternalServerError) {
+		return
+	}
+	audit.Record(c, userEntry("user.avatar.remove", user, nil))
+	c.JSON(http.StatusOK, services.AvatarFor(user, nil))
 }
 
 func etagMatches(header, etag string) bool {

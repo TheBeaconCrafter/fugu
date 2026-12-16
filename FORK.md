@@ -223,6 +223,28 @@ add a note saying so.
   the panel backup schedule with downloads, and the history of all jobs.
   Frontend only. Merged into `v3` on 2026-12-15.
 
+### Restic backups and network backups
+
+- Restic profiles per node (`restic/`, `restic/panel/`, `web/api/restic.go`):
+  repository, write-only encrypted password, rclone config and env, paths
+  checked against the servers folder or explicit allowed roots, excludes,
+  allowlisted flags, optional cron schedule and keep-last/daily/weekly/monthly
+  retention (`forget --prune`), run history with snapshot id, bytes added,
+  duration and log, cancel, and a bash script importer that parses (never runs)
+  an existing restic script. Scope `backups.restic`. See
+  `docs/features/network.md` ("Restic").
+- Daemon: new panel-token-only routes `/daemon/restic/capabilities` and
+  `/daemon/restic/runs[/:id[/cancel]]` advertised as the `fugu-restic`
+  feature; the daemon runs `restic` with the password and rclone config in the
+  environment / a 0600 temp file and keeps the last 20 runs in memory. Upstream
+  daemons are reported as unsupported (409 `ErrResticNodeUnsupported`).
+- Additive migration `fugu-restic-20261216-profile-columns` adds schedule,
+  retention, allowed roots, flags and run result columns.
+- Network actions `restic-backup` (runs profiles as a network job) and
+  `backup` (fans "back up now" out over the existing scheduled backup jobs
+  for a member selection, `network/action_backup.go`). No new `/api/network`
+  route. The JS API client gains `cancelRun` in `client/api/src/restic.js`.
+
 ### Compatibility tests
 
 - Golden files pin the route table with required scopes
@@ -302,6 +324,11 @@ add a note saying so.
   requests. `/api/users/:id/avatar` also serves the picture uploaded in the
   web UI (kept in the user settings).
 
+- Admins can change or remove another user's profile picture:
+  `POST`/`PUT`/`DELETE /api/users/:id/avatar` (`users.info.edit`, same
+  validation as the own upload, audit `user.avatar.change` /
+  `user.avatar.remove`, non-admins cannot touch admins), with a picture row
+  and cropper in the admin user editor. Additive routes only.
 ### Performance and cleanup
 
 - Static frontend assets are cached and served precompressed (`web/static.go`),
@@ -497,6 +524,8 @@ add a note saying so.
   page shows player heads (mc-heads.net, then minotar.net, then a local
   initial), a fuller player drawer, an IP drawer, resolved names and an
   activity section on the overview. Additive only.
+- The BeaconLabs overview no longer runs a console command when it opens: the
+  live proxy numbers load only when the user clicks the load button.
 
 ### Status page
 

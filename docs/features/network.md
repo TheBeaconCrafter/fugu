@@ -344,38 +344,179 @@ Key file editors (structured forms with a raw fallback): `server.properties`,
 
 ## Backups
 
-The network's Backups item shows every member with its last backup (from the
-existing backup jobs), and runs "back up now" for one, a group or all
-(existing `POST /api/servers/:id/backups/jobs`, fanned out as a network job
-with concurrency). Panel backups (existing) appear at the top.
+The network action `backup` runs "back up now" for a selection of members
+through the existing scheduled backup jobs (`backup/jobs`, the same job as
+`POST /api/servers/:id/backups/jobs`): one step per server, run with the
+network job's concurrency. Each server's backup policy decides the target,
+format, retention and whether the server is stopped; the plan says where each
+archive goes ("uploaded to box (webdav), also kept on the node" or "kept on
+the node") and notes servers whose policy stops them and servers with a backup
+already running (the step then fails with `ErrBackupJobRunning`). A step waits
+for the backup job and fails when it fails; warnings and the archive size go
+to the step log. Undo does nothing (backups are not deleted).
+
+```json
+{ "action": "backup",
+  "request": { "selector": { "servers": ["a1b2c3d4"], "groups": ["lobby"],
+               "match": { "software": ["paper"], "role": ["backend"], "node": ["node-1"], "name": "sv-*" } },
+               "all": false } }
+```
+
+`all: true` selects every member and ignores `selector`. The per-server
+"last backup" overview needs no new route: use
+`GET /api/backups/jobs?kind=server-backup&serverId=<id>&limit=1`
+(`backups.panel`) or the server's own `GET /api/servers/:id/backups/jobs`
+(`server.backup.view`). Panel backups stay on Settings → Backups.
 
 ## Restic
 
-Settings → Backups → Restic (scope `backups.restic`). A profile:
+Settings → Backups → Restic (scope `backups.restic`). A profile belongs to
+one node: the node's daemon runs `restic` itself, so `restic` (and `rclone`
+for `rclone:` repositories) must be on that node's PATH.
 
-| Field | Example |
+| Field | Meaning |
 | --- | --- |
-| node | the node it runs on (each node runs its own restic) |
-| repository | `rclone:hetzner_box:main-repo` |
-| password | stored encrypted (panel backup secret key) |
-| environment | extra env, encrypted (`B2_ACCOUNT_KEY`, ...) |
-| rcloneConfig | contents of an rclone.conf, encrypted (optional) |
-| paths | folders to back up; default the node's Fugu data folder |
-| excludes, tags, host | |
+| `name` | label |
+| `nodeId` | node that runs it (`0` is the panel's local node) |
+| `repository` | `rclone:hetzner_box:main-repo`, `sftp:…`, `s3:…`, `b2:…`, `rest:…`, `/abs/path`, … (never starts with `-`) |
+| `password` | write-only, stored encrypted with `panel.backups.secretKey` |
+| `rcloneConfig` | write-only rclone.conf contents, encrypted, optional |
+| `env` | write-only extra environment (`B2_ACCOUNT_KEY`, …), encrypted; `RESTIC_PASSWORD*`, `RESTIC_REPOSITORY*`, `RCLONE_CONFIG`, `PATH`, `HOME`, `SHELL`, `IFS`, `LD_*` are refused |
+| `host`, `tags` | `--host`, `--tag` (letters, digits, `._-:@`) |
+| `paths` | absolute, no `..`; must be below the node's servers folder unless below one of `allowedRoots` |
+| `allowedRoots` | explicit extra roots (not `/`); every path outside the servers folder gives a warning in the profile |
+| `excludes` | `--exclude=` patterns |
+| `flags` | allowlist: `--one-file-system` (`-x`), `--exclude-caches`, `--compression=auto\|off\|max` |
+| `schedule`, `timezone` | optional 5-field cron, checked every 30 s by the panel; `nextRunAt` is computed |
+| `keepLast/Daily/Weekly/Monthly` | when any is > 0, `forget --prune` runs after a successful backup |
+| `initRepo` | run `restic init` when the repository does not exist yet (never otherwise) |
 
-"Import script" parses a bash backup script like the one in the issue
-(`REMOTE`, `PASS_FILE`, `SERVER_NAME`, `BACKUP_FOLDERS=(...)`,
-`restic ... backup ... --tag --host`) into a profile draft; the password file
-path is shown so the user pastes the password (Fugu cannot read root's files).
+"Import script" (`POST /api/restic/import-script`) parses a bash backup
+script without running it: variables, arrays, `export`, quoting, line
+continuations, `restic -r … backup … --tag --host --exclude`, `forget --keep-*`
+and `init`. Paths outside the default servers folders become `allowedRoots`
+with a warning; a `--password-file` is reported as a note (Fugu cannot read
+root's files, the user pastes the password). Notes have `level` `info` or
+`warning` and the script line.
 
-Running: the panel sends the profile (password and env included) to the node's
-daemon `POST /daemon/restic/runs` (node token only, feature `fugu-restic`).
-The daemon runs `restic backup` as the fugu user with `RESTIC_PASSWORD` and
-`RCLONE_CONFIG` pointing at a 0600 temp file removed afterwards, streams the
-JSON progress into the run record, and keeps the last 20 runs in memory and in
-`<data>/restic/runs/`. `GET /daemon/restic/runs/:id` returns status and log
-(secrets never echoed). `restic` and `rclone` must be on the node's PATH; the
-capabilities call says what is missing.
+Running: `POST /api/restic/profiles/:id/run` (or a schedule, or the network
+action `restic-backup`) sends the profile with its secrets to the node's
+daemon `POST /daemon/restic/runs`. Only the panel can call the daemon routes
+(they need the panel-signed request token). The daemon runs
+`restic backup --json` as the fugu user with `RESTIC_PASSWORD`,
+`RESTIC_REPOSITORY`, the extra env and `RCLONE_CONFIG` pointing at a 0600 temp
+file removed afterwards (inherited `RESTIC_*`/`RCLONE_CONFIG` are dropped),
+parses the JSON progress and summary, then `forget --prune` when retention is
+set. One run per repository at a time (409 `ErrResticRunning`). The daemon
+keeps the last 20 runs in memory only (not on disk); the panel polls every 2 s
+and stores status, phase, snapshot id, bytes added, duration and the log
+(secrets replaced by `***`, at most 1000 lines) in `restic_runs`. A run the
+daemon no longer knows (node restarted) or a node unreachable for about
+10 minutes fails the run. Exit code 3 (some files unreadable) and a failed
+`forget` give `warning`. Run statuses: `running`, `success`, `warning`,
+`failed`, `cancelled`; triggers `manual`, `schedule`, `job`.
+
+Nodes advertise `fugu-restic` in `GET /daemon/features`. Upstream PufferPanel
+daemons and older Fugu nodes don't: capabilities answer `supported: false`
+and runs answer 409 `ErrResticNodeUnsupported` ("the node does not support
+restic backups: … update it to Fugu 0.2 or newer").
+
+The network action `restic-backup` runs profiles as a network job (one step
+per profile, waits for the run, `warning` counts as success):
+
+```json
+{ "action": "restic-backup", "request": { "profiles": [1, 2], "all": false } }
+```
+
+### Restic API (`backups.restic`)
+
+| Method | Path | Body → answer |
+| --- | --- | --- |
+| GET | `/api/restic/profiles` | → `[Profile]` |
+| GET | `/api/restic/profiles/:id` | → `Profile` |
+| POST | `/api/restic/profiles` | `ProfileRequest` → 201 `Profile` |
+| PUT | `/api/restic/profiles/:id` | `ProfileRequest` → `Profile` (omitted `password`/`rcloneConfig`/`env` keep the stored values; `rcloneConfig: ""` and `env: {}` clear them; the password cannot be emptied) |
+| DELETE | `/api/restic/profiles/:id` | → 204 (409 `ErrResticProfileBusy` while running; deletes its runs) |
+| POST | `/api/restic/profiles/:id/run` | → 202 `Run` |
+| GET | `/api/restic/runs?profile=&limit=` | → `[Run]` without log, newest first |
+| GET | `/api/restic/runs/:id` | → `Run` with `log` |
+| POST | `/api/restic/runs/:id/cancel` | → 202 `Run` |
+| POST | `/api/restic/import-script` | `{ "script": "…" }` (max 256 KB) → `{ profile: Draft, notes: [{ level, line, message }] }` |
+| GET | `/api/restic/capabilities/:nodeId` | → `Capabilities` |
+
+```json
+// ProfileRequest
+{ "name": "box", "nodeId": 1, "repository": "rclone:box:main",
+  "password": "secret", "rcloneConfig": "[box]\ntype = sftp\n…", "env": { "B2_ACCOUNT_ID": "…" },
+  "host": "mc-1", "tags": ["fugu"], "paths": ["/var/lib/pufferpanel/servers"],
+  "allowedRoots": [], "excludes": ["*.tmp"], "flags": ["--one-file-system"],
+  "schedule": "0 4 * * *", "timezone": "Europe/Berlin",
+  "keepLast": 0, "keepDaily": 7, "keepWeekly": 4, "keepMonthly": 6, "initRepo": false }
+
+// Profile
+{ "id": 1, "name": "box", "nodeId": 1, "nodeName": "node-1", "repository": "rclone:box:main",
+  "hasPassword": true, "hasRcloneConfig": true, "envKeys": ["B2_ACCOUNT_ID"],
+  "host": "mc-1", "tags": ["fugu"], "paths": ["/var/lib/pufferpanel/servers"], "allowedRoots": [],
+  "excludes": ["*.tmp"], "flags": ["--one-file-system"], "schedule": "0 4 * * *",
+  "timezone": "Europe/Berlin", "nextRunAt": "2026-12-17T03:00:00Z",
+  "keepLast": 0, "keepDaily": 7, "keepWeekly": 4, "keepMonthly": 6, "initRepo": false,
+  "warnings": [], "lastRun": { /* Run */ }, "createdAt": "…", "updatedAt": "…" }
+
+// Run
+{ "id": 7, "profileId": 1, "profileName": "box", "nodeId": 1, "daemonRunId": "…",
+  "status": "success", "trigger": "manual", "snapshotId": "4f2c…", "bytesAdded": 12345,
+  "durationMs": 8123, "error": "", "createdBy": 1, "networkJobId": 3,
+  "startedAt": "…", "finishedAt": "…", "phase": "done",
+  "progress": { "percentDone": 1, "totalFiles": 10, "filesDone": 10, "totalBytes": 0, "bytesDone": 0,
+                "secondsElapsed": 8, "secondsRemaining": 0, "errorCount": 0 },
+  "summary": { "snapshotId": "4f2c…", "filesNew": 1, "filesChanged": 0, "filesUnmodified": 9,
+               "dirsNew": 0, "dirsChanged": 1, "dataAdded": 12345, "dataAddedPacked": 6000,
+               "totalFilesProcessed": 10, "totalBytesProcessed": 99999, "totalDuration": 8.1 },
+  "forget": { "kept": 7, "removed": 1 },
+  "log": ["…"] }
+
+// Capabilities
+{ "nodeId": 1, "supported": true, "message": "",
+  "capabilities": { "restic": { "found": true, "path": "/usr/bin/restic", "version": "0.18.0" },
+                    "rclone": { "found": false, "error": "…" },
+                    "serversFolder": "/var/lib/pufferpanel/servers", "user": "pufferpanel" } }
+```
+
+`Draft` (import result `profile`) has the `ProfileRequest` fields `name`,
+`repository`, `password` (only when the script contains it), `env`, `host`,
+`tags`, `paths`, `allowedRoots`, `excludes`, `flags`, `initRepo`.
+Errors: 400 `ErrResticInvalid`, 404 `ErrResticProfileNotFound` /
+`ErrResticRunNotFound` / `ErrResticNodeNotFound`, 409 `ErrResticProfileBusy` /
+`ErrResticRunning` / `ErrResticNotRunning` / `ErrResticMissing` (restic not on
+the node's PATH) / `ErrResticNodeUnsupported`, 500 `ErrResticSecret` (secret
+key missing or changed), 502 when the node does not answer.
+
+### Daemon restic API (panel token only, feature `fugu-restic`)
+
+| Method | Path | Body → answer |
+| --- | --- | --- |
+| GET | `/daemon/restic/capabilities` | → `{ restic, rclone, serversFolder, user }` |
+| POST | `/daemon/restic/runs` | `RunRequest` → 202 `DaemonRun` |
+| GET | `/daemon/restic/runs` | → `[DaemonRun]` without log |
+| GET | `/daemon/restic/runs/:id` | → `DaemonRun` with log |
+| POST | `/daemon/restic/runs/:id/cancel` | → 202 `DaemonRun` (SIGINT, then kill) |
+
+```json
+// RunRequest
+{ "repository": "rclone:box:main", "host": "mc-1", "paths": ["/var/lib/pufferpanel/servers"],
+  "allowedRoots": [], "excludes": [], "tags": ["fugu"], "flags": [],
+  "password": "secret", "rcloneConfig": "…", "env": {}, "init": false,
+  "forget": { "keepLast": 0, "keepDaily": 7, "keepWeekly": 4, "keepMonthly": 6 },
+  "label": "box" }
+
+// DaemonRun
+{ "id": "…", "label": "box", "repository": "rclone:box:main", "status": "running",
+  "phase": "backup", "startedAt": "…", "finishedAt": null, "durationMs": 0,
+  "progress": { … }, "summary": { … }, "forget": { … }, "exitCode": 0, "error": "", "log": [] }
+```
+
+The daemon checks the request again (same rules, paths against its own
+servers folder); errors use the same `ErrRestic*` codes (400/404/409).
 
 ## Declarative configuration
 
@@ -492,14 +633,14 @@ While `panel.network.enable` is off every route except `/status` answers
 `/declarative/plan` and `/declarative/apply` take `{ yaml, planHash? }`.
 
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
-`plugin-remove`, `config-apply`, `access-apply`, `backup`, `spinup`,
+`plugin-remove`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
 `teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
 `POST /servers` (`network.servers.create` + `server.create`).
 
 Restic (`backups.restic`): `GET/POST/PUT/DELETE /api/restic/profiles[/:id]`,
 `POST /api/restic/profiles/:id/run`, `GET /api/restic/runs[/:id]`,
-`POST /api/restic/import-script` (`{ script }` → profile draft + notes),
-`GET /api/restic/capabilities/:nodeId`.
+`POST /api/restic/runs/:id/cancel`, `POST /api/restic/import-script`,
+`GET /api/restic/capabilities/:nodeId` (shapes in "Restic API" above).
 
 Errors use the upstream error format (`pufferpanel.CreateError`), codes
 prefixed `ErrNetwork*` / `ErrRestic*`.

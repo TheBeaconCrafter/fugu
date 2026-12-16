@@ -52,13 +52,19 @@ export class ResticApi {
     return res.data
   }
 
+  // stops a running run; resolves to the run
+  async cancelRun(id) {
+    const res = await this._api.post(`/api/restic/runs/${enc(id)}/cancel`)
+    return res.data
+  }
+
   // script: a shell backup script; resolves to { profile, notes }
   async importScript(script) {
     const res = await this._api.post('/api/restic/import-script', { script })
     return res.data
   }
 
-  // { restic, rclone, version } for a node
+  // { nodeId, supported, message, capabilities: { restic, rclone, serversFolder, user } }
   async getCapabilities(nodeId) {
     const res = await this._api.get(`/api/restic/capabilities/${enc(nodeId)}`)
     return res.data

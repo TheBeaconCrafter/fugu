@@ -65,6 +65,21 @@ export class UserApi {
     return res.data
   }
 
+  // Fugu: admins change another user's picture. file: a Blob/File (PNG, JPEG,
+  // GIF or WebP, at most 2 MB); resolves to { source, url, gravatarUrl }
+  async uploadAvatar(id, file, fileName = 'avatar.png') {
+    const form = new FormData()
+    form.append('avatar', file, fileName)
+    const res = await this._api.post(`/api/users/${id}/avatar`, form)
+    return res.data
+  }
+
+  // Fugu: admins remove another user's uploaded pictures; resolves to { source, url, gravatarUrl }
+  async deleteAvatar(id) {
+    const res = await this._api.delete(`/api/users/${id}/avatar`)
+    return res.data
+  }
+
   async getDetails(id) {
     const res = await this._api.get(`/api/users/${id}/details`)
     return res.data

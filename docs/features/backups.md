@@ -248,6 +248,15 @@ downloaded from the target, sent to the node, restored and removed again.
 A running server without `stopServer` fails the job (`ErrServerRunning`).
 Restoring **replaces all server files**: the UI must confirm this clearly.
 
+### Many servers at once (network)
+
+The network action `backup` (`POST /api/network/plan` / `/api/network/jobs`
+with `{ "action": "backup", "request": { "selector": { … }, "all": false } }`)
+starts the same server backup job for every selected member, with the
+network job's concurrency, and waits for each one. Every server still uses its
+own policy (target, format, stop-server, commands). Off-site snapshots of whole
+folders are restic profiles, see `docs/features/network.md` ("Restic").
+
 ## Upstream nodes
 
 `GET /api/servers/:id/backups/capabilities`:

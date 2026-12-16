@@ -184,3 +184,39 @@ func (ps *Profile) avatarMeta(userId uint) (*models.UserAvatar, error) {
 	}
 	return avatar, err
 }
+
+// ReplaceAvatarAsAdmin stores a picture for another user (admin edit) and makes it the one shown: the picture the
+// user uploaded in the web UI (user settings) and a choice of "initials" or "upload" are cleared, so the stored
+// picture wins over Gravatar.
+func (ps *Profile) ReplaceAvatarAsAdmin(userId uint, data []byte, contentType string) (*models.UserAvatar, error) {
+	var avatar *models.UserAvatar
+	err := ps.DB.Transaction(func(tx *gorm.DB) error {
+		var err error
+		avatar, err = (&Profile{DB: tx}).SaveAvatar(userId, data, contentType)
+		if err != nil {
+			return err
+		}
+		return deleteUserSettings(tx, userId, PrefKeyAvatar, PrefKeyAvatarSource)
+	})
+	return avatar, err
+}
+
+// RemoveAvatarAsAdmin removes every uploaded picture of another user (admin edit): the stored one and the one
+// uploaded in the web UI. A choice of "upload" falls back to the default (Gravatar); "initials" stays.
+func (ps *Profile) RemoveAvatarAsAdmin(userId uint) error {
+	return ps.DB.Transaction(func(tx *gorm.DB) error {
+		if err := (&Profile{DB: tx}).DeleteAvatar(userId); err != nil {
+			return err
+		}
+		if err := deleteUserSettings(tx, userId, PrefKeyAvatar); err != nil {
+			return err
+		}
+		//map conditions quote the column names, "key" is reserved in MySQL
+		return tx.Where(map[string]interface{}{"user_id": userId, "key": PrefKeyAvatarSource, "value": AvatarSourceUpload}).
+			Delete(&models.UserSetting{}).Error
+	})
+}
+
+func deleteUserSettings(db *gorm.DB, userId uint, keys ...string) error {
+	return db.Where(map[string]interface{}{"user_id": userId, "key": keys}).Delete(&models.UserSetting{}).Error
+}

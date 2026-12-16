@@ -25,11 +25,13 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/network"
+	resticpanel "github.com/pufferpanel/pufferpanel/v3/restic/panel"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/sftp"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/pufferpanel/pufferpanel/v3/web"
+	webdaemon "github.com/pufferpanel/pufferpanel/v3/web/daemon"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 )
@@ -224,6 +226,10 @@ func closePanel() {
 	logging.Debug.Printf("stopping network jobs")
 	network.StopDefault()
 
+	logging.Debug.Printf("stopping restic runs")
+	resticpanel.StopDefault()
+	webdaemon.StopRestic()
+
 	logging.Debug.Printf("stopping database connections")
 	database.Close()
 }
@@ -254,6 +260,8 @@ func startNetwork(db *gorm.DB) {
 	if err := network.Default(db).MarkInterrupted(); err != nil {
 		logging.Error.Printf("network: error marking interrupted jobs: %s", err.Error())
 	}
+	// restic schedule; runs left running by the last process are followed again
+	resticpanel.Default(db).StartScheduler()
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).
