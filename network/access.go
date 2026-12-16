@@ -512,12 +512,24 @@ func runLuckPermsStep(ctx context.Context, env *Env, run *StepRun, spec luckPerm
 func runLogged(ctx context.Context, env *Env, run *StepRun, serverID, command, want, fail string) error {
 	run.Logf("> %s", command)
 	res, err := runCommand(ctx, env, serverID, command, want, fail)
-	for _, l := range strings.Split(strings.TrimSpace(res.Output), "\n") {
-		if l != "" {
+	for _, l := range strings.Split(res.Output, "\n") {
+		if l = consoleText(l); l != "" {
 			run.Logf("  %s", l)
 		}
 	}
 	return err
+}
+
+// terminalCodes matches the escape sequences a JLine console (Velocity, Paper) writes around its lines.
+var terminalCodes = regexp.MustCompile(`\x1b\[[0-9;?$]*[ -/]*[@-~]|\x1b[=>]|[\r\x07]`)
+
+// consoleText strips terminal escapes and the bare input prompt ("> ....") from a console line.
+func consoleText(line string) string {
+	line = strings.TrimSpace(terminalCodes.ReplaceAllString(line, ""))
+	if strings.Trim(line, ">. ") == "" {
+		return ""
+	}
+	return strings.TrimSpace(strings.TrimLeft(line, ">."))
 }
 
 func init() {
