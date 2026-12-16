@@ -155,6 +155,18 @@ api._errorHandler = e => {
   }
 }
 
+// Fugu: one /api/self request at a time; a render while the first one is
+// pending used to send a second one from onUpdated
+let userLoading = null
+function loadUser() {
+  if (!userLoading) {
+    userLoading = api.self.get()
+      .then(u => { user.value = u })
+      .finally(() => { userLoading = null })
+  }
+  return userLoading
+}
+
 onMounted(async () => {
   window.addEventListener('resize', onResize)
   window.addEventListener('keydown', onKeydown)
@@ -166,14 +178,14 @@ onMounted(async () => {
     if (api.auth.isLoggedIn()) api.auth.reauth()
   }, 1000 * 60 * 15)
   if (api.auth.isLoggedIn()) {
-    user.value = await api.self.get()
+    await loadUser()
     api.auth.reauth()
   }
 })
 
 onUpdated(async () => {
   if (api.auth.isLoggedIn() && user.value == undefined) {
-    user.value = await api.self.get()
+    await loadUser()
   }
   if (!api.auth.isLoggedIn() && user.value) {
     user.value = undefined
