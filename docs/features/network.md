@@ -81,8 +81,23 @@ member can be in several groups. Groups can also be dynamic: a selector
 (`software: paper`, `role: backend`, `node: nc1`, `name: "survival*"`).
 
 **Selector.** How jobs, config sets and access rules pick servers:
-`{ servers: [ids], groups: [names], match: { software, role, node, name } }`.
+`{ servers: [ids], groups: [names], match: { software, role, node, name, version } }`.
 The union of `servers` and `groups`, filtered by `match` when given.
+
+`match.version` filters by the detected version; any entry may match. Servers
+whose version Fugu could not detect never match a version filter. Syntax:
+
+| Expression | Picks |
+| --- | --- |
+| `26.2` | 26.2 and its patches (26.2.1, ...); `26` picks every 26.x |
+| `1.21.x`, `26.*` | the same, written out |
+| `26.0+` | 26.0 and later |
+| `>=26.0`, `<26.2`, `!=26.1`, `~> 1.21` | a comparison; `>=1.21, <26` must all hold |
+| `26.0 - 26.2` | an inclusive range (26.2.x included) |
+
+Pre-releases count as their release (`>=26.0` picks `26.1-rc1`). An expression
+Fugu cannot parse is a 400 in plans and group saves. Groups can use it too
+(`paper-26`: `match: { software: [paper], version: ["26.0+"] }`).
 
 **Blueprint.** A recipe for new servers: software + version, memory, Java
 version, plugins, config files (stored content, may use variables), proxy
@@ -212,7 +227,16 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 ### Upgrade action requests
 
 - `software-upgrade`: `{ selector, target: { type, version ("" or latest),
-  build ("" or latest) } | { artifact: sha256 }, restart, whenEmptyTimeoutMinutes }`.
+  build ("" or latest) } | { artifact: sha256 }, backup, restart, whenEmptyTimeoutMinutes }`.
+  Example: every Paper server on 26.0 or later to the latest 26.3 build, each
+  backed up right before:
+  `{ "selector": { "match": { "software": ["paper"], "version": ["26.0+"] } },
+  "target": { "type": "paper", "version": "26.3" }, "backup": true, "restart": "when-empty" }`.
+  With `backup: true` each step runs a server backup (the server's backup
+  policy and target, shown in the backup history) after the server was
+  stopped and before the jar is replaced; the plan lists it as a `backup`
+  change. If the backup fails, the step fails, the server is not changed and is
+  started again when it was running. Rollback does not delete the backup.
   Skips servers already on the target (same type, version and build when
   given), proxies vs game servers, Forge/NeoForge, servers without a jar.
   Writes the jar under the name the run command uses, sets the template's

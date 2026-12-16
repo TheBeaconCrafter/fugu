@@ -62,6 +62,9 @@ type Match struct {
 	Node []string `json:"node,omitempty" yaml:"node,omitempty"`
 	// Name is a glob (path.Match) on the server name or proxy name, case-insensitive.
 	Name string `json:"name,omitempty" yaml:"name,omitempty"`
+	// Version matches the detected Minecraft (or proxy) version; any entry may match. See MatchVersion for the
+	// syntax: "26.2" (26.2 and its patches), "1.21.x", "26.0+", ">=26.0", ">=1.21, <26".
+	Version []string `json:"version,omitempty" yaml:"version,omitempty"`
 }
 
 // GroupSpec is the stored part of a group.

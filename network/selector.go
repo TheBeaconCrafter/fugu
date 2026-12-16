@@ -21,6 +21,9 @@ func (m *Match) Matches(mv *MemberView) bool {
 	if len(m.Node) > 0 && !containsFold(m.Node, mv.NodeName) && !containsFold(m.Node, strconv.FormatUint(uint64(mv.NodeID), 10)) {
 		return false
 	}
+	if len(m.Version) > 0 && !matchAnyVersion(m.Version, mv.Version) {
+		return false
+	}
 	if m.Name != "" {
 		pattern := strings.ToLower(m.Name)
 		ok1, _ := path.Match(pattern, strings.ToLower(mv.Name))
@@ -32,9 +35,22 @@ func (m *Match) Matches(mv *MemberView) bool {
 	return true
 }
 
+// Validate checks the version expressions of the match.
+func (m *Match) Validate() error {
+	if m == nil {
+		return nil
+	}
+	for _, v := range m.Version {
+		if err := ValidateVersionExpr(v); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // IsEmpty reports whether the match has no conditions.
 func (m *Match) IsEmpty() bool {
-	return m == nil || (len(m.Software) == 0 && len(m.Role) == 0 && len(m.Node) == 0 && m.Name == "")
+	return m == nil || (len(m.Software) == 0 && len(m.Role) == 0 && len(m.Node) == 0 && m.Name == "" && len(m.Version) == 0)
 }
 
 // ResolveGroup returns the server ids of a group: its explicit servers that exist, plus every member matching its

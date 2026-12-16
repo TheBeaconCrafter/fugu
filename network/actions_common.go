@@ -265,6 +265,9 @@ func safeJarName(name, version string) string {
 
 // planTargets resolves a selector over a fresh inventory.
 func planTargets(ctx context.Context, env *Env, sel Selector) (*Inventory, []string, error) {
+	if err := sel.Match.Validate(); err != nil {
+		return nil, nil, err
+	}
 	inv, err := BuildInventory(ctx, env)
 	if err != nil {
 		return nil, nil, err

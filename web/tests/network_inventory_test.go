@@ -165,7 +165,8 @@ func TestNetworkInventoryAPI(t *testing.T) {
 
 	t.Run("Groups", func(t *testing.T) {
 		for _, bad := range []map[string]any{{"name": "Bad Name"}, {"name": "-x"}, {"name": "ok", "servers": []string{"nope"}},
-			{"name": "ok", "match": map[string]any{"software": []string{"bukkit"}}}, {"name": "ok", "vars": map[string]string{"1x": "a"}}} {
+			{"name": "ok", "match": map[string]any{"software": []string{"bukkit"}}}, {"name": "ok", "vars": map[string]string{"1x": "a"}},
+			{"name": "ok", "match": map[string]any{"version": []string{"newest"}}}} {
 			res := CallAPI("POST", "/api/network/groups", bad, admin)
 			assert.Equal(t, http.StatusBadRequest, res.Code, bad)
 		}
@@ -176,6 +177,14 @@ func TestNetworkInventoryAPI(t *testing.T) {
 		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &g))
 		assert.Equal(t, []string{"netprox1"}, g.Servers, "servers are stored by id")
 		assert.Equal(t, []string{"netlob01", "netprox1", "netsur01"}, g.Members)
+
+		res = CallAPI("POST", "/api/network/groups", map[string]any{"name": "modern", "match": map[string]any{"version": []string{"1.21+"}}}, admin)
+		require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+		var modern network.GroupView
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &modern))
+		assert.Equal(t, []string{"1.21+"}, modern.Match.Version)
+		assert.NotEmpty(t, modern.Members, "the fixture servers run 1.21.x")
+		assert.Equal(t, http.StatusNoContent, CallAPI("DELETE", "/api/network/groups/modern", nil, admin).Code)
 
 		res = CallAPI("POST", "/api/network/groups", map[string]any{"name": "paper"}, admin)
 		assert.Equal(t, http.StatusConflict, res.Code)

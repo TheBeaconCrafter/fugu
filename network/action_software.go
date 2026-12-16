@@ -22,6 +22,9 @@ type SoftwareTarget struct {
 type SoftwareUpgradeRequest struct {
 	Selector Selector       `json:"selector"`
 	Target   SoftwareTarget `json:"target"`
+	// Backup runs a server backup (the server's backup policy, like "back up now") right before the jar is
+	// replaced, after the server was stopped. The step fails without touching the server when the backup fails.
+	Backup bool `json:"backup,omitempty"`
 	RestartOptions
 }
 
@@ -165,6 +168,9 @@ func (softwareUpgrade) Plan(ctx context.Context, env *Env, raw json.RawMessage) 
 				step.Changes = append(step.Changes, Change{Kind: "definition", Summary: fmt.Sprintf("variable version: %s → %s", cast.ToString(v.Value), target.Version)})
 			}
 		}
+		if req.Backup {
+			step.Changes = append([]Change{{Kind: "backup", Summary: "back up the server first (" + backupWhere(env, id) + ")"}}, step.Changes...)
+		}
 		running := m.Running != nil && *m.Running
 		if note, change := runningNote(running, req.RestartOptions.policy()); note != "" {
 			step.Notes = append(step.Notes, note)
@@ -227,6 +233,12 @@ func (softwareUpgrade) RunStep(ctx context.Context, env *Env, run *StepRun) (jso
 	wasRunning, err := stopForReplace(ctx, env, run, id, req.RestartOptions)
 	if err != nil {
 		return nil, err
+	}
+	if req.Backup {
+		if err := runServerBackup(ctx, env, run, id); err != nil {
+			_ = startAfterReplace(ctx, env, run, id, wasRunning, req.RestartOptions.policy())
+			return nil, fmt.Errorf("backup before the upgrade: %w; the server was not changed", err)
+		}
 	}
 	undo := fileUndo{ServerID: id, Policy: req.RestartOptions.policy()}
 	backup := backupPath(runStamp(env), jar)

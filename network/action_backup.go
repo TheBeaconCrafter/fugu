@@ -98,6 +98,9 @@ func (backupAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*P
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, Invalid("request: %s", err.Error())
 	}
+	if err := req.Selector.Match.Validate(); err != nil {
+		return nil, err
+	}
 	members, groups, err := backupMembers(ctx, env)
 	if err != nil {
 		return nil, err
@@ -158,6 +161,27 @@ func (backupAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*P
 }
 
 func (backupAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.RawMessage, error) {
+	return nil, runServerBackup(ctx, env, run, run.Step.ServerID)
+}
+
+// backupWhere describes where a server's backup goes, for plans.
+func backupWhere(env *Env, serverID string) string {
+	policy, target, err := NewServerBackups(env).Policy(serverID)
+	if err != nil || policy == nil {
+		return "kept on the node"
+	}
+	if target == nil {
+		return "kept on the node"
+	}
+	where := fmt.Sprintf("uploaded to %s (%s)", target.Name, target.Type)
+	if policy.KeepLocal {
+		where += ", also kept on the node"
+	}
+	return where
+}
+
+// runServerBackup starts a backup job of the server (with its backup policy) and waits until it is done.
+func runServerBackup(ctx context.Context, env *Env, run *StepRun, serverID string) error {
 	var userID *uint
 	var job models.NetworkJob
 	if env.DB.Select("id", "created_by").First(&job, run.JobID).Error == nil && job.CreatedBy != 0 {
@@ -165,21 +189,21 @@ func (backupAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.R
 		userID = &u
 	}
 	backups := NewServerBackups(env)
-	bj, err := backups.Trigger(run.Step.ServerID, userID)
+	bj, err := backups.Trigger(serverID, userID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	run.Logf("backup job %d started", bj.ID)
 	for {
 		select {
 		case <-ctx.Done():
 			run.Logf("stopped waiting; backup job %d keeps running in the backup history", bj.ID)
-			return nil, ctx.Err()
+			return ctx.Err()
 		case <-time.After(BackupPollInterval):
 		}
 		cur, err := backups.Job(bj.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if cur.Status == models.BackupJobStatusRunning {
 			continue
@@ -194,14 +218,14 @@ func (backupAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.R
 			if msg == "" {
 				msg = cur.Status
 			}
-			return nil, fmt.Errorf("backup job %d failed: %s", cur.ID, msg)
+			return fmt.Errorf("backup job %d failed: %s", cur.ID, msg)
 		}
 		where := "on the node"
 		if cur.TargetName != "" {
 			where = "to " + cur.TargetName
 		}
 		run.Logf("backup job %d done: %s %s in %s", cur.ID, formatSize(cur.Size), where, (time.Duration(cur.DurationMs) * time.Millisecond).Round(time.Second))
-		return nil, nil
+		return nil
 	}
 }
 

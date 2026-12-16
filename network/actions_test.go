@@ -331,3 +331,67 @@ func TestPluginActionValidation(t *testing.T) {
 	assert.Contains(t, network.ActionNames(), "software-upgrade")
 	_ = pufferpanel.Version
 }
+
+func TestSoftwareUpgradeByVersionWithBackupFirst(t *testing.T) {
+	env, store, _ := actionEnv(t)
+	fb := &fakeBackups{jobs: map[uint]*models.BackupJob{}, failFor: map[string]string{}, running: map[string]bool{}}
+	prevNew, prevPoll := network.NewServerBackups, network.BackupPollInterval
+	network.NewServerBackups = func(*network.Env) network.ServerBackups { return fb }
+	network.BackupPollInterval = 5 * time.Millisecond
+	t.Cleanup(func() { network.NewServerBackups, network.BackupPollInterval = prevNew, prevPoll })
+
+	newJar := networktest.PaperJar("paper", "1.21.5")
+	a, err := store.Put(strings.NewReader(string(newJar)), network.ArtifactMeta{FileName: "paper.jar"}, network.Checksums{})
+	require.NoError(t, err)
+
+	// only the 1.21.3 server is picked by the version filter
+	req := map[string]any{"selector": map[string]any{"match": map[string]any{"software": []string{"paper"}, "version": []string{"1.21.3"}}},
+		"target": map[string]any{"artifact": a.SHA256}, "restart": "restart", "backup": true}
+	p := plan(t, env, "software-upgrade", req)
+	require.Len(t, p.Steps, 1)
+	step := p.Steps[0]
+	assert.Equal(t, "surv0001", step.ServerID)
+	assert.Equal(t, "backup", step.Changes[0].Kind)
+	assert.Equal(t, "back up the server first (kept on the node)", step.Changes[0].Summary)
+
+	_, err = network.PlanFor(context.Background(), env.Env, "software-upgrade",
+		json.RawMessage(`{"selector":{"match":{"version":["newest"]}},"target":{"artifact":"`+a.SHA256+`"}}`))
+	assert.True(t, errors.Is(err, network.ErrInvalidRequest), "an invalid version expression is refused: %v", err)
+
+	env.Servers.SetRunning("surv0001", true, 0)
+	_, job := runJob(t, env, "software-upgrade", req)
+	require.Equal(t, network.StatusSuccess, job.Status, stepFor(job, "surv0001").Message)
+	log := stepFor(job, "surv0001").Log
+	stopAt, backupAt, movedAt := strings.Index(log, "stop"), strings.Index(log, "backup job 1 done"), strings.Index(log, "moved asp-server.jar")
+	assert.True(t, stopAt >= 0 && backupAt > stopAt && movedAt > backupAt, "stop, then back up, then replace:\n%s", log)
+	require.Len(t, fb.jobs, 1)
+	assert.Equal(t, "surv0001", fb.jobs[1].ServerID)
+	got, _ := env.Files.Get("surv0001", "asp-server.jar")
+	assert.Equal(t, string(newJar), got)
+}
+
+func TestSoftwareUpgradeBackupFailureLeavesServerAlone(t *testing.T) {
+	env, store, _ := actionEnv(t)
+	fb := &fakeBackups{jobs: map[uint]*models.BackupJob{}, failFor: map[string]string{"surv0001": "webdav: 507 insufficient storage"}, running: map[string]bool{}}
+	prevNew, prevPoll := network.NewServerBackups, network.BackupPollInterval
+	network.NewServerBackups = func(*network.Env) network.ServerBackups { return fb }
+	network.BackupPollInterval = 5 * time.Millisecond
+	t.Cleanup(func() { network.NewServerBackups, network.BackupPollInterval = prevNew, prevPoll })
+
+	a, err := store.Put(strings.NewReader(string(networktest.PaperJar("paper", "1.21.5"))), network.ArtifactMeta{FileName: "paper.jar"}, network.Checksums{})
+	require.NoError(t, err)
+	oldJar, _ := env.Files.Get("surv0001", "asp-server.jar")
+	env.Servers.SetRunning("surv0001", true, 0)
+
+	req := map[string]any{"selector": map[string]any{"servers": []string{"surv0001"}},
+		"target": map[string]any{"artifact": a.SHA256}, "restart": "restart", "backup": true}
+	_, job := runJob(t, env, "software-upgrade", req)
+	step := stepFor(job, "surv0001")
+	assert.Equal(t, network.StatusFailed, step.Status)
+	assert.Contains(t, step.Message, "507 insufficient storage")
+	assert.Contains(t, step.Message, "the server was not changed")
+	got, _ := env.Files.Get("surv0001", "asp-server.jar")
+	assert.Equal(t, oldJar, got, "the jar is untouched")
+	assert.Empty(t, backupsOf(env, "surv0001", "/asp-server.jar"))
+	assert.Equal(t, []string{"surv0001:stop", "surv0001:start"}, env.Servers.PowerLog, "the server is started again")
+}

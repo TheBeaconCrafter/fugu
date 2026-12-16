@@ -281,6 +281,9 @@ func (r *NetworkGroupRequest) spec(inv *network.Inventory) (network.GroupSpec, e
 			spec.Servers = append(spec.Servers, m.ServerID)
 		}
 	}
+	if err := r.Match.Validate(); err != nil {
+		return spec, err
+	}
 	if r.Match != nil {
 		for _, s := range r.Match.Software {
 			if !oneOf(s, knownSoftware) {

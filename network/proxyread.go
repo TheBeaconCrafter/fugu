@@ -1,9 +1,9 @@
 package network
 
 import (
-	"github.com/pufferpanel/pufferpanel/v3/beaconlabs"
 	"context"
 	"fmt"
+	"github.com/pufferpanel/pufferpanel/v3/beaconlabs"
 	"net"
 	"sort"
 	"strconv"
