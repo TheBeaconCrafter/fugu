@@ -222,6 +222,7 @@ func closePanel() {
 	jobs.StopDefault()
 
 	logging.Debug.Printf("stopping network jobs")
+	network.StopDefaultTicker()
 	network.StopDefault()
 
 	logging.Debug.Printf("stopping database connections")
@@ -251,9 +252,12 @@ func startAutomations() {
 // startNetwork prepares the Minecraft network screen's job runner (docs/features/network.md). Jobs left running
 // by a previous process are marked interrupted, whether or not the screen is enabled.
 func startNetwork(db *gorm.DB) {
-	if err := network.Default(db).MarkInterrupted(); err != nil {
+	runner := network.Default(db)
+	if err := runner.MarkInterrupted(); err != nil {
 		logging.Error.Printf("network: error marking interrupted jobs: %s", err.Error())
 	}
+	// tears temporary servers down; idle while the screen is disabled
+	network.StartDefaultTicker(runner, config.NetworkEnabled.Value)
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).
