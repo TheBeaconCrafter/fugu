@@ -2,11 +2,12 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { describe, it, expect } from 'vitest'
-import { compileTheme, iconCodepoints, fontFaceScss, SUBSET_FONT, FULL_FONT } from '../../../scripts/iconFont.mjs'
+import { compileTheme, iconCodepoints, fontFaceScss, findSubset, subsetName, FULL_FONT } from '../../../scripts/iconFont.mjs'
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 describe('icon font subset', () => {
+  const SUBSET_FONT = findSubset()
   const css = compileTheme()
   const codepoints = iconCodepoints(css)
 
@@ -29,6 +30,14 @@ describe('icon font subset', () => {
     const full = fs.statSync(path.join(frontend, 'public', FULL_FONT)).size
     expect(subset).toBeGreaterThan(1000)
     expect(subset * 10).toBeLessThan(full)
+  })
+
+  it('names the subset after its content, so a changed subset gets a new URL', () => {
+    const bytes = fs.readFileSync(path.join(frontend, 'public', SUBSET_FONT))
+    expect(SUBSET_FONT).toBe(subsetName(bytes))
+    // the form web/static.go serves as immutable: name-<8 chars>.ext with an upper case letter or digit
+    expect(path.basename(SUBSET_FONT)).toMatch(/^.+-(?=[A-Za-z0-9_-]*[A-Z0-9])[A-Za-z0-9_-]{8}\.woff2$/)
+    expect(subsetName(Buffer.from('a'))).not.toBe(subsetName(Buffer.from('b')))
   })
 
   it('reads icons written as characters and as escapes', () => {
