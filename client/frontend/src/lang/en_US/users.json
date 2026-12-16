@@ -105,6 +105,7 @@
     "SourceGravatarHint": "Loaded from gravatar.com for your email address, initials when you have none.",
     "SourceInitialsHint": "Your initials, nothing is loaded from other sites.",
     "PictureSaved": "Picture updated",
+    "PictureRemoved": "Picture removed",
     "PictureTooLarge": "That picture is larger than 10 MB",
     "PictureWrongType": "Choose a PNG, JPEG, WebP or GIF picture",
     "CropTitle": "Crop picture",

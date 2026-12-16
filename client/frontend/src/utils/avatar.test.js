@@ -5,10 +5,12 @@ import {
   checkUpload,
   clampOffset,
   coverScale,
+  dataUrlToBlob,
   encodeWithinLimit,
   gravatarUrl,
   listAvatarSrc,
   initialsFor,
+  pictureFileName,
   sourceRect,
   zoomOffset
 } from './avatar'
@@ -159,5 +161,26 @@ describe('listAvatarSrc', () => {
   })
   it('falls back to the gravatar of the email without an avatar ref', () => {
     expect(listAvatarSrc(null, ' A@B.c ', 16)).toBe(gravatarUrl('a@b.c', 32))
+  })
+})
+
+describe('dataUrlToBlob', () => {
+  it('decodes a base64 picture', async () => {
+    const blob = dataUrlToBlob('data:image/png;base64,iVBORw0K')
+    expect(blob.type).toBe('image/png')
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47])
+  })
+
+  it.each([undefined, '', 'https://example.com/a.png', 'data:image/png,abc', 'data:image/png;base64,***'])('rejects %s', v => {
+    expect(dataUrlToBlob(v)).toBeNull()
+  })
+})
+
+describe('pictureFileName', () => {
+  it('uses the extension of the type', () => {
+    expect(pictureFileName('image/jpeg')).toBe('avatar.jpg')
+    expect(pictureFileName('image/webp')).toBe('avatar.webp')
+    expect(pictureFileName('text/plain')).toBe('avatar.png')
   })
 })
