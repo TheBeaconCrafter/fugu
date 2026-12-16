@@ -71,6 +71,78 @@ export class NetworkApi {
     return res.data
   }
 
+  // newest compatible version per installed plugin: { checkedAt, items, plugins, warnings }
+  // params: { servers, plugins, search } (servers/plugins comma-separated)
+  async getPluginUpdates(params = {}) {
+    const res = await this._api.get('/api/network/plugins/updates', params)
+    return res.data
+  }
+
+  // where plugins come from, with candidates: queries [{ plugin, name, version, software, mc, serverId }]
+  async resolvePlugins(plugins, options = {}) {
+    const res = await this._api.post('/api/network/plugins/resolve', { plugins, ...options })
+    return res.data
+  }
+
+  // the built-in per-software registry: [{ key, name, ids, notes, variants }]
+  async getPluginRegistry() {
+    const res = await this._api.get('/api/network/plugins/registry')
+    return res.data
+  }
+
+  // remembered sources: [{ plugin, platform, source, id, asset, prerelease }]
+  async getPluginMappings() {
+    const res = await this._api.get('/api/network/plugins/mappings')
+    return res.data
+  }
+
+  // data: { platform?, source, id, asset?, prerelease? }
+  async setPluginMapping(plugin, data) {
+    const res = await this._api.put(`/api/network/plugins/mappings/${enc(plugin)}`, data)
+    return res.data
+  }
+
+  async deletePluginMapping(plugin, platform = '') {
+    await this._api.delete(`/api/network/plugins/mappings/${enc(plugin)}`, { platform })
+    return true
+  }
+
+  // [{ id, label, durationMinutes?, emptyMinutes? }]
+  async getTemporaryPresets() {
+    const res = await this._api.get('/api/network/temporary/presets')
+    return res.data
+  }
+
+  // [{ serverId, name, proxyName, nodeId, temporary }], soonest teardown first
+  async getTemporary() {
+    const res = await this._api.get('/api/network/temporary')
+    return res.data
+  }
+
+  // data: { preset?, expiresAt?, durationMinutes?, extendMinutes?, emptyMinutes? } → { serverId, temporary, before }
+  async updateTemporary(serverId, data) {
+    const res = await this._api.put(`/api/network/temporary/${enc(serverId)}`, data)
+    return res.data
+  }
+
+  // permanent: false pauses the teardown, true keeps the server for good
+  async cancelTemporary(serverId, permanent = false) {
+    const res = await this._api.post(`/api/network/temporary/${enc(serverId)}/cancel`, { permanent })
+    return res.data
+  }
+
+  // re-arms a paused teardown; data (TemporaryUpdate) is needed after "make permanent"
+  async resumeTemporary(serverId, data) {
+    const res = await this._api.post(`/api/network/temporary/${enc(serverId)}/resume`, data || {})
+    return res.data
+  }
+
+  // tears the server down now; resolves to the teardown job
+  async teardownTemporary(serverId) {
+    const res = await this._api.post(`/api/network/temporary/${enc(serverId)}/teardown`)
+    return res.data
+  }
+
   // software catalog: versions newest first
   async getSoftwareVersions(type) {
     const res = await this._api.get(`/api/network/catalog/software/${enc(type)}`)
@@ -306,6 +378,12 @@ export class NetworkApi {
   // steps: step ids (all successful steps when empty)
   async rollbackJob(id, steps = []) {
     const res = await this._api.post(`/api/network/jobs/${enc(id)}/rollback`, steps.length ? { steps } : {})
+    return res.data
+  }
+
+  // "looks good": deletes the rollback files (all servers when empty) → { job, servers: [{ serverId, deleted, error }] }
+  async finalizeJob(id, servers = []) {
+    const res = await this._api.post(`/api/network/jobs/${enc(id)}/finalize`, servers.length ? { servers } : {})
     return res.data
   }
 }
