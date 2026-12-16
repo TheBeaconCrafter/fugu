@@ -247,6 +247,12 @@ add a note saying so.
 - New tables `network_*` (additive migrations), new global scopes
   `network.view`, `network.edit`, `network.servers.create`. New routes under
   `/api/network`; nothing existing changes.
+- Proxy entries map to servers through every known node address (public and
+  private host, per-node extra addresses in the new table
+  `network_node_addresses`, the panel's interface addresses for its local node,
+  DNS, private addresses learned from entries), never by port alone. Spin-up
+  registers on every proxy with the address that proxy already uses for the
+  node. New routes `GET /api/network/nodes`, `PUT /api/network/nodes/:id/addresses`.
 
 ### Restic backups and network backups
 

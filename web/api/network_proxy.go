@@ -103,3 +103,46 @@ func netSpinUp(c *gin.Context) {
 	}
 	c.JSON(http.StatusAccepted, v)
 }
+
+// @Summary Node addresses
+// @Description Fugu addition. Every node with the addresses the network screen knows for it: public and private
+// @Description host, stored extra addresses, the local node's interface addresses, resolved IPs, learned private
+// @Description addresses, and the hosts proxies on other nodes already use for it (routes).
+// @Success 200 {array} network.NodeAddressView
+// @Router /api/network/nodes [get]
+// @Security OAuth2Application[network.view]
+func netListNodeAddresses(c *gin.Context) {
+	runner := NetworkRunner(middleware.GetDatabase(c))
+	view, err := network.ListNodeAddresses(c.Request.Context(), runner.Env)
+	if netError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, view)
+}
+
+// @Summary Set a node's extra addresses
+// @Description Fugu addition. Replaces the addresses (host names or IPs, no port) the node is reached at from
+// @Description other nodes, such as a WireGuard address. The first one is used for new proxy entries on other
+// @Description nodes unless their proxies already use another host for this node.
+// @Success 200 {object} network.NodeAddressView
+// @Param id path int true "Node id (0 for the local node)"
+// @Param body body network.NodeAddressesRequest true "Addresses"
+// @Router /api/network/nodes/{id}/addresses [put]
+// @Security OAuth2Application[network.edit]
+func netPutNodeAddresses(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 32)
+	if err != nil {
+		response.HandleError(c, pufferpanel.ErrFieldInvalid("id", "must be a node id"), http.StatusBadRequest)
+		return
+	}
+	req := network.NodeAddressesRequest{}
+	if !bindNetBody(c, &req, 64<<10) {
+		return
+	}
+	runner := NetworkRunner(middleware.GetDatabase(c))
+	view, err := network.PutNodeAddresses(c.Request.Context(), runner.Env, uint(id), req.Addresses)
+	if netError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, view)
+}

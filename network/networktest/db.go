@@ -25,7 +25,7 @@ func NewDB(tb testing.TB, extra ...interface{}) *gorm.DB {
 	}
 	sqlDb.SetMaxOpenConns(1)
 	tb.Cleanup(func() { _ = sqlDb.Close() })
-	if err := db.AutoMigrate(append(models.NetworkModels(), extra...)...); err != nil {
+	if err := db.AutoMigrate(append(append(models.NetworkModels(), &models.NetworkNodeAddress{}), extra...)...); err != nil {
 		tb.Fatal(err)
 	}
 	return db

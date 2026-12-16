@@ -33,6 +33,9 @@ func newFakeNet(t *testing.T) *fakeNet {
 	require.NoError(t, env.DB.Create(&models.Node{ID: 3, Name: "node3", PublicHost: "eu.example.com", PrivateHost: "10.0.0.3",
 		PublicPort: 8080, PrivatePort: 8080, SFTPPort: 5657, Secret: "x"}).Error)
 	f := &fakeNet{Env: env, proxies: map[string]network.ProxyView{}}
+	stubAddresses(t, nil, nil)
+	// the EU proxy reaches the local node over WireGuard
+	require.NoError(t, env.DB.Create(&models.NetworkNodeAddress{NodeID: 0, Address: "10.66.66.1"}).Error)
 
 	node0, node3 := uint(0), uint(3)
 	add := func(id, name string, node *uint, port uint16, vars map[string]pufferpanel.Variable) {

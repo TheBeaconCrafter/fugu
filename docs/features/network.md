@@ -154,10 +154,13 @@ Per member, cached (invalidated by file size/mtime and on job completion):
 
 Proxies: `velocity.toml` `[servers]`, `try`, `[forced-hosts]`,
 `player-info-forwarding-mode`, `forwarding-secret-file`; BungeeCord
-`config.yml` `servers:`. Backend addresses are mapped to Fugu servers: a
-`127.0.0.1`/`localhost` address means the proxy's node; otherwise the node
-whose public or private host matches the IP; then the port. Unmatched entries
-are shown as external servers.
+`config.yml` `servers:`. Backend addresses are mapped to Fugu servers through
+the node addresses (see "Node addresses"): a `127.0.0.1`/`localhost` address
+means the proxy's node; any other host must be a known address of a node (or
+the IP a server binds to); then the port must pick exactly one server on those
+nodes. An unknown host is never mapped by its port alone, and a port two servers
+share on the node is left unmapped too. Unmatched entries are shown as external
+servers.
 
 BeaconLabs: the proxy's `plugins/beaconlabsvelocity/servers.yml` (server
 guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
@@ -276,6 +279,87 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 - Undo moves the backups back, deletes new files, restores variables and
   restarts per policy (`when-empty` restarts without waiting).
 
+## Node addresses
+
+A proxy reaches backends on its own node through `127.0.0.1` and backends on
+other nodes through some address of that node. The panel collects, per node:
+
+- the node's **public and private host** (loopback values are ignored: the
+  local node's are `127.0.0.1`);
+- the **extra addresses** stored for the node (table `network_node_addresses`,
+  migration `fugu-network-20261216-node-addresses`): addresses the node is
+  reached at from other nodes, such as a WireGuard or LAN address;
+- for the panel's **local node**, the addresses of its own network interfaces
+  (up, not loopback or link-local; container and VM bridges such as `docker*`,
+  `br-*`, `veth*`, `virbr*`, `pelican*` are skipped because the same bridge
+  addresses exist on every host);
+- the **IPs every host name resolves to** (DNS, 2 s per lookup, answers kept
+  5 minutes, failures 1 minute). Proxy entry host names are resolved the same
+  way, so `play.example.org:25566` maps when it resolves to a node's IP;
+- **learned private addresses**: an unknown RFC 1918, CGNAT (`100.64.0.0/10`)
+  or IPv6 ULA address that proxy entries use with at least two different ports,
+  when exactly one node runs a (non-proxy) server on every one of those ports.
+  Public addresses are never learned this way, since they are often other
+  people's servers.
+
+From the mapped entries the inventory also learns **routes**: the host proxies
+on node A use for servers on node B. A pair of nodes gets a route only when all
+its entries agree on the host.
+
+### Address for new proxy entries
+
+Every place that writes a proxy entry (today: the spin-up registration, both the
+`velocity.toml`/`config.yml` entry and `labsvelocity servers register`) asks the
+same function, `AddressBook.BackendAddress(proxyNode, targetNode, port)`:
+
+1. `127.0.0.1:<port>` when the proxy runs on the server's node;
+2. the route learned from that proxy node's existing entries for the node;
+3. the node's first extra address;
+4. its private host, then its public host (when not loopback);
+5. for the local node without any of the above, an interface address (a public
+   IPv4 first). This is a guess: the plan carries a warning asking to set the
+   node's addresses.
+
+The register step notes which address and source it used
+(`Proxy EU reaches LocalNode at 10.66.66.1:25610 (node address)`).
+
+### Node address API
+
+`GET /api/network/nodes` (`network.view`) lists every node:
+
+```jsonc
+[
+  {
+    "nodeId": 0, "name": "LocalNode", "local": true,
+    "publicHost": "127.0.0.1", "privateHost": "127.0.0.1",
+    "addresses": ["10.66.66.1"],                 // stored extra addresses, in order
+    "known": [                                   // every address that maps to this node
+      { "address": "10.66.66.1", "source": "node address" },
+      { "address": "152.53.52.102", "source": "interface" }
+    ],
+    "routes": [ { "fromNodeId": 4, "host": "10.66.66.1" } ]  // hosts proxies on other nodes use for it
+  }
+]
+```
+
+Sources: `public host`, `private host`, `node address` (stored extra),
+`interface` (local node), `dns` (a host name resolved to it), `learned`
+(private address learned from entries). Routes come from the cached inventory;
+an empty list means no proxy on another node points to this node yet.
+
+`PUT /api/network/nodes/:id/addresses` (`network.edit`, `:id` is the node id,
+`0` for the local node) replaces the node's extra addresses:
+
+```json
+{ "addresses": ["10.66.66.1", "wg-nc1.example.org"] }
+```
+
+Addresses are host names or IPs without port or scheme; they are trimmed,
+lowercased and deduplicated; loopback, unspecified and multicast addresses are
+refused (`400`), at most 16 per node. An empty list removes them. The answer is
+the node's entry as above (routes are filled in on the next inventory build).
+Unknown node: `404 ErrNetworkNodeNotFound`.
+
 ## Spin-up
 
 `POST /api/network/servers` (`network.servers.create` + `server.create`) or the
@@ -329,7 +413,9 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
    `proxies.velocity` (Paper keeps the keys on its first start), legacy sets
    `settings.bungeecord` in `spigot.yml`, Fabric gets FabricProxy-Lite's toml.
 5. **start and wait until it answers** (status ping, up to 5 minutes).
-6. **register on `<proxy>`** per proxy: the `velocity.toml` `[servers]` entry
+6. **register on `<proxy>`** for every selected proxy (default: all of them),
+   with the address that proxy uses for the server's node (see "Address for new
+   proxy entries"): the `velocity.toml` `[servers]` entry
    (plus `try` / `[forced-hosts]`) as a line-level edit that keeps comments and
    layout (the plan shows the diff), then
    `labsvelocity servers register <name> <host:port>` when the proxy runs
@@ -338,6 +424,11 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
    `restart` restarts the proxy (stop, wait, start, wait until it answers),
    `when-empty` waits until the proxy has no players (at most an hour) first.
    BungeeCord/Waterfall proxies get their `config.yml` entry.
+   Proxies linked by BeaconLabsVelocity over Redis still keep their own server
+   lists (its cross-proxy channel carries players, transfers and chat, not
+   servers), so every proxy gets its own entry and runtime register command.
+   PufferLinkV only reads `/api/servers` and pings the proxy's registered
+   servers; it needs nothing extra.
 7. **access** steps (see Access), when `access` is given.
 8. **add to groups**.
 
@@ -914,6 +1005,7 @@ Read (`network.view`):
 | GET | `/declarative` | YAML export |
 | GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on (see Access) |
 | GET | `/ports?node=&count=` | free ports on a node (see Free ports) |
+| GET | `/nodes` | nodes with their known addresses and learned routes (see Node addresses) |
 | GET | `/plugins` | plugin matrix: plugin id → servers with version/file |
 | GET | `/catalog/software/:type` | versions (newest first) |
 | GET | `/catalog/software/:type/:version` | builds |
@@ -932,6 +1024,7 @@ Write (`network.edit`, plans first):
 | POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids], template? }` copy from a server |
 | POST/PUT/DELETE | `/configsets[/:id]` | `{ name, description, selector, files, vars?, serverVars? }`; create `201`, delete `204` |
 | PUT/DELETE | `/secrets/:name` | `{ value }`; `204` |
+| PUT | `/nodes/:id/addresses` | `{ addresses: [] }` → the node's entry (see Node addresses) |
 | POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |
 | POST | `/jobs` | `{ action, ..., planHash }` → job |
 | POST | `/jobs/:id/cancel`, `/jobs/:id/rollback` | |

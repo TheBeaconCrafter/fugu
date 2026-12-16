@@ -88,10 +88,12 @@ func TestSpinUpPlan(t *testing.T) {
 	assert.Contains(t, plan.Steps[4].Notes[0], "after the proxy restarts")
 	assert.NotContains(t, mustJSON(t, plan), testSecret, "the plan never carries the forwarding secret")
 
-	// the EU proxy on node 3 reaches the local node through its public host (the local node is 127.0.0.1)
+	// the EU proxy on node 3 reaches the local node through its stored extra address (the local node's hosts
+	// are loopback)
 	h, p := hostPort(strings.Fields(plan.Steps[5].Commands[0])[4])
-	assert.Equal(t, models.LocalNode.PublicHost, h)
+	assert.Equal(t, "10.66.66.1", h)
 	assert.Equal(t, 25600, p)
+	assert.Contains(t, plan.Steps[5].Notes, "Proxy EU reaches LocalNode at 10.66.66.1:25600 (node address)")
 
 	// same plan twice: same hash (no time-dependent data)
 	plan2, err := network.PlanFor(context.Background(), f.Env.Env, "spinup", spinReq(func(r *network.SpinUpRequest) {
@@ -211,7 +213,7 @@ func TestSpinUpRunAndRollback(t *testing.T) {
 		if p == "proxyna1" {
 			assert.Equal(t, "127.0.0.1:25600", addr)
 		} else {
-			assert.Equal(t, models.LocalNode.PublicHost+":25600", addr)
+			assert.Equal(t, "10.66.66.1:25600", addr)
 		}
 		assert.Equal(t, []string{"lobby", "mg-1"}, cfg.Try)
 		assert.Equal(t, []string{"mg-1"}, cfg.ForcedHosts["mg.example.com"])
@@ -340,4 +342,44 @@ func TestSpinUpPluginFromURL(t *testing.T) {
 		r.Spec.Plugins = []network.SpinUpPlugin{{URL: srv.URL + "/dl/Bar.jar", SHA256: strings.Repeat("a", 64)}}
 	}))
 	assert.Equal(t, network.StatusPartial, v.Status)
+}
+
+// registration on every proxy uses the address that proxy already uses for the new server's node
+func TestSpinUpRegistersWithProxyAddress(t *testing.T) {
+	cases := []struct {
+		name     string
+		euLobby  string
+		extra    bool
+		local    []string
+		wantEU   string
+		wantWarn bool
+	}{
+		{"learned from the EU proxy's entries beats the stored address", "wg-nc1.lan:25566", true, nil, "wg-nc1.lan:25600", false},
+		{"stored extra address", "127.0.0.1:25566", true, nil, "10.66.66.1:25600", false},
+		{"interface address is a guess", "127.0.0.1:25566", false, []string{"10.66.66.1", "198.51.100.1"}, "198.51.100.1:25600", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFakeNet(t)
+			stubAddresses(t, c.local, nil)
+			if !c.extra {
+				require.NoError(t, f.DB.Where("1 = 1").Delete(&models.NetworkNodeAddress{}).Error)
+			}
+			toml, _ := f.Files.Get("proxyeu1", "velocity.toml")
+			f.Files.Put("proxyeu1", "velocity.toml", strings.Replace(toml, `lobby = "127.0.0.1:25566"`, `lobby = "`+c.euLobby+`"`, 1))
+
+			plan, err := network.PlanFor(context.Background(), f.Env.Env, "spinup", spinReq(nil))
+			require.NoError(t, err)
+			assert.Equal(t, []string{"labsvelocity servers register mg-1 127.0.0.1:25600"}, plan.Steps[4].Commands, "NA is on the same node")
+			assert.Equal(t, []string{"labsvelocity servers register mg-1 " + c.wantEU}, plan.Steps[5].Commands)
+			assert.Contains(t, plan.Steps[5].Changes[0].After, `mg-1 = "`+c.wantEU+`"`)
+			guess := false
+			for _, w := range plan.Warnings {
+				if strings.Contains(w, "is a guess") {
+					guess = true
+				}
+			}
+			assert.Equal(t, c.wantWarn, guess, plan.Warnings)
+		})
+	}
 }
