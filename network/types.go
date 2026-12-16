@@ -170,8 +170,10 @@ type MemberView struct {
 
 	TemporaryUntil           *time.Time `json:"temporaryUntil,omitempty"`
 	TeardownWhenEmptyMinutes int        `json:"teardownWhenEmptyMinutes,omitempty"`
-	CreatedByNetwork         bool       `json:"createdByNetwork"`
-	BlueprintID              *uint      `json:"blueprintId,omitempty"`
+	// Temporary is set for temporary servers: lifetime, empty timeout, empty counter and pause (temporary.go).
+	Temporary        *TemporaryState `json:"temporary,omitempty"`
+	CreatedByNetwork bool            `json:"createdByNetwork"`
+	BlueprintID      *uint           `json:"blueprintId,omitempty"`
 
 	// OnProxies lists the proxies (server ids) that have this server in their server list.
 	OnProxies   []string `json:"onProxies"`
@@ -269,29 +271,38 @@ const (
 
 // JobStepView is one step of a job.
 type JobStepView struct {
-	ID         uint       `json:"id"`
-	ServerID   string     `json:"serverId"`
-	Name       string     `json:"name"`
-	Status     string     `json:"status"`
-	Message    string     `json:"message"`
-	Log        string     `json:"log,omitempty"`
-	CanUndo    bool       `json:"canUndo"`
-	StartedAt  *time.Time `json:"startedAt,omitempty"`
-	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	ID       uint   `json:"id"`
+	ServerID string `json:"serverId"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	Message  string `json:"message"`
+	Log      string `json:"log,omitempty"`
+	CanUndo  bool   `json:"canUndo"`
+	// RollbackAvailable is true while the step succeeded and can still be rolled back (not finalized).
+	RollbackAvailable bool `json:"rollbackAvailable"`
+	// RollbackFiles are the files kept for the rollback on the server (.fugu/previous/...), which finalize
+	// deletes. Only in the job detail (GET /api/network/jobs/:id).
+	RollbackFiles []string   `json:"rollbackFiles,omitempty"`
+	StartedAt     *time.Time `json:"startedAt,omitempty"`
+	FinishedAt    *time.Time `json:"finishedAt,omitempty"`
 }
 
 // JobView is a job as the API returns it.
 type JobView struct {
-	ID         uint          `json:"id"`
-	Action     string        `json:"action"`
-	Status     string        `json:"status"`
-	Summary    string        `json:"summary"`
-	CreatedBy  uint          `json:"createdBy"`
-	CreatedAt  time.Time     `json:"createdAt"`
-	StartedAt  *time.Time    `json:"startedAt,omitempty"`
-	FinishedAt *time.Time    `json:"finishedAt,omitempty"`
-	Steps      []JobStepView `json:"steps,omitempty"`
-	Total      int           `json:"total"`
-	Done       int           `json:"done"`
-	Failed     int           `json:"failed"`
+	ID         uint       `json:"id"`
+	Action     string     `json:"action"`
+	Status     string     `json:"status"`
+	Summary    string     `json:"summary"`
+	CreatedBy  uint       `json:"createdBy"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	// FinalizedAt is when the job was confirmed ("looks good") and its rollback files deleted.
+	FinalizedAt *time.Time `json:"finalizedAt,omitempty"`
+	// RollbackAvailable is true while any step can still be rolled back.
+	RollbackAvailable bool          `json:"rollbackAvailable"`
+	Steps             []JobStepView `json:"steps,omitempty"`
+	Total             int           `json:"total"`
+	Done              int           `json:"done"`
+	Failed            int           `json:"failed"`
 }

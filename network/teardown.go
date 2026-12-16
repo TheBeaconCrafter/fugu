@@ -20,6 +20,10 @@ type TeardownRequest struct {
 	Selector
 	// Force allows servers the network did not create.
 	Force bool `json:"force,omitempty"`
+	// Reasons marks automatic teardowns (set by the ticker): server id to expired or empty. Such a step checks
+	// the stored temporary state again right before it deletes the server and is skipped when the teardown
+	// was cancelled, paused or extended meanwhile.
+	Reasons map[string]string `json:"reasons,omitempty"`
 }
 
 type teardownProxy struct {
@@ -34,6 +38,8 @@ type teardownStep struct {
 	ServerID  string          `json:"serverId"`
 	ProxyName string          `json:"proxyName"`
 	Proxies   []teardownProxy `json:"proxies"`
+	// Auto is the reason of an automatic teardown (TeardownReasonExpired or TeardownReasonEmpty).
+	Auto string `json:"auto,omitempty"`
 }
 
 type teardown struct{}
@@ -80,7 +86,7 @@ func (teardown) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan,
 		if !created[id] && !req.Force {
 			return nil, Invalid("%s was not created by the network; tear it down with force", m.Name)
 		}
-		step, err := planTeardownServer(ctx, env, inv, m)
+		step, err := planTeardownServer(ctx, env, inv, m, req.Reasons[id])
 		if err != nil {
 			return nil, err
 		}
@@ -93,12 +99,12 @@ func (teardown) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan,
 	return plan, nil
 }
 
-func planTeardownServer(ctx context.Context, env *Env, inv *Inventory, m *MemberView) (PlanStep, error) {
+func planTeardownServer(ctx context.Context, env *Env, inv *Inventory, m *MemberView, auto string) (PlanStep, error) {
 	name := m.ProxyName
 	if name == "" {
 		name = m.Name
 	}
-	spec := teardownStep{ServerID: m.ServerID, ProxyName: name}
+	spec := teardownStep{ServerID: m.ServerID, ProxyName: name, Auto: auto}
 	step := PlanStep{ServerID: m.ServerID, Name: "tear down " + m.Name, Changes: []Change{}}
 	for _, p := range inv.Proxies {
 		listed := false
@@ -169,6 +175,28 @@ func (teardown) UndoStep(context.Context, *Env, *StepRun, json.RawMessage) error
 }
 
 func runTeardownStep(ctx context.Context, env *Env, run *StepRun, s teardownStep) (any, error) {
+	var check func() error
+	if s.Auto != "" {
+		players, known := 0, false
+		if running, err := env.Servers.Running(ctx, s.ServerID); err == nil {
+			known = true
+			if running {
+				q, qerr := env.Servers.Query(ctx, s.ServerID)
+				known = qerr == nil
+				players = q.Players
+			}
+		}
+		check = func() error { return checkAutomaticTeardown(env, s.ServerID, s.Auto, players, known) }
+	}
+	done, err := beginTeardown(s.ServerID, check)
+	if err != nil {
+		var skip *SkipStep
+		if errors.As(err, &skip) {
+			run.Logf("%s", skip.Reason)
+		}
+		return nil, err
+	}
+	defer done()
 	for _, p := range s.Proxies {
 		run.Logf("unregistering from %s", p.Name)
 		if err := unregisterFromProxy(ctx, env, run, p.ProxyID, p.Software, s.ProxyName, p.Runtime); err != nil {

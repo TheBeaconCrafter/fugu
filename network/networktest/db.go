@@ -11,7 +11,7 @@ import (
 	"gorm.io/gorm/logger"
 )
 
-// NewDB opens a temporary SQLite database with the network tables (plus extra models).
+// NewDB opens a temporary SQLite database with the network tables and the audit log (plus extra models).
 func NewDB(tb testing.TB, extra ...interface{}) *gorm.DB {
 	tb.Helper()
 	dsn := "file:" + filepath.Join(tb.TempDir(), "network.db") + "?_busy_timeout=5000"
@@ -25,7 +25,7 @@ func NewDB(tb testing.TB, extra ...interface{}) *gorm.DB {
 	}
 	sqlDb.SetMaxOpenConns(1)
 	tb.Cleanup(func() { _ = sqlDb.Close() })
-	if err := db.AutoMigrate(append(append(models.NetworkModels(), &models.NetworkNodeAddress{}), extra...)...); err != nil {
+	if err := db.AutoMigrate(append(append(models.NetworkModels(), &models.NetworkNodeAddress{}, &models.AuditLog{}), extra...)...); err != nil {
 		tb.Fatal(err)
 	}
 	return db

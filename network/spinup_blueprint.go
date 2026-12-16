@@ -65,7 +65,10 @@ func BlueprintSpinUpSpec(ctx context.Context, env *Env, id uint) (*SpinUpSpec, e
 			}
 			t.Minutes = int((d + time.Minute - 1) / time.Minute)
 		}
-		spec.Temporary = t
+		// enabled without a duration or empty timeout tears nothing down
+		if t.Minutes > 0 || t.TeardownWhenEmptyMinutes > 0 {
+			spec.Temporary = t
+		}
 	}
 	for i, p := range bp.Plugins {
 		sp, err := blueprintPlugin(ctx, env, bp, p)

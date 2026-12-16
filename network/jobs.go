@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -341,7 +342,11 @@ func (r *Runner) runStep(ctx context.Context, a Action, jobID uint, step PlanSte
 	InvalidateInventory()
 
 	updates := map[string]any{"finished_at": r.Env.now(), "log": log.String()}
+	var skip *SkipStep
 	switch {
+	case errors.As(err, &skip):
+		updates["status"] = StatusSkipped
+		updates["message"] = truncate(skip.Reason, 2000)
 	case err != nil && ctx.Err() != nil:
 		updates["status"] = StatusCancelled
 		updates["message"] = truncate("cancelled: "+err.Error(), 2000)
@@ -513,12 +518,18 @@ func (r *Runner) List(limit int, onlyActive bool) ([]JobView, error) {
 
 func jobView(job *models.NetworkJob, steps []models.NetworkJobStep, withLogs bool) JobView {
 	v := JobView{ID: job.ID, Action: job.Action, Status: job.Status, Summary: job.Summary, CreatedBy: job.CreatedBy,
-		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Steps: make([]JobStepView, 0, len(steps))}
+		CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, FinalizedAt: job.FinalizedAt,
+		Steps: make([]JobStepView, 0, len(steps))}
 	for _, s := range steps {
 		sv := JobStepView{ID: s.ID, ServerID: s.ServerID, Name: s.Name, Status: s.Status, Message: s.Message,
-			CanUndo: s.RawUndo != "", StartedAt: s.StartedAt, FinishedAt: s.FinishedAt}
+			CanUndo: s.RawUndo != "", RollbackAvailable: s.RawUndo != "" && s.Status == StatusSuccess,
+			StartedAt: s.StartedAt, FinishedAt: s.FinishedAt}
 		if withLogs {
 			sv.Log = s.Log
+			sv.RollbackFiles = rollbackFiles(s.RawUndo)
+		}
+		if sv.RollbackAvailable && job.Status != StatusPending && job.Status != StatusRunning {
+			v.RollbackAvailable = true
 		}
 		v.Steps = append(v.Steps, sv)
 		if s.Status == StatusSkipped {

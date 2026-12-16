@@ -51,3 +51,41 @@ func TestAddNetworkMemberColumns_ExistingDatabase(t *testing.T) {
 	require.NoError(t, addNetworkMemberColumns(fresh))
 	assert.True(t, fresh.Migrator().HasColumn(&models.NetworkMember{}, "Excluded"))
 }
+
+// network_jobs as fugu-network-20261216-tables first created it
+type legacyNetworkJob struct {
+	ID         uint       `gorm:"column:id;primaryKey;autoIncrement"`
+	Action     string     `gorm:"column:action;not null;size:40;index"`
+	Status     string     `gorm:"column:status;not null;size:20;index"`
+	Summary    string     `gorm:"column:summary;not null;size:1000;default:''"`
+	RawRequest string     `gorm:"column:request;not null;size:65536"`
+	CreatedBy  uint       `gorm:"column:created_by;not null;default:0"`
+	CreatedAt  time.Time  `gorm:"column:created_at"`
+	StartedAt  *time.Time `gorm:"column:started_at"`
+	FinishedAt *time.Time `gorm:"column:finished_at"`
+}
+
+func (legacyNetworkJob) TableName() string { return "network_jobs" }
+
+func TestAddNetworkJobColumns_ExistingDatabase(t *testing.T) {
+	dsn := "file:" + filepath.Join(t.TempDir(), "jobs.db") + "?_foreign_keys=1&_busy_timeout=5000"
+	db := openTestDb(t, dsn)
+	require.NoError(t, db.Migrator().CreateTable(&legacyNetworkJob{}, &legacyNetworkMember{}))
+	require.NoError(t, db.Create(&legacyNetworkJob{Action: "software-upgrade", Status: "success", RawRequest: "{}"}).Error)
+	require.NoError(t, db.Create(&legacyNetworkMember{ServerID: "temp0001", CreatedByNetwork: true, TeardownWhenEmptyMinutes: 5}).Error)
+
+	require.NoError(t, addNetworkMemberColumns(db))
+	require.NoError(t, addNetworkJobColumns(db))
+	require.NoError(t, addNetworkJobColumns(db), "running it again is a no-op")
+	m := db.Migrator()
+	assert.True(t, m.HasColumn(&models.NetworkJob{}, "FinalizedAt"))
+	assert.True(t, m.HasColumn(&models.NetworkMember{}, "TeardownPaused"))
+
+	var job models.NetworkJob
+	require.NoError(t, db.First(&job).Error)
+	assert.Nil(t, job.FinalizedAt, "existing jobs are not finalized")
+	var member models.NetworkMember
+	require.NoError(t, db.First(&member, "server_id = ?", "temp0001").Error)
+	assert.False(t, member.TeardownPaused, "existing temporary servers keep their teardown armed")
+	assert.Equal(t, 5, member.TeardownWhenEmptyMinutes)
+}

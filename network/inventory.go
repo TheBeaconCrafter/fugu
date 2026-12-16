@@ -324,15 +324,22 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			id := r.server.Identifier
-			r.det = Detect(ctx, tenv, id)
-			if running, err := tenv.Servers.Running(ctx, id); err == nil {
-				r.running = &running
-				if running {
-					if q, err := tenv.Servers.Query(ctx, id); err == nil && q.Online {
-						r.query = &q
+			// status and player count are asked while the files are read
+			statusDone := make(chan error, 1)
+			go func() {
+				running, err := tenv.Servers.Running(ctx, id)
+				if err == nil {
+					r.running = &running
+					if running {
+						if q, err := tenv.Servers.Query(ctx, id); err == nil && q.Online {
+							r.query = &q
+						}
 					}
 				}
-			} else if r.det.Error == "" {
+				statusDone <- err
+			}()
+			r.det = Detect(ctx, tenv, id)
+			if err := <-statusDone; err != nil && r.det.Error == "" {
 				r.err = err.Error()
 			}
 		}(r)
@@ -468,6 +475,7 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 			m.Role, m.ProxyName, m.Notes = r.row.Role, r.row.ProxyName, r.row.Notes
 			m.TemporaryUntil, m.TeardownWhenEmptyMinutes = r.row.TemporaryUntil, r.row.TeardownWhenEmptyMinutes
 			m.CreatedByNetwork, m.BlueprintID = r.row.CreatedByNetwork, r.row.BlueprintID
+			m.Temporary = TemporaryOf(r.row, EmptySince(s.Identifier))
 		}
 		if m.ProxyName == "" {
 			m.ProxyName = proxyNames[s.Identifier]
@@ -665,7 +673,7 @@ func inventoryWarnings(inv *Inventory, results []*serverResult, now time.Time) [
 	}
 
 	for _, m := range inv.Members {
-		if m.TemporaryUntil == nil {
+		if m.TemporaryUntil == nil || (m.Temporary != nil && m.Temporary.Paused) {
 			continue
 		}
 		left := m.TemporaryUntil.Sub(now)

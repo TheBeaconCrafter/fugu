@@ -31,6 +31,10 @@ type NetworkMember struct {
 	// (added by fugu-network-20261216-member-excluded).
 	Excluded bool `gorm:"column:excluded;not null;default:false" json:"excluded"`
 
+	// TeardownPaused stops the automatic teardown of a temporary server while keeping its lifetime and empty
+	// timeout, so it can be re-armed (added by fugu-network-20261217-temporary-finalize).
+	TeardownPaused bool `gorm:"column:teardown_paused;not null;default:false" json:"teardownPaused"`
+
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
@@ -38,7 +42,7 @@ type NetworkMember struct {
 func (NetworkMember) TableName() string { return "network_members" }
 
 // NetworkMemberColumns are the fields added after the network tables were created, in order.
-var NetworkMemberColumns = []string{"Excluded"}
+var NetworkMemberColumns = []string{"Excluded", "TeardownPaused"}
 
 // NetworkGroup is a named set of servers: explicit server ids and/or a dynamic match (JSON in Spec).
 type NetworkGroup struct {
@@ -108,9 +112,15 @@ type NetworkJob struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	StartedAt  *time.Time `gorm:"column:started_at" json:"startedAt,omitempty"`
 	FinishedAt *time.Time `gorm:"column:finished_at" json:"finishedAt,omitempty"`
+	// FinalizedAt is when the job was confirmed and its rollback files deleted; rollback is no longer offered
+	// (added by fugu-network-20261217-temporary-finalize).
+	FinalizedAt *time.Time `gorm:"column:finalized_at" json:"finalizedAt,omitempty"`
 }
 
 func (NetworkJob) TableName() string { return "network_jobs" }
+
+// NetworkJobColumns are the fields added after the network tables were created, in order.
+var NetworkJobColumns = []string{"FinalizedAt"}
 
 // NetworkJobStep is the part of a job that works on one server (or one proxy).
 type NetworkJobStep struct {

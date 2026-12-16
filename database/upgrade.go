@@ -109,6 +109,20 @@ func addNetworkMemberColumns(db *gorm.DB) error {
 	return nil
 }
 
+// addNetworkJobColumns adds the network job columns that databases created before them lack.
+func addNetworkJobColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, f := range models.NetworkJobColumns {
+		if m.HasColumn(&models.NetworkJob{}, f) {
+			continue
+		}
+		if err := m.AddColumn(&models.NetworkJob{}, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Models returns the models whose tables Upgrade creates, in declaration order.
 func Models() []interface{} {
 	result := append([]interface{}{}, dbObjects...)
@@ -655,6 +669,17 @@ var migrations = [][]*gormigrate.Migration{
 			// Fugu 0.2.x: servers excluded from the network screen (network_members.excluded)
 			ID:      "fugu-network-20261216-member-excluded",
 			Migrate: addNetworkMemberColumns,
+		},
+		{
+			// Fugu 0.2.x: paused teardown of temporary servers (network_members.teardown_paused) and finalized
+			// jobs (network_jobs.finalized_at)
+			ID: "fugu-network-20261217-temporary-finalize",
+			Migrate: func(db *gorm.DB) error {
+				if err := addNetworkMemberColumns(db); err != nil {
+					return err
+				}
+				return addNetworkJobColumns(db)
+			},
 		},
 	},
 }

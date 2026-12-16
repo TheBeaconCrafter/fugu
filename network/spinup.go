@@ -91,12 +91,15 @@ type SpinUpAccess struct {
 	Groups     []string `json:"groups,omitempty" yaml:"groups,omitempty"`
 }
 
-// SpinUpTemporary makes the server temporary.
+// SpinUpTemporary makes the server temporary: a lifetime (Minutes or Until), an empty timeout
+// (TeardownWhenEmptyMinutes) or both; at least one is required. Preset (a TemporaryPreset id) fills the values
+// that are not given.
 type SpinUpTemporary struct {
 	// Minutes from the start of the job, or Until (RFC 3339). Zero for both: only TeardownWhenEmptyMinutes.
 	Minutes                  int        `json:"minutes,omitempty"`
 	Until                    *time.Time `json:"until,omitempty"`
 	TeardownWhenEmptyMinutes int        `json:"teardownWhenEmptyMinutes,omitempty"`
+	Preset                   string     `json:"preset,omitempty"`
 }
 
 // SpinUpRequest is the request of the spinup action and of POST /api/network/servers.
@@ -289,6 +292,13 @@ func resolveSpinUp(ctx context.Context, env *Env, inv *Inventory, req SpinUpRequ
 	}
 	if req.Temporary == nil && r.spec.Temporary != nil {
 		req.Temporary, r.req.Temporary = r.spec.Temporary, r.spec.Temporary
+	}
+	if r.req.Temporary != nil {
+		t := *r.req.Temporary
+		if err := t.resolve(); err != nil {
+			return nil, nil, err
+		}
+		req.Temporary, r.req.Temporary = &t, &t
 	}
 	sw := &r.spec.Software
 	sw.Type = strings.ToLower(sw.Type)
