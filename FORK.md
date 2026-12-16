@@ -495,3 +495,45 @@ add a note saying so.
 - `services.Node.CallNodeBounded`: a node call whose whole duration, including
   the http/https probe (cached per node for 10 minutes), honours its context.
   The upstream `CallNode` is unchanged.
+
+### Security hardening
+
+- Archive compression and extraction (`files/compression.go`) now operate
+  strictly through `FileServer` (`openat2` `RESOLVE_BENEATH` / `O_NOFOLLOW`),
+  blocking symlink escapes, intra-directory zip slip and setuid/setgid bit
+  restoration; server backups archive relative to the server root.
+- Panel-to-daemon server proxying (`web/api/servers.go`) rejects `..` path
+  segments, preserves URL path escaping for `?`/`#`, and sandboxes daemon
+  `DeleteBackup` (`servers/server.go`) to the server's own backup folder.
+- Non-admin users with `users.info.edit` / `users.perms.edit` /
+  `users.roles.edit` can no longer edit, delete or strip permissions/roles from
+  admin accounts, nor create, modify or delete roles containing scopes they do
+  not hold (`web/api/users.go`, `web/api/usersadmin.go`, `web/api/roles.go`).
+- Automations (`automations/`) block runs owned by suspended, locked or
+  non-login users and enforce ancestor automation owner permissions on nested
+  runs.
+- Template repositories (`services/templates.go`) require `http://`/`https://`
+  URLs without embedded credentials or link-local/metadata IPs and read
+  template JSON/`README.md` strictly inside `os.OpenRoot`.
+- Changing a WebDAV target endpoint/TLS verification (`services/fugubackup.go`)
+  or BeaconLabs database host/port/TLS mode (`beaconlabs/service.go`) or
+  `config.yml` DB/Redis host (`beaconlabs/configfiles.go`) now requires
+  re-entering the write-only password. WebDAV blocks HTTPS-to-HTTP redirect
+  downgrades and cloud metadata IPs (`backup/target/webdav.go`), and BeaconLabs
+  YAML redaction follows aliases/`!!merge` keys, fails closed on anchored
+  secrets, and safely quotes flow indicators.
+- Backup CLI restore (`backup/restore.go`) walks dangling symlink chains
+  component-by-component and rejects non-file entries for file components.
+- Auth cookies (`web/auth/login.go`, `web/auth/logout.go`) honour
+  `panel.web.cookies.sameSite` and `panel.web.cookies.secure`; 2FA sessions are
+  cleared after login; password reset endpoints enforce the login rate limit
+  and body size limits; WebSockets check the `Origin` header; `ValidateNode`
+  uses constant-time comparison and rejects empty tokens; BeaconLabs/file-move
+  JSON endpoints enforce body size limits and `fugu.avatar` data URLs are
+  dimension-checked.
+- `fugu update` (`cmd/update.go`) and `scripts/install.sh` block HTTPS-to-HTTP
+  downgrade redirects; `scripts/install.sh` uses a safe `EXIT` cleanup function
+  and stricter `SHA256SUMS` filename matching; `packaging/scripts/` avoid
+  following symlinks as root inside `/var/lib/fugu`; the web console escapes
+  `companyName` in `[DAEMON]` markers and resolves `\r` before ANSI-to-HTML
+  conversion (`client/frontend/src/utils/consoleLine.js`).
