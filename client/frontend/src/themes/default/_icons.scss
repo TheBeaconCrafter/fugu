@@ -2,13 +2,9 @@
 @use "sass:meta";
 @use "sass:string";
 
-// slightly modified mdi scss
-@font-face {
-  font-family: 'Material Design Icons';
-  src: url('/fonts/MaterialIcons.6.4.95.woff2') format('woff2');
-  font-weight: normal;
-  font-style: normal;
-}
+@use "icon-font";
+
+// slightly modified mdi scss (the @font-face rules are in _icon-font.scss)
 
 @mixin icon-base {
   display: inline-block;
