@@ -88,6 +88,8 @@ var clientFiles fs.ReadFileFS
 // @scope.server.stats Allows getting stats of a server like CPU and memory usage
 // @scope.server.status Allows getting the status of a server
 // @scope.server.backup.schedule Allows editing the backup schedule and retention of a server (Fugu)
+// @scope.server.software.view Allows viewing a server's software, plugins and their updates (Fugu)
+// @scope.server.software.edit Allows updating a server's software and installing, updating and removing its plugins (Fugu)
 // @scope.settings.edit Allows for editing of panel settings
 // @scope.beaconlabs.view Allows viewing BeaconLabs plugin data, config files and logs
 // @scope.beaconlabs.ips.view Allows viewing IP addresses stored by the BeaconLabs plugin

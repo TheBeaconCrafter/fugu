@@ -135,6 +135,7 @@ func registerServers(g *gin.RouterGroup) {
 	registerServerBackups(g) // Fugu: scheduled backups
 
 	registerServerIdentity(g)
+	registerServerSoftware(g) // Fugu: the server Software tab
 
 	p := g.Group("/:serverId/socket")
 	{

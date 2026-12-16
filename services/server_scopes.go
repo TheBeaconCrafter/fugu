@@ -36,5 +36,8 @@ func DefaultServerUserScopes() []*scopes.Scope {
 		scopes.ScopeServerSendCommand,
 		scopes.ScopeServerStats,
 		scopes.ScopeServerStatus,
+		// Fugu: the server Software tab (docs/features/server-software.md)
+		scopes.ScopeServerSoftwareView,
+		scopes.ScopeServerSoftwareEdit,
 	}
 }
