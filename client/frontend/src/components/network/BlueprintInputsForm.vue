@@ -18,11 +18,14 @@ const { t } = useI18n()
 
 // versions per input name: [] while loading, null when the catalog has none
 const versions = ref({})
+// the version "latest" resolves to per input name, when the catalog says (Paper skips versions without stable builds)
+const latest = ref({})
 const versionLabel = (v) => (v == null ? '' : String(v.version || v.name || v.id || v))
 watch(
   () => [props.inputs, props.software],
   () => {
     versions.value = {}
+    latest.value = {}
     for (const input of props.inputs) {
       if (input.type !== 'version') continue
       const src = versionSource(input, props.software)
@@ -32,7 +35,10 @@ watch(
         src.kind === 'software' ? net.getSoftwareVersions(src.type) : net.getPluginVersions(src.source, catalogId(src.source, src.id), props.software ? { platform: props.software } : {})
       load
         .then((res) => {
-          const list = (res?.versions || res || []).map(versionLabel).filter(Boolean)
+          const raw = res?.versions || res || []
+          const list = raw.map(versionLabel).filter(Boolean)
+          const marked = raw.find((v) => v && v.latest)
+          if (marked) latest.value[input.name] = versionLabel(marked)
           versions.value[input.name] = [...new Set(list)].slice(0, 80)
         })
         .catch(() => (versions.value[input.name] = null))
@@ -75,7 +81,7 @@ const options = (i) => {
           :disabled="disabled"
           @change="set(i.name, $event.target.value)"
         >
-          <option value="latest">{{ versions[i.name].length ? t('network.latestVersion', { version: versions[i.name][0] }) : l('latest') }}</option>
+          <option value="latest">{{ versions[i.name].length ? t('network.latestVersion', { version: latest[i.name] || versions[i.name][0] }) : l('latest') }}</option>
           <option v-for="v in options(i)" :key="v" :value="v">{{ v }}</option>
         </select>
         <input

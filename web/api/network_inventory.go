@@ -506,7 +506,7 @@ func netCatalog(c *gin.Context) *network.Catalog {
 // @Router /api/network/catalog/software/{type} [get]
 // @Security OAuth2Application[network.view]
 func netCatalogVersions(c *gin.Context) {
-	out, err := netCatalog(c).Versions(c.Request.Context(), c.Param("type"))
+	out, err := netCatalog(c).VersionsWithLatest(c.Request.Context(), c.Param("type"))
 	if netError(c, err) {
 		return
 	}

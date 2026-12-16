@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import {
+  latestCatalogVersion,
   splitPlan,
   transition,
   changeIcon,
@@ -420,4 +421,12 @@ it.each([
   const f = form(extra)
   f.inputs = { ...initialValues(inputs), ...(extra.inputs || {}) }
   expect(spinReady(f, temporary, inputs)).toBe(ok)
+})
+
+it('latestCatalogVersion prefers the version the backend marks as latest', () => {
+  const list = [{ version: '26.4', stable: true }, { version: '26.3', stable: true, latest: true }, { version: '26.2' }]
+  expect(latestCatalogVersion(list)).toEqual(list[1])
+  expect(latestCatalogVersion([{ version: '1.21.4' }, { version: '1.21.3' }])).toEqual({ version: '1.21.4' })
+  expect(latestCatalogVersion([])).toBeUndefined()
+  expect(latestCatalogVersion(null)).toBeUndefined()
 })

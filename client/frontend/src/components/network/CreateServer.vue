@@ -11,7 +11,7 @@ import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
 import LifetimeField from './LifetimeField.vue'
 import BlueprintInputsForm from './BlueprintInputsForm.vue'
-import { defaultProxies, split, spinReady, spinRequest } from '@/utils/network'
+import { defaultProxies, latestCatalogVersion, split, spinReady, spinRequest } from '@/utils/network'
 import { useI18n } from 'vue-i18n'
 import { prefillFrom } from '@/utils/networkCreate'
 import { initialValues, NAME } from '@/utils/networkBlueprintInputs'
@@ -84,7 +84,7 @@ watch(
       const v = await net.getSoftwareVersions(type)
       if (type === form.value.software) {
         versions.value = v?.versions || v || []
-        form.value.version = versionId(versions.value[0])
+        form.value.version = versionId(latestCatalogVersion(versions.value))
       }
     })
   },

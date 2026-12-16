@@ -115,8 +115,8 @@ function label(r) {
     <div ref="content" class="sidebar-content-wrapper">
       <transition name="sidebar-swap" mode="out-in" @after-enter="onSwapped">
         <div v-if="context === 'network'" key="network" class="sidebar-content-top sidebar-context">
-          <router-link to="/servers" class="sidebar-back" :title="t('network.overview')">
-            <icon name="arrow-back" /><span class="sidebar-back-label">{{ t('network.overview') }}</span>
+          <router-link :to="{ name: 'ServerList' }" class="sidebar-back" :title="mini ? t('servers.Servers') : undefined">
+            <icon name="arrow-back" /><span class="sidebar-back-label" v-text="t('servers.Servers')" />
           </router-link>
           <div class="sidebar-server-name truncate">{{ t('network.title') }}</div>
           <list>

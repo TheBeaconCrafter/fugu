@@ -8,7 +8,7 @@ import Btn from '@/components/ui/Btn.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
-import { split } from '@/utils/network'
+import { latestCatalogVersion, split } from '@/utils/network'
 import { versionSpread } from '@/utils/networkView'
 import { upgradeRequest, upgradeSummary } from '@/utils/networkUpgrade'
 
@@ -83,7 +83,7 @@ watch(
       const v = await net.getSoftwareVersions(type)
       if (type === target.value.software) {
         versions.value = v?.versions || v || []
-        target.value.version = versionId(versions.value[0]) || ''
+        target.value.version = versionId(latestCatalogVersion(versions.value)) || ''
       }
     })
   },

@@ -267,6 +267,13 @@ export function loadOverview(load, receive, fail, delay = 3000, tries = 20) {
   }, fail, delay)
 }
 
+// latestCatalogVersion is the catalog version "latest" installs: the one the backend marks (Paper skips versions
+// that only have alpha or beta builds), else the newest.
+export function latestCatalogVersion(versions) {
+  const list = Array.isArray(versions) ? versions : []
+  return list.find((v) => v && v.latest) || list[0]
+}
+
 // defaultProxies is the proxy selection a new server starts with: the proxies the blueprint registers on
 // (by server id, BeaconLabs proxy id or name), else every proxy, like the backend's default.
 export function defaultProxies(proxies, blueprint) {

@@ -30,6 +30,8 @@ var (
 type CatalogVersion struct {
 	Version string `json:"version"`
 	Stable  bool   `json:"stable"`
+	// Latest marks the version "latest" resolves to (the newest one with a stable build); only set by VersionsWithLatest.
+	Latest bool `json:"latest,omitempty"`
 }
 
 // Checksums a download is verified with (any that are set).
@@ -199,6 +201,24 @@ func (c *Catalog) Versions(ctx context.Context, softwareType string) ([]CatalogV
 		return nil, err
 	}
 	sort.SliceStable(out, func(i, j int) bool { return compareVersions(out[i].Version, out[j].Version) > 0 })
+	return out, nil
+}
+
+// VersionsWithLatest is Versions with Latest set on the version "latest" resolves to, so a UI can name it. When
+// that lookup fails the list comes back unmarked.
+func (c *Catalog) VersionsWithLatest(ctx context.Context, softwareType string) ([]CatalogVersion, error) {
+	out, err := c.Versions(ctx, softwareType)
+	if err != nil {
+		return nil, err
+	}
+	if b, err := c.ResolveBuild(ctx, softwareType, "latest", "latest"); err == nil && b != nil {
+		for i := range out {
+			if out[i].Version == b.Version {
+				out[i].Latest = true
+				break
+			}
+		}
+	}
 	return out, nil
 }
 

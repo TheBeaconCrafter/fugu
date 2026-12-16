@@ -274,6 +274,8 @@ API:
 - Catalog: `GET /catalog/software/:type` → `[{ version, stable }]` for paper,
   folia, velocity, waterfall (fill v3), purpur, fabric, vanilla (Mojang),
   nanolimbo (GitHub); spigot, bungeecord, forge, neoforge → 400
+  The version `latest` resolves to also carries `latest: true` (for Paper the
+  newest version with a stable build), so the UI can name it.
   `ErrNetworkCatalogUnsupported`. `GET /catalog/software/:type/:version` →
   `[{ type, version, build, channel, fileName, url, size, time, sha256,
   sha512, sha1, md5 }]`. `GET /catalog/plugins/search?q=&source=modrinth|hangar

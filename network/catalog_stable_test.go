@@ -139,3 +139,16 @@ func TestSpinUpWarnsWhenLatestCannotBeResolved(t *testing.T) {
 	assert.True(t, found, plan.Warnings)
 	assert.Contains(t, plan.Steps[1].Name, "latest", "the installer's latest stays")
 }
+
+func TestVersionsWithLatestMarksTheStableVersion(t *testing.T) {
+	out, err := stableCatalog(t).VersionsWithLatest(context.Background(), "paper")
+	require.NoError(t, err)
+	var latest []string
+	for _, v := range out {
+		if v.Latest {
+			latest = append(latest, v.Version)
+		}
+	}
+	assert.Equal(t, []string{"26.3"}, latest, "26.4 has no stable build yet")
+	assert.Equal(t, "26.4", out[0].Version, "the list itself is unchanged, newest first")
+}
