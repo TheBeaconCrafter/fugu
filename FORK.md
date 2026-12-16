@@ -726,3 +726,5 @@ add a note saying so.
   symlinks as root inside `/var/lib/fugu`. The web console escapes
   `companyName` in `[DAEMON]` markers and resolves `\r` before ANSI-to-HTML
   conversion (`client/frontend/src/utils/consoleLine.js`).
+- Network catalog, spin-ups and the Software tab resolve "latest" Paper/Folia
+  to the newest stable build instead of the newest alpha or beta build.

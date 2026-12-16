@@ -211,30 +211,80 @@ func (c *Catalog) Builds(ctx context.Context, softwareType, version string) ([]C
 	return p.Builds(ctx, softwareType, version)
 }
 
-// ResolveBuild picks a build: version "" or "latest" is the newest stable version, build "" or "latest" the
-// newest build.
+// StableLookback is how many of the newest stable versions ResolveBuild and the Software tab check for a stable
+// build before they give up (a new Minecraft version can have only alpha or beta builds for a while).
+const StableLookback = 5
+
+// IsStableChannel reports whether a build channel is a stable one. Providers without channels report "".
+func IsStableChannel(channel string) bool {
+	switch strings.ToLower(channel) {
+	case "", "stable", "release", "recommended", "default":
+		return true
+	}
+	return false
+}
+
+// newestStableBuild returns the newest build of a stable channel (builds are newest first), or nil.
+func newestStableBuild(builds []CatalogBuild) *CatalogBuild {
+	for i := range builds {
+		if IsStableChannel(builds[i].Channel) {
+			return &builds[i]
+		}
+	}
+	return nil
+}
+
+// ResolveBuild picks a build. Version "" or "latest" is the newest stable version that has a stable build (Paper
+// lists alpha builds of a new Minecraft version for weeks), build "" or "latest" the newest stable build of the
+// version, or its newest build when it has no stable one (an explicitly chosen version).
 func (c *Catalog) ResolveBuild(ctx context.Context, softwareType, version, build string) (*CatalogBuild, error) {
+	latestBuild := build == "" || build == "latest"
 	if version == "" || version == "latest" {
 		versions, err := c.Versions(ctx, softwareType)
 		if err != nil {
 			return nil, err
 		}
+		first, checked := "", 0
 		for _, v := range versions {
-			if v.Stable {
-				version = v.Version
+			if !v.Stable {
+				continue
+			}
+			if first == "" {
+				first = v.Version
+			}
+			if !latestBuild || checked >= StableLookback {
 				break
 			}
+			checked++
+			builds, err := c.Builds(ctx, softwareType, v.Version)
+			if err != nil {
+				return nil, err
+			}
+			if b := newestStableBuild(builds); b != nil {
+				return b, nil
+			}
 		}
-		if version == "" || version == "latest" {
+		if first == "" {
 			return nil, ErrCatalogNotFound
 		}
+		// no stable build anywhere (or an explicit build number): the newest stable version, as before
+		version = first
 	}
 	builds, err := c.Builds(ctx, softwareType, version)
 	if err != nil {
 		return nil, err
 	}
+	if latestBuild {
+		if b := newestStableBuild(builds); b != nil {
+			return b, nil
+		}
+		if len(builds) > 0 {
+			return &builds[0], nil
+		}
+		return nil, ErrCatalogNotFound
+	}
 	for i := range builds {
-		if build == "" || build == "latest" || builds[i].Build == build {
+		if builds[i].Build == build {
 			return &builds[i], nil
 		}
 	}

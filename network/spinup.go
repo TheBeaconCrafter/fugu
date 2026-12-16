@@ -345,6 +345,21 @@ func resolveSpinUp(ctx context.Context, env *Env, inv *Inventory, req SpinUpRequ
 	if sw.Build == "" {
 		sw.Build = "latest"
 	}
+	if (sw.Type == SoftwarePaper || sw.Type == SoftwareFolia) && (sw.Version == "latest" || sw.Build == "latest") {
+		// pin "latest" to a concrete stable build now: the installer's "latest" would take the newest build of the
+		// newest version, an alpha for weeks after a Minecraft release, and the plan would not say what it installs
+		latestVersion := sw.Version == "latest"
+		if b, err := CatalogFor(env).ResolveBuild(ctx, sw.Type, sw.Version, sw.Build); err == nil {
+			sw.Version, sw.Build = b.Version, b.Build
+			if !IsStableChannel(b.Channel) {
+				warnings = append(warnings, fmt.Sprintf("%s %s has no stable build yet; build %s is %s", sw.Type, b.Version, b.Build, b.Channel))
+			}
+		} else if latestVersion {
+			// an explicitly chosen version keeps "latest" as its build without a warning; only "latest" can land on
+			// a Minecraft version that has no stable build yet
+			warnings = append(warnings, fmt.Sprintf("could not look up the newest stable %s build (%s); the installer picks the newest build", sw.Type, err))
+		}
+	}
 	if (sw.Type == SoftwarePurpur || sw.Type == SoftwareFabric) && sw.Version == "latest" {
 		return nil, nil, Invalid("%s needs an explicit Minecraft version", sw.Type)
 	}

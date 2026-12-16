@@ -236,14 +236,14 @@ func SoftwareUpdateFor(ctx context.Context, env *Env, software, version, build s
 		return out
 	}
 	seenLines := map[string]bool{}
-	var latest *CatalogVersion
+	var stableInLine []string
 	for i := range versions {
 		v := &versions[i]
 		line := MinecraftLine(v.Version)
 		if line == out.Line {
 			out.Versions = append(out.Versions, SoftwareVersionOption{Version: v.Version, Line: line, Stable: v.Stable})
-			if latest == nil && v.Stable {
-				latest = v
+			if v.Stable {
+				stableInLine = append(stableInLine, v.Version)
 			}
 			continue
 		}
@@ -252,27 +252,41 @@ func SoftwareUpdateFor(ctx context.Context, env *Env, software, version, build s
 			out.Newer = append(out.Newer, SoftwareVersionOption{Version: v.Version, Line: line, Stable: true})
 		}
 	}
-	if latest == nil && len(out.Versions) > 0 {
-		// lines without stable versions (Velocity snapshots): the newest one
-		for i := range versions {
-			if versions[i].Version == out.Versions[0].Version {
-				latest = &versions[i]
-				break
-			}
+	if len(out.Versions) == 0 {
+		return out
+	}
+	// the newest stable build of the line's newest stable versions; a line with only alpha or beta builds (a new
+	// Minecraft version, Velocity snapshots) falls back to the newest build of its newest version
+	var b *CatalogBuild
+	for i, v := range stableInLine {
+		if i >= StableLookback {
+			break
+		}
+		builds, err := CatalogFor(env).Builds(ctx, software, v)
+		if err != nil {
+			out.Error = err.Error()
+			return out
+		}
+		if sb := newestStableBuild(builds); sb != nil {
+			b = sb
+			break
 		}
 	}
-	if latest == nil {
-		return out
+	if b == nil {
+		newest := out.Versions[0].Version
+		if len(stableInLine) > 0 {
+			newest = stableInLine[0]
+		}
+		builds, err := CatalogFor(env).Builds(ctx, software, newest)
+		if err != nil {
+			out.Error = err.Error()
+			return out
+		}
+		if len(builds) == 0 {
+			return out
+		}
+		b = &builds[0]
 	}
-	builds, err := CatalogFor(env).Builds(ctx, software, latest.Version)
-	if err != nil {
-		out.Error = err.Error()
-		return out
-	}
-	if len(builds) == 0 {
-		return out
-	}
-	b := builds[0]
 	out.Latest = &SoftwareBuildOption{Version: b.Version, Build: b.Build, Channel: b.Channel, Time: b.Time}
 	switch c := compareVersions(b.Version, version); {
 	case c > 0:

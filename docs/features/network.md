@@ -297,6 +297,10 @@ API:
 
 - `software-upgrade`: `{ selector, target: { type, version ("" or latest),
   build ("" or latest) } | { artifact: sha256 }, backup, restart, whenEmptyTimeoutMinutes }`.
+  `latest` means the newest **stable** build (Paper/Folia channel `STABLE`):
+  a Minecraft version with only alpha or beta builds is skipped for the
+  newest version that has a stable one, and spin-ups pin that version and
+  build (with a warning when none of the recent versions has a stable build).
   Example: every Paper server on 26.0 or later to the latest 26.3 build, each
   backed up right before:
   `{ "selector": { "match": { "software": ["paper"], "version": ["26.0+"] } },
