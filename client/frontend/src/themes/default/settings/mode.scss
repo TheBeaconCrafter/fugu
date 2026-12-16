@@ -103,4 +103,12 @@ html:has(#root.mode-dark-highcontrast) {
     --surface-hover: light-dark(#f2e6dc, #382b25);
     --surface-inset: light-dark(#f3ece6, #1c1512);
   }
+
+  .palette-crimson:not(.mode-dark-highcontrast) {
+    --bg: light-dark(#f7eeee, #150c0d);
+    --surface: light-dark(#fffafa, #1e1415);
+    --surface-raised: light-dark(#fff, #281a1b);
+    --surface-hover: light-dark(#f3e2e2, #352223);
+    --surface-inset: light-dark(#f4ebeb, #180f10);
+  }
 }
