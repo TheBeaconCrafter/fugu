@@ -7,6 +7,8 @@ import { poll, active, loadOverview } from '@/utils/network'
 import BeaconLabs from './BeaconLabs.vue'
 import PlanReview from '@/components/network/PlanReview.vue'
 import JobProgress from '@/components/network/JobProgress.vue'
+import Access from '@/components/network/Access.vue'
+import Nodes from '@/components/network/Nodes.vue'
 import Inventory from '@/components/network/Inventory.vue'
 import Deployment from '@/components/network/Deployment.vue'
 import Definitions from '@/components/network/Definitions.vue'
@@ -219,9 +221,11 @@ provide('network', {
         </table>
         <p v-if="!jobs.length">{{ l('noJobs') }}</p>
       </div>
+      <Access v-else-if="page === 'access'" />
+      <Nodes v-else-if="page === 'nodes'" />
       <component
         :is="
-          ['overview', 'servers', 'access'].includes(page)
+          ['overview', 'servers'].includes(page)
             ? Inventory
             : ['plugins', 'software', 'spinup'].includes(page)
               ? Deployment

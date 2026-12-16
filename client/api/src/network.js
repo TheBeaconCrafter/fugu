@@ -226,7 +226,14 @@ export class NetworkApi {
     return res.data
   }
 
-  // per proxy server name: { name, rule, permission, groups, proxies }
+  async getNetworkNodes() {
+    return (await this._api.get('/api/network/nodes')).data
+  }
+
+  async setNodeAddresses(id, data) {
+    return (await this._api.put(`/api/network/nodes/${enc(id)}/addresses`, data)).data
+  }
+
   async getAccess() {
     const res = await this._api.get('/api/network/access')
     return res.data

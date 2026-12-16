@@ -1,6 +1,7 @@
 export const pages = {
   overview: 'status',
   servers: 'server',
+  nodes: 'node',
   spinup: 'plus',
   blueprints: 'template',
   software: 'settings',
@@ -278,9 +279,26 @@ export function spinRequest(f, temporary) {
       : undefined
   }
 }
-export function accessRequest({ name, rule, permission, groups, proxies }) {
-  return { entries: [{ name, mode: rule, permission, groups }], proxies }
+export function accessRow(entry) {
+  return {
+    ...entry,
+    rule: entry.rule === 'always-allowed' ? 'open' : entry.rule,
+    groups: [...(entry.groups || [])],
+    override: ''
+  }
 }
+
+export function accessRequest({ name, rule, override, groupsKnown, groups }) {
+  const entry = { name, mode: rule }
+  if (rule === 'permission') {
+    if (override?.trim()) entry.permission = override.trim()
+    if (groupsKnown) Object.assign(entry, { exactGroups: true, groups: [...groups] })
+  }
+  return { entries: [entry] }
+}
+
+export const addressRequest = (value) => ({ addresses: split(value.replace(/\n/g, ',')) })
+export const guessedAddress = (message) => /is a guess|guessed address/i.test(message)
 
 export function appendPatch(spec, blueprint, path, key, value) {
   // a blueprint keeps its config files in spec.config, a config set in files (both ConfigFileSpec lists)

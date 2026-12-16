@@ -122,7 +122,7 @@ it('loads the overview again while the panel refreshes it', async () => {
 })
 it('gates network pages and preserves BeaconLabs links', () => {
   const flags = { network: true, beaconlabs: true }
-  expect(visiblePages(flags, () => true)).toHaveLength(12)
+  expect(visiblePages(flags, () => true)).toHaveLength(13)
   expect(visiblePages(flags, (s) => s === 'network.view')).not.toContain('spinup')
   expect(visiblePages(flags, (s) => s === 'network.view')).not.toContain('beaconlabs')
   expect(visiblePages(flags, () => false)).toEqual([])
@@ -160,8 +160,7 @@ it('nests software and lifetime and sends only the edited access entry', async (
   expect(data.node).toBe('2')
   expect(data.temporary.minutes).toBe(60)
   expect(accessRequest({ name: 'new', rule: 'open', proxies: ['eu'] })).toEqual({
-    entries: [{ name: 'new', mode: 'open' }],
-    proxies: ['eu']
+    entries: [{ name: 'new', mode: 'open' }]
   })
 })
 it('combines patches for one file and preserves templates', async () => {
@@ -306,4 +305,30 @@ it('collapses a bulk plan where every server does the same', () => {
   expect(uniformPlan([step('a', '26.0'), other])).toBeNull()
   expect(uniformPlan([step('a', '26.0')])).toBeNull()
   expect(sentence('back up')).toBe('Back up')
+})
+
+it('replaces only direct grants on all proxies and keeps the configured permission', async () => {
+  const { accessRequest, accessRow } = await import('./network')
+  const row = accessRow({
+    name: 'hub', rule: 'permission', permission: 'custom.hub', proxies: ['one'],
+    groupsKnown: true, groups: ['vip'], inheritedGroups: ['admin']
+  })
+  const before = accessRequest(row)
+  row.groups.pop()
+  expect(before.entries[0].groups).toEqual(['vip'])
+  expect(accessRequest(row)).toStrictEqual({
+    entries: [{ name: 'hub', mode: 'permission', exactGroups: true, groups: [] }]
+  })
+  row.groupsKnown = false
+  row.override = ' custom.new '
+  expect(accessRequest(row).entries[0]).toStrictEqual({ name: 'hub', mode: 'permission', permission: 'custom.new' })
+  expect(accessRow({ rule: 'always-allowed' }).rule).toBe('open')
+})
+
+it('preserves address preference, allows clearing and identifies guessed routes', async () => {
+  const { addressRequest, guessedAddress } = await import('./network')
+  expect(addressRequest(' 10.1.1.1\n\n host.local ')).toEqual({ addresses: ['10.1.1.1', 'host.local'] })
+  expect(addressRequest('')).toEqual({ addresses: [] })
+  expect(guessedAddress('10.0.0.1 is a guess; set an address')).toBe(true)
+  expect(guessedAddress('missing plugin')).toBe(false)
 })

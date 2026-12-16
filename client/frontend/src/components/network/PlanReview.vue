@@ -1,7 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { splitPlan, uniformPlan, transition, changeIcon, isRollbackCopy, sentence, diff } from '@/utils/network'
+import { guessedAddress, splitPlan, uniformPlan, transition, changeIcon, isRollbackCopy, sentence, diff } from '@/utils/network'
 import Icon from '@/components/ui/Icon.vue'
 import Btn from '@/components/ui/Btn.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
@@ -50,7 +50,9 @@ const isPreview = computed(() => !!props.review.save)
     <div class="plan-body">
       <p v-if="review.changed" class="plan-alert" role="alert">{{ l('changed') }}</p>
       <ul v-if="warnings.length" class="plan-warnings">
-        <li v-for="w in warnings" :key="w">{{ w }}</li>
+        <li v-for="w in warnings" :key="w">{{ w }}
+          <router-link v-if="guessedAddress(w)" to="/network/nodes" @click="$emit('close')">{{ l('nodes') }}</router-link>
+        </li>
       </ul>
 
       <div v-for="(c, i) in review.changes" :key="'d' + i" class="plan-diff">

@@ -5,17 +5,16 @@ import { computed, inject, ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import Btn from '@/components/ui/Btn.vue'
 import { warningGroups, warningTitle } from '@/utils/networkWarnings'
-import { inventoryGroups, filterRows, split, accessRequest } from '@/utils/network'
+import { inventoryGroups, filterRows } from '@/utils/network'
 import MemberDrawer from './MemberDrawer.vue'
 const props = defineProps({ page: { type: String, required: true } })
-const { overview, rows, l, net, run, plan, edit, has, name, preview } = inject('network')
+const { overview, rows, l, net, plan, edit, has, name, preview } = inject('network')
 const route = useRoute(),
   filters = ref({}),
   sort = ref('name'),
   dir = ref(1),
   selected = ref([]),
   member = ref(),
-  rules = ref([]),
   action = ref('start'),
   group = ref('')
 const filtered = computed(() => filterRows(rows.value, filters.value, sort.value, dir.value))
@@ -73,14 +72,6 @@ function remaining(r) {
   return Math.max(0, Math.ceil((Date.parse(r.temporaryUntil) - now.value) / 60000))
 }
 onMounted(() => {
-  if (props.page === 'access')
-    run(async () => {
-      const data = await net.getAccess()
-      rules.value = (Array.isArray(data) ? data : data.entries || []).map((r) => ({
-        ...r,
-        rule: r.rule === 'always-allowed' ? 'open' : r.rule
-      }))
-    })
   if (props.page === 'servers') member.value = rows.value.find((r) => r.serverId === route.query.server)
 })
 </script>
@@ -162,52 +153,6 @@ onMounted(() => {
       </section>
     </div>
   </template>
-  <div v-else-if="page === 'access'" class="box scroll">
-    <table class="rules">
-      <thead>
-        <tr>
-          <th v-for="k in ['proxyName', 'rule', 'permission', 'luck', 'proxies']" :key="k">
-            {{ l(k) }}
-          </th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="r in rules" :key="r.name">
-          <td>{{ r.name }}</td>
-          <td>
-            <Dropdown
-              v-model="r.rule"
-              :disabled="!edit"
-              :aria-label="l('rule')"
-              :options="
-                ['default', 'open', 'permission'].map((v) => ({
-                  value: v,
-                  label: l(v)
-                }))
-              "
-            />
-          </td>
-          <td>
-            <input v-model="r.permission" :disabled="!edit" :aria-label="l('permission')" />
-          </td>
-          <td>
-            <input
-              :value="r.groups?.join(', ')"
-              :disabled="!edit"
-              :aria-label="l('luck')"
-              @change="r.groups = split($event.target.value)"
-            />
-          </td>
-          <td>{{ r.proxies?.join(', ') }}</td>
-          <td>
-            <Btn v-if="edit" @click="plan('access-apply', accessRequest(r))">{{ l('review') }}</Btn>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-if="!rules.length">{{ l('noRules') }}</p>
-  </div>
   <template v-else>
     <div class="bar filters">
       <input v-model="filters.search" type="search" :placeholder="l('search')" :aria-label="l('search')" />
