@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { searchPanel, nextResult } from './panelSearch'
+import { searchPanel, nextResult, cachedSource, SOURCE_TTL } from './panelSearch'
 
 describe('panel search', () => {
   it('normalizes queries and skips inaccessible sources', async () => {
@@ -43,5 +43,37 @@ describe('panel search', () => {
     expect(nextResult(0, -1, 3)).toBe(2)
     expect(nextResult(2, 1, 3)).toBe(0)
     expect(nextResult(0, -1, 0)).toBe(0)
+  })
+
+  it('fetches nodes and templates once for the queries of one search', async () => {
+    const api = {
+      auth: { hasScope: () => true },
+      server: { list: vi.fn(async () => ({ servers: [] })) },
+      user: { search: async () => [], searchEmail: async () => [] },
+      node: { list: vi.fn(async () => [{ name: 'alpha' }, { name: 'beta' }]) },
+      template: { listAllTemplates: vi.fn(async () => [{ id: 1, templates: [{ name: 'paper', display: 'Paper' }] }]) }
+    }
+    expect((await searchPanel(api, 'al')).nodes).toEqual([{ name: 'alpha' }])
+    expect((await searchPanel(api, 'be')).nodes).toEqual([{ name: 'beta' }])
+    expect((await searchPanel(api, 'pap')).templates[0].templates).toEqual([{ name: 'paper', display: 'Paper' }])
+    expect(api.node.list).toHaveBeenCalledTimes(1)
+    expect(api.template.listAllTemplates).toHaveBeenCalledTimes(1)
+    // servers are searched by the api for every query
+    expect(api.server.list).toHaveBeenCalledTimes(3)
+  })
+
+  it('reloads cached sources after the ttl and after a failure', async () => {
+    const api = {}
+    const load = vi.fn(async () => 1)
+    await cachedSource(api, 'x', load, 0)
+    await cachedSource(api, 'x', load, SOURCE_TTL - 1)
+    expect(load).toHaveBeenCalledTimes(1)
+    await cachedSource(api, 'x', load, SOURCE_TTL)
+    expect(load).toHaveBeenCalledTimes(2)
+
+    const failing = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(2)
+    await expect(cachedSource(api, 'y', failing, 0)).rejects.toThrow('down')
+    expect(await cachedSource(api, 'y', failing, 1)).toBe(2)
+    expect(failing).toHaveBeenCalledTimes(2)
   })
 })

@@ -16,14 +16,32 @@ async function findUsers(api, query) {
   return names.concat(emails.filter(user => !names.some(match => match.id === user.id))).slice(0, 5)
 }
 
+// Fugu: the node list and the template catalog are the same for every
+// keystroke of a search, so they are fetched once per SOURCE_TTL (4 requests,
+// ~20 KB with the community repo) instead of for every query. Failures are not
+// kept.
+export const SOURCE_TTL = 30 * 1000
+const sourceCache = new WeakMap()
+
+export function cachedSource(api, key, load, now = Date.now()) {
+  let entries = sourceCache.get(api)
+  if (!entries) sourceCache.set(api, entries = {})
+  const hit = entries[key]
+  if (hit && now - hit.at < SOURCE_TTL) return hit.promise
+  const promise = load()
+  entries[key] = { at: now, promise }
+  promise.catch(() => { if (entries[key] && entries[key].promise === promise) delete entries[key] })
+  return promise
+}
+
 async function findNodes(api, query) {
-  return (await api.node.list()).filter(node =>
+  return (await cachedSource(api, 'nodes', () => api.node.list())).filter(node =>
     [node.name, node.nickname].join(' ').toLowerCase().includes(query)
   ).slice(0, 5)
 }
 
 async function findTemplates(api, query) {
-  return (await api.template.listAllTemplates()).map(repo => ({
+  return (await cachedSource(api, 'templates', () => api.template.listAllTemplates())).map(repo => ({
     ...repo,
     // a repo that failed to load has no templates, an empty one has null; neither may break the search
     templates: (repo.templates || []).filter(template =>
