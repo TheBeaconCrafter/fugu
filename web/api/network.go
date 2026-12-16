@@ -161,8 +161,17 @@ func netStatusFor(err error) int {
 	var perr *pufferpanel.Error
 	if errors.As(err, &perr) {
 		switch perr.Code {
-		case network.ErrJobNotFound.Code, network.ErrNotFound.Code, pufferpanel.ErrServerNotFound.Code, network.ErrNodeNotFound.Code:
+		case network.ErrJobNotFound.Code, network.ErrNotFound.Code, pufferpanel.ErrServerNotFound.Code, network.ErrNodeNotFound.Code,
+			network.ErrGroupNotFound.Code, network.ErrArtifactNotFound.Code, network.ErrCatalogNotFound.Code:
 			return http.StatusNotFound
+		case network.ErrGroupExists.Code:
+			return http.StatusConflict
+		case network.ErrArtifactTooLarge.Code:
+			return http.StatusRequestEntityTooLarge
+		case network.ErrCatalogUpstream.Code, network.ErrChecksumMismatch.Code:
+			return http.StatusBadGateway
+		case network.ErrCatalogUnsupported.Code, network.ErrNotAJar.Code, network.ErrUnsupportedURL.Code:
+			return http.StatusBadRequest
 		case network.ErrPlanChanged.Code, network.ErrJobRunning.Code, network.ErrJobNotRunning.Code, network.ErrNothingToUndo.Code:
 			return http.StatusConflict
 		case network.ErrNotImplemented.Code:
