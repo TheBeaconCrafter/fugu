@@ -59,9 +59,10 @@ func (f *fakeBackups) Job(id uint) (*models.BackupJob, error) {
 }
 
 func setupBackupEnv(t *testing.T) (*networktest.Env, *fakeBackups) {
+	network.InvalidateDetection()
 	env := networktest.NewEnv(t)
 	for _, s := range []struct{ id, name string }{{"aaaa0001", "lobby"}, {"aaaa0002", "survival"}, {"aaaa0003", "proxy"}} {
-		env.Servers.Add(&models.Server{Identifier: s.id, Name: s.name}, nil)
+		addServer(env, s.id, s.name, nodeNA, 25600, "minecraft-java", nil)
 	}
 	fb := &fakeBackups{jobs: map[uint]*models.BackupJob{}, failFor: map[string]string{}, running: map[string]bool{},
 		policies: map[string]*models.BackupPolicy{"aaaa0002": {StopServer: true, PreCommand: "save-all", KeepLocal: true}}}
@@ -105,8 +106,8 @@ func TestBackupActionPlanWithInventory(t *testing.T) {
 	old := network.BuildInventory
 	network.BuildInventory = func(context.Context, *network.Env) (*network.Inventory, error) {
 		return &network.Inventory{
-			Members: []network.MemberView{{ServerID: "aaaa0001", Name: "lobby", Software: "paper"}, {ServerID: "aaaa0002", Name: "survival", Software: "paper"}, {ServerID: "aaaa0003", Name: "proxy", Software: "velocity"}},
-			Groups:  []network.GroupView{{Name: "hub", Servers: []string{"aaaa0001"}}},
+			Members:    []network.MemberView{{ServerID: "aaaa0001", Name: "lobby", Software: "paper"}, {ServerID: "aaaa0002", Name: "survival", Software: "paper"}, {ServerID: "aaaa0003", Name: "proxy", Software: "velocity"}},
+			GroupSpecs: map[string]network.GroupSpec{"hub": {Servers: []string{"aaaa0001"}}},
 		}, nil
 	}
 	t.Cleanup(func() { network.BuildInventory = old })

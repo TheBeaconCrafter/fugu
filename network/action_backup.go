@@ -3,7 +3,6 @@ package network
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -85,29 +84,13 @@ func init() {
 
 func (backupAction) Name() string { return ActionBackup }
 
-// backupMembers returns the members selectors work on. Without the inventory (not built yet) every server of the
-// panel is a member, so explicit server selections still work.
+// backupMembers returns the network members and groups selectors work on.
 func backupMembers(ctx context.Context, env *Env) ([]MemberView, map[string]GroupSpec, error) {
 	inv, err := BuildInventory(ctx, env)
-	if err == nil && inv != nil {
-		groups := map[string]GroupSpec{}
-		for _, g := range inv.Groups {
-			groups[g.Name] = GroupSpec{Servers: g.Servers, Match: g.Match, Vars: g.Vars}
-		}
-		return inv.Members, groups, nil
-	}
-	if err != nil && !errors.Is(err, ErrNotImplemented) {
-		return nil, nil, err
-	}
-	list, err := env.Servers.List(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	members := make([]MemberView, 0, len(list))
-	for _, s := range list {
-		members = append(members, MemberView{ServerID: s.Identifier, Name: s.Name, NodeID: s.NodeID, NodeName: s.Node.Name, Type: s.Type})
-	}
-	return members, map[string]GroupSpec{}, nil
+	return inv.Members, inv.GroupSpecs, nil
 }
 
 func (backupAction) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan, error) {
