@@ -68,6 +68,44 @@ func TestCompressAndExtractRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCompressNestedFoldersAndExistingTarget(t *testing.T) {
+	for _, ext := range []string{".tar.gz", ".zip"} {
+		t.Run(ext, func(t *testing.T) {
+			srcDir := t.TempDir()
+			deep := filepath.Join(srcDir, "world", "region one", "ünï #%?")
+			require.NoError(t, os.MkdirAll(deep, 0755))
+			require.NoError(t, os.WriteFile(filepath.Join(deep, "r.0.0.mca"), []byte("chunk"), 0644))
+			require.NoError(t, os.MkdirAll(filepath.Join(srcDir, "world", "empty"), 0755))
+
+			srcFS, err := NewFileServer(srcDir, -1, -1, false)
+			require.NoError(t, err)
+			defer srcFS.Close()
+
+			require.NoError(t, Compress(srcFS, srcFS, "out/world"+ext, []string{"world"}))
+
+			// an existing target is never overwritten (upstream refused as well) and stays intact
+			require.NoError(t, os.WriteFile(filepath.Join(srcDir, "keep"+ext), []byte("mine"), 0644))
+			require.Error(t, Compress(srcFS, srcFS, "keep"+ext, []string{"world"}))
+			got, err := os.ReadFile(filepath.Join(srcDir, "keep"+ext))
+			require.NoError(t, err)
+			assert.Equal(t, "mine", string(got))
+
+			dstDir := t.TempDir()
+			dstFS, err := NewFileServer(dstDir, -1, -1, false)
+			require.NoError(t, err)
+			defer dstFS.Close()
+			require.NoError(t, Extract(srcFS, "out/world"+ext, dstFS, "restored", "*", false, nil))
+
+			got, err = os.ReadFile(filepath.Join(dstDir, "restored", "world", "region one", "ünï #%?", "r.0.0.mca"))
+			require.NoError(t, err)
+			assert.Equal(t, "chunk", string(got))
+			fi, err := os.Stat(filepath.Join(dstDir, "restored", "world", "empty"))
+			require.NoError(t, err)
+			assert.True(t, fi.IsDir())
+		})
+	}
+}
+
 func TestCompressBlocksSymlinkEscape(t *testing.T) {
 	root := t.TempDir()
 	srvDir := filepath.Join(root, "srv")

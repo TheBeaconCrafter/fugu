@@ -175,7 +175,9 @@ func Compress(sourceFS FileServer, targetFS FileServer, targetFile string, sourc
 		}
 	}
 
-	outFile, err := targetFS.OpenFile(cleanTarget, os.O_CREATE|os.O_TRUNC|os.O_WRONLY|syscall.O_NOFOLLOW, 0644)
+	// O_EXCL: like upstream (archiver refused to overwrite), an existing file is never replaced,
+	// and the cleanup below only ever removes a file this call created.
+	outFile, err := targetFS.OpenFile(cleanTarget, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0644)
 	if err != nil {
 		return err
 	}
