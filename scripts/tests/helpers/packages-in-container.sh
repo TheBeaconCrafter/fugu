@@ -119,6 +119,7 @@ check "pufferpanel package still installed" pkg_installed pufferpanel
 check "pufferpanel files untouched" test -x /usr/sbin/pufferpanel -a -f /etc/pufferpanel/config.json
 check "no Conflicts/Breaks/Replaces/Obsoletes" no_conflicts
 check "binary runs on this distribution" /usr/sbin/fugu version
+check "fugu is on a normal user's PATH" env -i PATH=/usr/local/bin:/usr/bin:/bin fugu version
 check "systemd unit installed" test -f /usr/lib/systemd/system/fugu.service
 check "migration scripts installed" test -x /usr/share/fugu/migrate-from-pufferpanel.sh -a -x /usr/share/fugu/rollback-to-pufferpanel.sh
 check "config is noreplace" config_is_noreplace
@@ -192,6 +193,7 @@ check "fugu running before remove" active
 pm remove pkg_remove fugu
 if pkg_installed fugu; then bad "package removed"; else ok "package removed"; fi
 check "binary removed" test ! -e /usr/sbin/fugu
+check "/usr/bin/fugu removed" test ! -e /usr/bin/fugu -a ! -L /usr/bin/fugu
 check "unit removed" test ! -e /usr/lib/systemd/system/fugu.service
 check "service stopped" inactive
 check "service disabled" sh -c '! systemctl is-enabled --quiet fugu'

@@ -14,6 +14,15 @@ if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
 	systemctl daemon-reload || true
 fi
 
+# the /usr/bin/fugu link from postinstall (only ours, never a file someone else put there)
+case "${1:-}" in
+remove | purge | 0)
+	if [ -L /usr/bin/fugu ] && [ "$(readlink /usr/bin/fugu)" = ../sbin/fugu ]; then
+		rm -f /usr/bin/fugu
+	fi
+	;;
+esac
+
 [ "${1:-}" = purge ] || exit 0
 
 rm -rf /etc/fugu /var/log/fugu /var/lib/fugu /var/www/fugu

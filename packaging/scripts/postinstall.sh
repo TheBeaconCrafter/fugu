@@ -55,6 +55,14 @@ if systemd_running; then
 fi
 
 mkdir -p /etc/fugu /var/log/fugu /var/lib/fugu/binaries /var/www/fugu /var/backups/fugu
+
+# The binary is in /usr/sbin (like upstream), which is not on a normal user's PATH on
+# Debian: link it into /usr/bin so "fugu" is found without sudo. Skipped where /usr/sbin and
+# /usr/bin are the same folder (Fedora 42+, Arch) or something else already uses the name.
+if [ ! -e /usr/bin/fugu ] && [ ! -L /usr/bin/fugu ] &&
+	[ "$(readlink -f /usr/sbin)" != "$(readlink -f /usr/bin)" ]; then
+	ln -s ../sbin/fugu /usr/bin/fugu || echo "warning: could not link /usr/bin/fugu" >&2
+fi
 chmod 0700 /var/backups/fugu
 if [ ! -f /var/lib/fugu/database.db ]; then
 	touch /var/lib/fugu/database.db
