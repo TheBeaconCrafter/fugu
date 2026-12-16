@@ -24,9 +24,29 @@ import (
 var wsupgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
+	CheckOrigin:     CheckWebSocketOrigin,
+}
+
+// CheckWebSocketOrigin allows non-browser requests (no Origin header) and browser requests
+// whose Origin host matches the request Host or configured panel masterUrl.
+func CheckWebSocketOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin == "" {
 		return true
-	},
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	if master := strings.TrimSpace(config.MasterUrl.Value()); master != "" {
+		if mu, err := url.Parse(master); err == nil && mu.Host != "" && strings.EqualFold(u.Host, mu.Host) {
+			return true
+		}
+	}
+	return false
 }
 
 func init() {

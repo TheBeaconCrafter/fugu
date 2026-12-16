@@ -22,6 +22,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/query"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/spf13/cast"
 )
@@ -29,9 +30,7 @@ import (
 var wsupgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
+	CheckOrigin:     services.CheckWebSocketOrigin,
 }
 
 func RegisterServerRoutes(e *gin.RouterGroup) {

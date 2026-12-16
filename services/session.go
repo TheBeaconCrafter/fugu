@@ -2,6 +2,7 @@ package services
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	uuid "github.com/gofrs/uuid/v5"
@@ -123,13 +124,20 @@ func ignoreNotFound(err error) error {
 }
 
 func (ss *Session) ValidateNode(token string) (*models.Node, error) {
-	if models.LocalNode != nil && models.LocalNode.Secret == token {
+	if token == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if models.LocalNode != nil && models.LocalNode.Secret != "" &&
+		subtle.ConstantTimeCompare([]byte(models.LocalNode.Secret), []byte(token)) == 1 {
 		return models.LocalNode, nil
 	}
 
-	node := &models.Node{Secret: token}
-	err := ss.DB.Where(node).First(node).Error
-	return node, err
+	node := &models.Node{}
+	err := ss.DB.Where("secret = ?", token).First(node).Error
+	if err != nil {
+		return nil, err
+	}
+	return node, nil
 }
 
 func (ss *Session) Expire(token string) error {
