@@ -1,14 +1,16 @@
 <script setup>
 import Dropdown from '@/components/ui/Dropdown.vue'
 import SoftwareIcon from './SoftwareIcon.vue'
-import { computed, inject, ref, onMounted, onUnmounted } from 'vue'
+import { computed, inject, ref, onMounted, onUnmounted, watch } from 'vue'
+import Exclusions from './Exclusions.vue'
+import ServerMenu from './ServerMenu.vue'
 import { useRoute } from 'vue-router'
 import Btn from '@/components/ui/Btn.vue'
 import { warningGroups, warningTitle } from '@/utils/networkWarnings'
 import { inventoryGroups, filterRows } from '@/utils/network'
 import MemberDrawer from './MemberDrawer.vue'
 const props = defineProps({ page: { type: String, required: true } })
-const { overview, rows, l, net, plan, edit, has, name, preview } = inject('network')
+const { overview, excluded, rows, l, net, plan, edit, has, name, preview } = inject('network')
 const route = useRoute(),
   filters = ref({}),
   sort = ref('name'),
@@ -17,6 +19,9 @@ const route = useRoute(),
   member = ref(),
   action = ref('start'),
   group = ref('')
+watch(excluded, list => {
+  selected.value = selected.value.filter(id => !list.some(s => s.serverId === id))
+})
 const filtered = computed(() => filterRows(rows.value, filters.value, sort.value, dir.value))
 const grouping = ref(''),
   collapsed = ref(new Set()),
@@ -81,6 +86,9 @@ onMounted(() => {
       <span>{{ rows.length }} {{ l('servers') }}</span>
       <span>{{ rows.filter((r) => r.running).length }} {{ l('running') }}</span>
       <span v-if="overview.groups?.length">{{ overview.groups.length }} {{ l('groups') }}</span>
+      <router-link v-if="excluded.length" class="quiet" :to="{ path: '/network/servers', hash: '#excluded' }">{{
+        $t('network.excludedCount', excluded.length)
+      }}</router-link>
       <router-link class="link" to="/network/servers">{{ l('viewServers') }}</router-link>
     </div>
     <h2>{{ l('proxies') }} ({{ overview.proxies?.length || 0 }})</h2>
@@ -99,6 +107,7 @@ onMounted(() => {
             >
             {{ l('players') }}</span
           >
+          <ServerMenu v-if="edit" :server="p" />
         </div>
         <p>{{ p.software }} {{ p.version }} · {{ p.publicHostname || p.proxyId }}</p>
         <details v-if="p.servers?.length">
@@ -115,11 +124,13 @@ onMounted(() => {
               class="chip"
               :title="e.name + ' · ' + e.address"
               @click="member = members.get(e.serverId)"
-              ><i :class="{ up: members.get(e.serverId)?.running }" /><SoftwareIcon
-                :size="15"
-                :software="members.get(e.serverId)?.software"
-                :version="members.get(e.serverId)?.version"
-              /><span class="truncate">{{ e.name }}</span></component
+              ><template v-if="!e.excluded"
+                ><i :class="{ up: members.get(e.serverId)?.running }" /><SoftwareIcon
+                  :size="15"
+                  :software="members.get(e.serverId)?.software"
+                  :version="members.get(e.serverId)?.version" /></template
+              ><span class="truncate">{{ e.name }}</span
+              ><small v-if="e.excluded" class="excluded-tag">{{ l('excludedTag') }}</small></component
             >
           </div>
         </details>
@@ -251,11 +262,12 @@ onMounted(() => {
                 {{ l(k) }} {{ sort === k ? (dir === 1 ? '↑' : '↓') : '' }}
               </button>
             </th>
+            <th v-if="edit" class="row-menu"><span class="sr-only">{{ l('moreActions') }}</span></th>
           </tr>
         </thead>
         <tbody v-for="[key, list] in inventoryGroups(filtered, grouping)" :key="key">
           <tr v-if="grouping">
-            <th colspan="9">
+            <th :colspan="edit ? 10 : 8">
               <button
                 class="link"
                 :aria-expanded="!collapsed.has(key)"
@@ -304,11 +316,13 @@ onMounted(() => {
             <td>
               <span v-for="g in r.groups" :key="g" class="chip">{{ g }}</span>
             </td>
+            <td v-if="edit" class="row-menu"><ServerMenu :server="r" /></td>
           </tr>
         </tbody>
       </table>
       <p v-if="!filtered.length">{{ l('noMatches') }}</p>
     </div>
+    <Exclusions />
   </template>
   <MemberDrawer v-if="member" :member="member" @close="member = null" />
 </template>

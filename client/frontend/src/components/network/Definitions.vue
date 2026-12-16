@@ -9,6 +9,9 @@ import Ace from '@/components/ui/Ace.vue'
 import SelectorPicker from './SelectorPicker.vue'
 import MemberDrawer from './MemberDrawer.vue'
 import ResticProfiles from './ResticProfiles.vue'
+import AutoUpdateEditor from './AutoUpdateEditor.vue'
+import AutoUpdateStatus from './AutoUpdateStatus.vue'
+import BlueprintTemplates from './BlueprintTemplates.vue'
 const { page } = defineProps({ page: { type: String, required: true } })
 const { rows, net, l, edit, has, plan, run, preview, name, api } = inject('network')
 const ids = ref(split(useRoute().query.servers || '')),
@@ -22,7 +25,8 @@ const ids = ref(split(useRoute().query.servers || '')),
   dialog = ref(),
   rendered = ref([]),
   member = ref(),
-  history = ref([])
+  history = ref([]),
+  status = ref()
 const blueprint = page === 'blueprints'
 const variable = '{{ .Server.Name }}',
   secret = '{{ secret "name" }}'
@@ -197,6 +201,16 @@ function render(id) {
     <SelectorPicker v-if="!blueprint" v-model="ids" />
     <div class="bar">
       <Btn v-if="edit && !draft" color="primary" @click="open()">{{ l(blueprint ? 'newBlueprint' : 'newConfig') }}</Btn>
+      <BlueprintTemplates
+        v-if="blueprint && edit && !draft"
+        @created="
+          (b) => {
+            load()
+            status?.load()
+            open(b)
+          }
+        "
+      />
       <label v-if="!blueprint"
         >{{ l('keyFiles')
         }}<Dropdown
@@ -206,6 +220,7 @@ function render(id) {
       /></label>
     </div>
     <MemberDrawer v-if="member" :member="member" @close="member = null" />
+    <AutoUpdateStatus v-if="blueprint && !draft" ref="status" />
     <div class="grid proxies">
       <article v-for="b in items" :key="b.id" class="box">
         <button class="link" @click="open(b)">
@@ -265,6 +280,7 @@ function render(id) {
         ><label>{{ l('value') }}<input v-model="value" /></label
         ><Btn @click="patch(path, key, value)">{{ l('patch') }}</Btn>
       </div>
+      <AutoUpdateEditor v-if="blueprint" v-model="text" />
       <Ace v-model="text" file="spec.json" class="editor" :read-only="!edit" />
     </div>
     <dialog ref="dialog" class="box">

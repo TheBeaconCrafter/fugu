@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, provide, inject, onUnmounted, watch } from 'vue'
+import { computed, nextTick, ref, provide, inject, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { featureFlags } from '@/plugins/featureFlags'
@@ -50,6 +50,34 @@ async function run(fn) {
     fail(e)
   }
 }
+// servers hidden from the network screen (GET /excluded) and the pending
+// "exclude" confirmation
+const excluded = ref([]),
+  excluding = ref(),
+  excludeDialog = ref()
+const loadExcluded = () =>
+  run(async () => {
+    excluded.value = (await net.getExcluded()) || []
+  })
+function exclude(server, done) {
+  excluding.value = { serverId: server.serverId, name: server.name, done }
+  nextTick(() => excludeDialog.value?.showModal())
+}
+async function confirmExclude() {
+  const { serverId, done } = excluding.value
+  excludeDialog.value.close()
+  excluding.value = null
+  await setExcluded(() => net.excludeServers([serverId]))
+  done?.()
+}
+async function setExcluded(call) {
+  busy.value = true
+  await run(async () => {
+    excluded.value = (await call()) || []
+    await refresh()
+  })
+  busy.value = false
+}
 // the panel answers from a recent snapshot and says when a newer detection
 // runs; follow it until it is current
 let stopOverview
@@ -83,6 +111,7 @@ watch(
     stop?.()
     if (!enabled) return
     refresh()
+    loadExcluded()
     stop = poll(
       () => net.getJobs({ limit: 50 }),
       (data) => {
@@ -158,6 +187,9 @@ async function confirm() {
   }
 }
 provide('network', {
+  excluded,
+  exclude,
+  setExcluded,
   api,
   net,
   l,
@@ -237,6 +269,14 @@ provide('network', {
       />
       <p v-else-if="!error">{{ l('loading') }}</p>
       <JobProgress v-if="job" :id="job" :key="job" @close="job = null" />
+      <dialog v-if="excluding" ref="excludeDialog" class="box confirm" @close="excluding = null">
+        <h2>{{ $t('network.excludeTitle', { name: excluding.name }) }}</h2>
+        <p>{{ l('excludeBody') }}</p>
+        <div class="bar end">
+          <Btn @click="excludeDialog.close()">{{ l('cancel') }}</Btn>
+          <Btn color="primary" :disabled="busy" @click="confirmExclude">{{ l('exclude') }}</Btn>
+        </div>
+      </dialog>
       <PlanReview
         v-if="review"
         :key="review.plan.hash"

@@ -6,7 +6,7 @@ import Ace from '@/components/ui/Ace.vue'
 import Btn from '@/components/ui/Btn.vue'
 const props = defineProps({ member: { type: Object, required: true } })
 const emit = defineEmits(['close'])
-const { net, run, l, edit, preview } = inject('network')
+const { net, exclude, run, l, edit, preview } = inject('network')
 const { serverId: id, role, proxyName, groups, notes } = props.member
 const form = ref({ role, proxyName, groups, notes }),
   dialog = ref(),
@@ -98,5 +98,9 @@ function update() {
       </fieldset>
       <Btn v-if="edit" @click="save">{{ l('review') }}</Btn></template
     >
+    <div v-if="edit" class="drawer-foot">
+      <button class="link quiet" @click="exclude(member, () => emit('close'))">{{ l('excludeAction') }}</button>
+      <small>{{ l('excludeShort') }}</small>
+    </div>
   </dialog>
 </template>
