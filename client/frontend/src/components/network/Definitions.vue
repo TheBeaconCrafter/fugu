@@ -63,17 +63,18 @@ function open(item) {
         : await net.getConfigSet(item.id)
       : {
           name: '',
-          files: [],
+          // the new draft uses the BlueprintSpec / ConfigSetSpec fields (docs/features/network.md)
           ...(blueprint
             ? {
                 software: { type: 'paper', version: '' },
                 plugins: [],
-                proxies: [],
-                access: { mode: 'default', groups: [] },
+                config: [],
+                proxy: { register: [] },
+                access: { mode: 'open', groups: [] },
                 groups: [],
-                temporary: { minutes: 0 }
+                temporary: { enabled: false }
               }
-            : { selector: { servers: ids.value }, vars: {}, serverVars: {} })
+            : { selector: { servers: ids.value }, files: [], vars: {}, serverVars: {} })
         }
     draft.value = data
     text.value = JSON.stringify(
