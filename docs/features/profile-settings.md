@@ -279,6 +279,10 @@ theme's own defaults apply). Keys a user never changed follow later admin
 changes. Settings saved by older versions, which hold every key, keep working
 as full overrides.
 
+When a user has a personal theme or overrides, the Appearance page shows
+**Use panel theme**. It stores an empty `theme` and `{}` as `themeSettings`,
+so the user follows the panel theme again, including later admin changes.
+
 The registration and password-change forms can read the password policy from
 the public `GET /api/config`:
 

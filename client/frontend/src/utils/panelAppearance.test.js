@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   PANEL_ICON_MAX_LENGTH,
   applyPalettePreset,
+  hasPersonalTheme,
   isValidPanelIcon,
   panelSettings,
   personalOverrides,
@@ -228,5 +229,28 @@ describe('admin defaults and personal overrides', () => {
     const newAdmin = JSON.stringify({ palette: 'palette-woodland', color: '#32775b', mode: 'mode-dark' })
     const { settings } = resolveTheme({ userTheme: 'PufferPanel', userSettings: stored, defaultTheme: 'PufferPanel', defaultSettings: newAdmin })
     expect(settings).toEqual({ palette: 'palette-woodland', color: '#32775b', mode: 'mode-light' })
+  })
+})
+
+describe('hasPersonalTheme', () => {
+  it('is false for a user who follows the panel theme', () => {
+    expect(hasPersonalTheme({ defaultTheme: 'PufferPanel' })).toBe(false)
+    // what resetToPanelTheme stores
+    expect(hasPersonalTheme({ userTheme: '', userSettings: '{}', defaultTheme: 'PufferPanel' })).toBe(false)
+    expect(hasPersonalTheme({ userTheme: 'PufferPanel', userSettings: '{}', defaultTheme: 'PufferPanel' })).toBe(false)
+    expect(hasPersonalTheme({ userTheme: 'PufferPanel', userSettings: '{' })).toBe(false)
+    // the panel icon never belongs to a user
+    expect(hasPersonalTheme({ userSettings: JSON.stringify({ panelIcon: ICON }) })).toBe(false)
+  })
+
+  it('is true for own settings or another theme', () => {
+    expect(hasPersonalTheme({ userTheme: 'PufferPanel', userSettings: '{"palette":"palette-crimson"}', defaultTheme: 'PufferPanel' })).toBe(true)
+    expect(hasPersonalTheme({ userTheme: 'Other', userSettings: '{}', defaultTheme: 'PufferPanel' })).toBe(true)
+  })
+
+  it('makes resolveTheme fall back to the admin defaults after a reset', () => {
+    const admin = JSON.stringify({ palette: 'palette-crimson', color: '#880000' })
+    expect(resolveTheme({ userTheme: '', userSettings: '{}', defaultTheme: 'PufferPanel', defaultSettings: admin }))
+      .toEqual({ theme: 'PufferPanel', settings: { palette: 'palette-crimson', color: '#880000' } })
   })
 })

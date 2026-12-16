@@ -112,3 +112,11 @@ export function resolveTheme({ userTheme, userSettings, defaultTheme, defaultSet
   if (theme !== (defaultTheme || 'PufferPanel')) return { theme, settings: personal }
   return { theme, settings: { ...defaults, ...personal } }
 }
+
+// hasPersonalTheme tells whether a user picked anything of their own: another
+// theme than the panel default, or settings that override the admin defaults.
+// Without either, the user simply follows the panel theme.
+export function hasPersonalTheme({ userTheme, userSettings, defaultTheme }) {
+  if (userTheme && userTheme !== (defaultTheme || 'PufferPanel')) return true
+  return Object.keys(personalThemeSettings(userSettings)).length > 0
+}

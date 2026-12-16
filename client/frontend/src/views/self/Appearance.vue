@@ -17,10 +17,12 @@ const themeApi = inject('theme')
 const loading = ref(false)
 const theme = ref(themeApi.getActiveTheme())
 const themeSettings = ref({})
+const personal = ref(false)
 
 onMounted(async () => {
   loading.value = true
   themeSettings.value = await themeApi.getThemeSettings()
+  personal.value = themeApi.hasPersonalTheme()
   loading.value = false
 })
 
@@ -39,7 +41,17 @@ async function save() {
   const defaults = await themeApi.getThemeSettings(theme.value, false)
   const overrides = personalOverrides(settings, defaults, themeApi.getPanelDefaults(theme.value))
   await themeApi.setTheme(theme.value, settings, true, overrides)
+  personal.value = themeApi.hasPersonalTheme()
   toast.success(t('users.PreferencesUpdated'))
+}
+
+// back to the panel theme the admin set, dropping everything personal
+async function reset() {
+  await themeApi.resetToPanelTheme()
+  theme.value = themeApi.getActiveTheme()
+  themeSettings.value = await themeApi.getThemeSettings()
+  personal.value = false
+  toast.success(t('users.profile.ThemeReset'))
 }
 
 function updateThemeSetting(name, value) {
@@ -60,6 +72,7 @@ function updateThemeSetting(name, value) {
         <theme-setting v-for="(setting, name) in themeSettings" :key="name" :model-value="setting" @update:modelValue="updateThemeSetting(name, $event)" />
       </div>
       <footer class="self-section-actions">
+        <btn v-if="personal" variant="text" @click="reset()"><icon name="restore" />{{ t('users.profile.ResetTheme') }}</btn>
         <btn color="primary" @click="save()"><icon name="save" />{{ t('users.SavePreferences') }}</btn>
       </footer>
     </template>
