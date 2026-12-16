@@ -1,0 +1,9 @@
+{
+  "name": "test",
+  "nested": {
+    "a": 1,
+    "list": [1, 2, 3],
+    "flag": true
+  },
+  "z": "last"
+}

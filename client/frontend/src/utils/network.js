@@ -136,7 +136,8 @@ export function accessRequest({ name, rule, permission, groups, proxies }) {
 }
 
 export function appendPatch(spec, blueprint, path, key, value) {
-  const list = blueprint ? (spec.patches ??= []) : (spec.files ??= [])
+  // a blueprint keeps its config files in spec.config, a config set in files (both ConfigFileSpec lists)
+  const list = blueprint ? (spec.config ??= []) : (spec.files ??= [])
   let file = list.find((f) => f.path === path)
   if (!file) {
     file = { path, patches: [] }

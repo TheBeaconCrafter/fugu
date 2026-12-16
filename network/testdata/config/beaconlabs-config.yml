@@ -1,0 +1,27 @@
+# BeaconLabsVelocity configuration
+
+lobby-server: lobby
+limbo-server: limbo
+
+redis:
+  enabled: true
+  host: 127.0.0.1
+  port: 6379
+  password: ""
+  proxy-id: na
+
+database:
+  type: mysql
+  host: localhost
+  port: 3306
+  name: beaconlabs
+  user: beaconlabs
+  password: 'changeme'
+
+features:
+  maintenance: false
+  motd:
+    enabled: true
+    lines:
+    - "<gradient:#ff0000:#00ff00>Welcome</gradient>"
+    - 'Second line'

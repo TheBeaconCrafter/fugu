@@ -341,30 +341,170 @@ replace, start), `when-empty` (wait until the query reports 0 players, max 1 h).
 
 ## Config sets and key files
 
-Formats and how patches address keys:
+A config set picks members with a `selector` and changes files on each of
+them. Each file is patched key by key, rendered from a template, or written
+raw:
 
-| Format | Files | Key syntax |
+```json
+{
+  "name": "tab-bridge",
+  "description": "server name for TAB",
+  "selector": { "groups": ["paper"], "servers": ["lobby"], "match": { "software": ["paper"], "role": ["backend"], "node": ["nc1"], "name": "surv*" } },
+  "vars": { "motd": "Welcome" },
+  "serverVars": { "lobby": { "motd": "Hub" } },
+  "files": [
+    { "path": "server.properties", "patches": [
+      { "op": "set", "path": "motd", "value": "{{ .Vars.motd }}" },
+      { "op": "set", "path": "max-players", "value": 50 } ] },
+    { "path": "plugins/TAB-Bridge/config.yml", "patches": [
+      { "op": "set", "path": "server-name", "value": "{{ .Server.ProxyName }}" } ] },
+    { "path": "plugins/Foo/forward.secret", "raw": "{{ secret \"forwarding\" }}" },
+    { "path": "settings.yml", "format": "yaml", "template": "name: {{ .Server.Name }}\n" }
+  ]
+}
+```
+
+### Patch engine
+
+`network.PatchFile(format, content, patches)` edits a file and returns the
+new bytes. A patch list that changes nothing returns the input bytes
+unchanged. Formats:
+
+| Format | Files (guessed from the path) | Key syntax |
 | --- | --- | --- |
-| properties | `server.properties` | `motd` |
+| properties | `*.properties`, `eula.txt` | `motd` (the whole key, dots included) |
 | yaml | `*.yml`, `*.yaml` | `proxies.velocity.secret`, `list[0].name` |
-| toml | `velocity.toml` | `servers.lobby`, `forced-hosts."a.b.c"` |
-| json | `*.json` | `a.b[2]` |
+| toml | `*.toml` | `servers.lobby`, `forced-hosts."a.b.c"` |
+| json | `*.json`, `*.mcmeta` | `a.b[2]` |
 
-Patch operations: `set`, `unset`, `append` (lists), `remove` (list value).
-Edits keep comments and key order (properties and TOML edited line-wise,
-YAML through yaml.v3 nodes, JSON reformatted with two-space indent).
+Path segments are separated by dots. Write `\.` or quote a segment for a
+literal dot, and use `[n]` for list indexes.
 
-Variables in templates and patch values: `{{ .Server.Name }}`,
-`{{ .Server.ProxyName }}`, `{{ .Server.Port }}`, `{{ .Server.IP }}`,
-`{{ .Server.Node }}`, `{{ .Server.Memory }}`, `{{ .Group.<var> }}`,
-`{{ .Vars.<var> }}` (set, group, then server overrides; server wins), and
-`{{ secret "<name>" }}` for values from the encrypted secret store (for
-example the forwarding secret). Go text/template with `missingkey=error`.
+Operations:
+- `set` creates or replaces a value. Setting a map onto an existing map only
+  touches the children that differ. A new scalar keeps the type of the old
+  one: `"20"` stays a number when the file has a number there.
+- `unset` removes a key or list item.
+- `append` adds to a list (and creates the list if needed).
+- `remove` drops list items equal to the value.
 
-Key file editors (structured forms with a raw fallback): `server.properties`,
-`velocity.toml` (servers, try, forced hosts, motd, forwarding), BeaconLabs
-`servers.yml`, `config/paper-global.yml` proxy section, `spigot.yml`
-`settings.bungeecord`, `bukkit.yml` basics, `eula.txt`.
+The engine edits text, not a re-encoded tree. Comments, key order, quoting
+style, indentation and line endings stay as they were, and only the touched
+lines change. After every edit it decodes the result and compares it with
+the expected tree. If they differ, the edit is refused, so a file is never
+written in a state that means something else. YAML falls back to a node
+re-encode when a line edit cannot be verified (anchors, flow styles), at
+the cost of formatting in that block. JSON keeps the file's indentation;
+non-ASCII in properties is written as `\uXXXX`.
+
+Limits: TOML arrays of tables (`[[x]]`) cannot be edited and are refused.
+YAML files with duplicate keys and invalid files in any format are refused.
+
+### Templates and variables
+
+Patch values, `template` and `raw` are Go `text/template`s with
+`missingkey=error`:
+
+| Name | Value |
+| --- | --- |
+| `.Server.ID`, `.Server.Name`, `.Server.IP`, `.Server.Port`, `.Server.Node`, `.Server.NodeID`, `.Server.ProxyName` | the target server |
+| `.Member.ProxyName`, `.Member.Role`, `.Member.Software`, `.Member.Version`, `.Member.Groups` | its network member |
+| `.Group.Names`, `.Group.Vars` | its groups and their merged variables |
+| `.Vars.<name>` | set `vars`, then group vars (groups in name order), then `serverVars`. The last one wins |
+
+Functions: `secret "name"`, `lower`, `upper`, `trim`, `replace old new s`,
+`join sep list`, `quote`, `default fallback value`. Variable values are not
+rendered again, so a variable cannot hold a template. Previews and plans
+show secrets as `<secret:name>`. Only the job writes the real value.
+
+### Secrets
+
+Secrets are encrypted with the backup secret key (`panel.backups.secretKey`)
+and are never returned by the API or written to exports. Names use letters,
+digits, `.`, `_` and `-` (at most 100). Values are at most 16 KB.
+
+### Applying
+
+`POST /configsets/:id/preview` (`{ servers?: [ids], spec? }`, where `spec`
+previews an unsaved set) renders every target without writing anything:
+`{ servers: [{ serverId, name, files: [{ path, format, exists, changed, before, after, truncated, error }] }], warnings }`.
+
+The `config-apply` action (`POST /plan` and `/jobs` with
+`{ "action": "config-apply", "request": { "configSet": "tab-bridge" | id, "selector"?, "restart": "none" | "restart" } }`,
+or `"spec"` instead of `"configSet"`) makes one step per server.
+Up-to-date servers and servers whose files fail to render are skipped, with
+a note. Before writing, the job checks that each file still has the hash
+the plan saw; a file edited in the meantime fails the step. It keeps the
+old file as `.fugu/previous/<yyyymmdd-hhmmss>-job<id>/<path>` and restarts
+running servers when `restart` is `restart`.
+
+Rollback restores the backup, or deletes the file if the job created it. If
+the file changed again after the job, rollback first keeps the current copy
+as `<path>.fugu-undo`. It restarts the server if the job did.
+
+### Key files
+
+`GET /keyfiles/:serverId` lists the known config files that exist on a
+server, each with an editor field list: `[{ path, label, format, size, modified, fields }]`.
+Known files:
+- `server.properties`, `eula.txt`
+- `bukkit.yml`, `spigot.yml`
+- `config/paper-global.yml`, `config/paper-world-defaults.yml`
+- `velocity.toml` and Bungee `config.yml`
+- the BeaconLabs `servers.yml` and `config.yml` (and any `*.yml` in that folder)
+- LuckPerms `config.yml`
+- NanoLimbo `settings.yml`
+
+`GET /files/:serverId?path=` reads one file:
+`{ path, format, exists, raw, tree, editor: [{ key, label, type, options, exclude, secret, help, value }], error? }`.
+The editor `type` is one of `string`, `text`, `int`, `bool`, `enum`, `list`
+or `map`. `PUT /files/:serverId?path=` takes `{ raw }` or `{ patches, format? }`.
+It refuses content that does not parse, keeps the previous file under
+`.fugu/previous/`, and answers the new view with `backup` set. Paths are
+relative to the server folder; `..` and absolute paths are refused.
+
+### Blueprints
+
+A blueprint is a reusable server recipe that spin-up uses
+(`network.LoadBlueprint(db, id)` returns the `BlueprintSpec` and its files):
+
+```json
+{
+  "name": "minigame",
+  "display": "Minigame",
+  "description": "temporary minigame server",
+  "spec": {
+    "software": { "type": "paper", "version": "26.3", "build": "", "artifact": "" },
+    "java": 25, "memory": 2048, "role": "backend",
+    "plugins": [
+      { "source": "modrinth", "id": "luckperms", "version": "latest" },
+      { "source": "url", "url": "https://...", "sha256": "..." },
+      { "source": "artifact", "sha256": "...", "file": "LuckPerms.jar", "name": "LuckPerms" },
+      { "source": "copy", "from": "lobby", "file": "plugins/Foo.jar", "sha256": "..." }
+    ],
+    "config": [ { "path": "server.properties", "patches": [ { "op": "set", "path": "motd", "value": "{{ .Server.Name }}" } ] } ],
+    "proxy": { "register": ["na", "eu"], "namePattern": "mg-{n}", "try": true, "forcedHosts": ["mg.example.com"] },
+    "access": { "mode": "permission", "permission": "beaconlabs.server.mg", "groups": ["staff"] },
+    "groups": ["minigames"],
+    "temporary": { "enabled": true, "duration": "4h", "teardownWhenEmptyMinutes": 10 },
+    "node": "nc1",
+    "vars": { "motd": "Have fun" }
+  },
+  "files": [ { "path": "plugins/Foo/config.yml", "template": true, "content": "name: {{ .Server.Name }}\n" } ]
+}
+```
+
+Plugin sources are `modrinth`, `hangar`, `github`, `url`, `artifact` and
+`copy`. Access modes are `open`, `permission`, `always` and `blocked`. A
+file's `content` is text, or base64 with `"encoding": "base64"`. A blueprint
+holds at most 200 files and 32 MB. A `PUT` without `files` keeps the stored
+files.
+
+`POST /blueprints/:id/import` (`{ server, files: [paths], plugins: [ids or file names], template? }`)
+copies files and plugins from an existing server into the blueprint. Jars go
+into the artifact cache (`source: artifact`). If the cache refuses a jar,
+the blueprint gets a `copy` reference pinned by sha256 instead, with a
+warning. The answer is `{ files, plugins, warnings, blueprint }`.
 
 ## Backups
 
@@ -544,66 +684,65 @@ servers folder); errors use the same `ErrRestic*` codes (400/404/409).
 
 ## Declarative configuration
 
-`fugu-network.yaml`:
+`fugu-network.yaml` describes groups, members, blueprints, config sets and
+the secret names:
 
 ```yaml
 apiVersion: fugu.network/v1
 kind: Network
 groups:
-  survival: { servers: [survival, survival2, survival3] }
-  paper: { match: { software: paper } }
+  hub: { display: Hub, color: "#3b82f6", servers: [lobby], vars: { motd: Hub } }
+  paper: { match: { software: [paper] } }
 servers:
-  lobby:
-    server: a1b75380          # Fugu server id (or slug)
+  lobby:                      # key: the proxy name (or the server name)
+    server: a1b75380          # Fugu server id (or name)
     role: backend
+    proxyName: lobby
+    software: paper
     groups: [hub]
-    access: always
-  survival:
-    server: 6cbbd27c
-    access: { permission: beaconlabs.server.survival, groups: [default] }
-proxies:
-  na: { server: 86a4b2c8 }
-  eu: { server: <id> }
 blueprints:
-  minigame-temp:
-    software: { type: paper, version: "26.3" }
+  minigame:
+    display: Minigame
+    software: { type: paper, version: "26.3" }   # BlueprintSpec fields inline
     memory: 2048
-    java: 25
-    plugins:
-      - { source: modrinth, id: luckperms }
-      - { source: url, url: https://..., sha256: ... }
-      - { source: copy, from: lobby, plugin: BeaconLabsVelocityLink }
     files:
-      - { path: server.properties, patch: { motd: "{{ .Server.Name }}" } }
-      - { path: plugins/BeaconLabsCore/config.yml, copyFrom: lobby }
-    proxy: { register: [na, eu] }
-    access: { permission: true, groups: [staff] }
-    groups: [minigames]
+      - { path: server.properties, template: true, content: "motd={{ .Server.Name }}\n" }
 configSets:
   tab-bridge:
-    targets: { groups: [paper] }
+    description: server name for TAB
+    selector: { groups: [paper] }                 # ConfigSetSpec fields inline
     files:
       - path: plugins/TAB-Bridge/config.yml
-        patch: { set: { "server-name": "{{ .Server.ProxyName }}" } }
-software:
-  pins:
-    - { targets: { groups: [paper] }, type: paper, version: "26.3" }
-plugins:
-  pins:
-    - { targets: { groups: [paper] }, plugin: LuckPerms, source: modrinth, id: luckperms, version: latest }
-restic:
-  - { node: nc1, repository: "rclone:hetzner_box:main-repo", paths: [/var/lib/fugu] }
+        patches: [ { op: set, path: server-name, value: "{{ .Server.ProxyName }}" } ]
+secrets: [forwarding]   # names only; values are never exported
 ```
 
-`GET /api/network/declarative` exports the current state (secrets never
-exported, referenced by name). `POST /api/network/declarative/plan` returns
-the plan; `POST /api/network/declarative/apply` applies a plan by its hash
-(rejected if the state changed since the plan). Software and plugin pins are
-reported as drift and applied only when `apply` includes `upgrades: true`.
+Decoding is strict: unknown fields are an error with their line, and a file
+holds a single document. A section that is present is authoritative: groups,
+members, blueprints or config sets missing from it are deleted. An absent
+section is left alone, so `servers: {}` clears every member, while leaving
+out `servers:` keeps them. `secrets` only checks that the named secrets
+exist (`missing`). It never creates or deletes them.
 
-Automations get the same treatment (`apiVersion: fugu.automations/v1`):
-`GET /api/automations/export?ids=` and `POST /api/automations/import`
-(`dryRun`), matched by name.
+- `GET /declarative` exports the current state (`?download` sends it as a
+  file).
+- `POST /declarative/plan` (`{ yaml }`) answers
+  `{ hash, noop, changes: [{ kind, name, op: create|update|delete|missing, summary, before, after }], configApply: [{ configSet, plan }], warnings }`
+  (`before` and `after` are YAML text).
+  `configApply` holds the `config-apply` plans of the config sets that
+  change.
+- `POST /declarative/apply` (`{ yaml, planHash, skipFiles? }`) checks the
+  hash (`409 ErrNetworkPlanChanged` if the state moved). It writes every
+  database change in one transaction, then starts one `config-apply` job per
+  changed config set unless `skipFiles` is set. The answer is `{ plan, jobs }`.
+
+Exporting and planning the export again gives `noop: true`.
+
+Not in the file yet: access rules (owned by the access screen), software
+and plugin pins, and restic profiles.
+
+Automations have their own YAML (`apiVersion: fugu.automations/v1`), see
+[automations.md](automations.md#export-and-import).
 
 ## API (all under `/api/network`, JSON)
 
@@ -615,8 +754,12 @@ Read (`network.view`):
 | GET | `/members/:serverId` | member detail with detection, plugins, proxy entries, access |
 | POST | `/members/refresh` | `{ servers?: [] }` re-detect (job) |
 | GET | `/groups` | groups with resolved members |
-| GET | `/blueprints`, `/blueprints/:id` | |
-| GET | `/configsets`, `/configsets/:id` | |
+| GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
+| GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
+| POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
+| GET | `/keyfiles/:serverId` | known config files on the server with editor fields |
+| GET | `/secrets` | `[{ name, updatedAt }]`, never values |
+| GET | `/declarative` | YAML export |
 | GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on |
 | GET | `/plugins` | plugin matrix: plugin id → servers with version/file |
 | GET | `/catalog/software/:type` | versions (newest first) |
@@ -624,7 +767,7 @@ Read (`network.view`):
 | GET | `/catalog/plugins/search?q=&source=&platform=&mc=` | |
 | GET | `/catalog/plugins/:source/:id/versions?platform=&mc=` | |
 | GET | `/jobs`, `/jobs/:id` | jobs with per-server steps and log |
-| GET | `/files/:serverId?path=` | key file parsed: `{ format, raw, tree, editor }` |
+| GET | `/files/:serverId?path=` | key file parsed: `{ path, format, exists, raw, tree, editor, error? }` |
 
 Write (`network.edit`, plans first):
 
@@ -632,15 +775,16 @@ Write (`network.edit`, plans first):
 | --- | --- | --- |
 | PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes }` |
 | POST/PUT/DELETE | `/groups[/:name]` | |
-| POST/PUT/DELETE | `/blueprints[/:id]` | |
-| POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids] }` copy from a server |
-| POST/PUT/DELETE | `/configsets[/:id]` | |
+| POST/PUT/DELETE | `/blueprints[/:id]` | `{ name, display, description, spec, files? }`; create `201`, delete `204` |
+| POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids], template? }` copy from a server |
+| POST/PUT/DELETE | `/configsets[/:id]` | `{ name, description, selector, files, vars?, serverVars? }`; create `201`, delete `204` |
+| PUT/DELETE | `/secrets/:name` | `{ value }`; `204` |
 | POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |
 | POST | `/jobs` | `{ action, ..., planHash }` → job |
 | POST | `/jobs/:id/cancel`, `/jobs/:id/rollback` | |
-| PUT | `/files/:serverId?path=` | `{ raw }` or `{ patches }` |
+| PUT | `/files/:serverId?path=` | `{ raw }` or `{ patches, format? }` |
 | POST | `/artifacts` | multipart jar upload → `{ sha256, kind, descriptor }` |
-| GET/POST | `/declarative`, `/declarative/plan`, `/declarative/apply` | |
+| POST | `/declarative/plan`, `/declarative/apply` | `{ yaml, planHash?, skipFiles? }` |
 
 Plans and jobs share one body: `{ "action": "software-upgrade", "request": { ... },
 "planHash": "...", "summary": "..." }`. `POST /plan` answers the plan
@@ -654,7 +798,7 @@ Job statuses: `pending`, `running`, `success`, `partial`, `failed`,
 `GET /jobs?limit=&active=true` lists without logs, `GET /jobs/:id` includes them.
 While `panel.network.enable` is off every route except `/status` answers
 `409 ErrNetworkDisabled`. `GET /declarative` answers YAML text;
-`/declarative/plan` and `/declarative/apply` take `{ yaml, planHash? }`.
+`/declarative/plan` and `/declarative/apply` take `{ yaml, planHash?, skipFiles? }`.
 
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
 `plugin-remove`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,

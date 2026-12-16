@@ -131,6 +131,14 @@ it('combines patches for one file and preserves templates', async () => {
   expect(spec.files[1].patches).toHaveLength(2)
 })
 
+it('adds blueprint patches to spec.config', async () => {
+  const { appendPatch } = await import('./network')
+  const spec = { software: { type: 'paper' } }
+  expect(appendPatch(spec, true, 'server.properties', 'motd', '{{ .Server.Name }}')).toBe(true)
+  expect(spec.config).toEqual([{ path: 'server.properties', patches: [{ op: 'set', path: 'motd', value: '{{ .Server.Name }}' }] }])
+  expect(spec.patches).toBeUndefined()
+})
+
 it('indexes plugin installs by member', () => {
   const install = { serverId: 'a', version: '2' }
   expect(pluginRow({ installs: [install] }).servers).toEqual({ a: install })

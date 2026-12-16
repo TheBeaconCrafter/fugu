@@ -490,6 +490,11 @@ add a note saying so.
   target picker, "New from template" (e.g. "Restart with warning"), a run now
   dialog and a live run view per target server with step status and logs. Frontend
   only. Merged into `v3` on 2026-12-15.
+- YAML export and import (`GET /api/automations/export`, `POST
+  /api/automations/import` with `dryRun`, format `fugu.automations/v1`):
+  servers referenced by id plus name, nested automations by name, matched by
+  name on import, all-or-nothing in one transaction. Export and Import
+  buttons on the automations list. Additive (Fugu 0.2).
 
 ### BeaconLabs integration
 
