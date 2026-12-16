@@ -429,6 +429,10 @@ add a note saying so.
   the options are still rejected, now naming the value and the options. The
   local template list also lists a template that still can't be decoded by
   its name instead of failing (`services.Template.GetAllFromRepo`).
+- A restart waits for the stopped server's post-execution steps before it
+  starts it again. Upstream started once as soon as the process was gone and
+  could lose the restart with "server running" while those steps still held
+  the run lock (`startWhenStopped` in `web/daemon/server.go`).
 
 ### Server and node identity
 
