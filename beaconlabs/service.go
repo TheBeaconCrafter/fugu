@@ -291,13 +291,14 @@ func ApplyUpdate(s *models.BeaconLabsSettings, u SettingsUpdate, serverExists fu
 	return nil
 }
 
+// dbTLSRank orders TLS modes by what they protect against an active attacker: only "true"
+// verifies the server. "skip-verify" (no verification) and "preferred" (falls back to plain
+// text) both let a man in the middle read the password, so they rank the same.
 func dbTLSRank(mode string) int {
 	switch mode {
 	case "true":
-		return 3
-	case "preferred":
 		return 2
-	case "skip-verify":
+	case "preferred", "skip-verify":
 		return 1
 	default:
 		return 0

@@ -230,3 +230,21 @@ func TestRunCommand(t *testing.T) {
 		t.Errorf("send error: %v", err)
 	}
 }
+
+func TestApplyUpdateTLSRankWithoutPassword(t *testing.T) {
+	key := testKey(t)
+	s := DefaultSettings()
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("db.internal"), TLS: sp("skip-verify"), Password: sp("pw")}}, nil, key); err != nil {
+		t.Fatal(err)
+	}
+	// skip-verify and preferred protect the same (nothing against an active attacker)
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("preferred")}}, nil, key); err != nil {
+		t.Fatalf("skip-verify -> preferred: %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("true")}}, nil, key); err != nil {
+		t.Fatalf("raising TLS: %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("preferred")}}, nil, key); !errors.Is(err, ErrInvalidSettings) {
+		t.Fatalf("true -> preferred without password must fail, got %v", err)
+	}
+}
