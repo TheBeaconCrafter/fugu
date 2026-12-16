@@ -126,6 +126,10 @@ func registerNetwork(g *gin.RouterGroup) {
 	options("/ports", "GET")
 	route("POST", "/servers", create, netEnabled, netSpinUp)
 	options("/servers", "POST")
+	route("GET", "/nodes", view, netEnabled, netListNodeAddresses)
+	options("/nodes", "GET")
+	route("PUT", "/nodes/:id/addresses", edit, netEnabled, netPutNodeAddresses)
+	options("/nodes/:id/addresses", "PUT")
 
 	// plans and jobs (this file)
 	route("POST", "/plan", edit, netEnabled, netPlan)
