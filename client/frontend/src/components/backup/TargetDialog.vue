@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Overlay from '@/components/ui/Overlay.vue'
-import { targetBody, targetErrors } from '@/utils/backups'
+import { targetBody, targetErrors, targetNeedsPassword } from '@/utils/backups'
 import { apiError } from '@/utils/automations'
 
 // Create or edit a backup target (local folder or WebDAV) with a
@@ -34,7 +34,16 @@ const usesPassword = computed(() => {
   const ty = typeList.value.find(x => x.type === (form.value && form.value.type))
   return ty ? !!ty.usesPassword : false
 })
-const errors = computed(() => (form.value ? targetErrors(form.value) : {}))
+const errors = computed(() => (form.value ? targetErrors(form.value, props.target) : {}))
+const needsPassword = computed(() => !!form.value && targetNeedsPassword(form.value, props.target))
+
+// a new address (or no certificate checks) needs the stored password typed again
+watch(needsPassword, need => {
+  if (need && !changePassword.value) {
+    changePassword.value = true
+    form.value.password = ''
+  }
+})
 const valid = computed(() => Object.keys(errors.value).length === 0)
 
 watch(() => props.modelValue, open => {
@@ -139,7 +148,8 @@ async function save() {
           </label>
           <div class="mini-field">
             <span class="mini-label" v-text="t('backups.Password')" />
-            <input v-if="changePassword" v-model="form.password" class="mini-input" type="password" autocomplete="new-password" :placeholder="isNew ? '' : t('backups.PasswordEmptyClears')" />
+            <input v-if="changePassword" v-model="form.password" :class="['mini-input', errorText('password') ? 'is-invalid' : '']" type="password" autocomplete="new-password" :placeholder="isNew || needsPassword ? '' : t('backups.PasswordEmptyClears')" />
+            <span v-if="needsPassword && !form.password" class="mini-error" v-text="t('backups.errors.passwordAgain')" />
             <div v-else class="password-set">
               <span class="badge badge-dot badge-success" v-text="t('backups.PasswordSet')" />
               <button type="button" class="link-button" @click="changePassword = true; form.password = ''" v-text="t('backups.ChangePassword')" />

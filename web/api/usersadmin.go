@@ -521,8 +521,15 @@ func removeUserRole(c *gin.Context) {
 		return
 	}
 	db := middleware.GetDatabase(c)
+	actor := currentUser(c)
+	if handleDoError(c, guardAdminTarget(db, actor, user)) {
+		return
+	}
 	role, err := (&services.Role{DB: db}).Get(roleId)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	if handleDoError(c, guardRoleScopes(db, actor, role.Scopes)) {
 		return
 	}
 	//check the admin rule before dropping the assignment, so a refused removal changes nothing
@@ -541,7 +548,7 @@ func removeUserRole(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
-	if handleDoError(c, doChangeScopes(c, db, currentUser(c), user, nil, exclusive)) {
+	if handleDoError(c, doChangeScopes(c, db, actor, user, nil, exclusive)) {
 		return
 	}
 	audit.Record(c, userEntry("user.roles.remove", user, map[string]interface{}{"role": role.Name}))

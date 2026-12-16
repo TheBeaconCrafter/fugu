@@ -110,9 +110,35 @@ func TestApplyUpdate(t *testing.T) {
 	s := DefaultSettings()
 	_ = ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Password: sp("pw")}}, nil, key)
 	before := s.DBPassword
-	_ = ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("x")}}, nil, key)
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("db.internal"), TLS: sp("true")}}, nil, key); err != nil {
+		t.Fatalf("initial host set failed: %v", err)
+	}
 	if s.DBPassword != before {
-		t.Error("omitted password must be kept")
+		t.Error("omitted password must be kept on initial host set")
+	}
+	// Changing unrelated field keeps password
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Name: sp("other_db")}}, nil, key); err != nil {
+		t.Fatalf("db name update failed: %v", err)
+	}
+	if s.DBPassword != before {
+		t.Error("omitted password must be kept when changing db name")
+	}
+	// Redirecting configured host, port, or downgrading TLS without password must fail
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("attacker.example")}}, nil, key); !errors.Is(err, ErrInvalidSettings) {
+		t.Fatalf("changing host without password must fail, got %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Port: ip(13306)}}, nil, key); !errors.Is(err, ErrInvalidSettings) {
+		t.Fatalf("changing port without password must fail, got %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("false")}}, nil, key); !errors.Is(err, ErrInvalidSettings) {
+		t.Fatalf("downgrading TLS without password must fail, got %v", err)
+	}
+	if s.DBHost != "db.internal" || s.DBPort != 3306 || s.DBTLS != "true" {
+		t.Fatalf("rejected update mutated settings: %+v", s)
+	}
+	// Changing host WITH password succeeds
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("db2.internal"), Password: sp("newpw")}}, nil, key); err != nil {
+		t.Fatalf("changing host with password failed: %v", err)
 	}
 	_ = ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{ClearPassword: true}}, nil, key)
 	if s.DBPassword != "" || ToView(s).Database.PasswordSet {
@@ -202,5 +228,23 @@ func TestRunCommand(t *testing.T) {
 	gw.sendErr = ErrDaemon
 	if _, err = RunCommand(gw, "proxy01", "kick Bob", 0); !errors.Is(err, ErrDaemon) {
 		t.Errorf("send error: %v", err)
+	}
+}
+
+func TestApplyUpdateTLSRankWithoutPassword(t *testing.T) {
+	key := testKey(t)
+	s := DefaultSettings()
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{Host: sp("db.internal"), TLS: sp("skip-verify"), Password: sp("pw")}}, nil, key); err != nil {
+		t.Fatal(err)
+	}
+	// skip-verify and preferred protect the same (nothing against an active attacker)
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("preferred")}}, nil, key); err != nil {
+		t.Fatalf("skip-verify -> preferred: %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("true")}}, nil, key); err != nil {
+		t.Fatalf("raising TLS: %v", err)
+	}
+	if err := ApplyUpdate(s, SettingsUpdate{Database: &DBUpdate{TLS: sp("preferred")}}, nil, key); !errors.Is(err, ErrInvalidSettings) {
+		t.Fatalf("true -> preferred without password must fail, got %v", err)
 	}
 }

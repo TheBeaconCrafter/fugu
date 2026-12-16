@@ -109,8 +109,22 @@ func updateArgs(script string, o updateSettings) []string {
 // fetchInstallScript downloads the install script and checks that it looks like one, so
 // an error page or a captive portal is never handed to bash.
 func fetchInstallScript(ctx context.Context, client *http.Client, url string, timeout time.Duration) (string, error) {
-	if client == nil {
-		client = http.DefaultClient
+	var c http.Client
+	if client != nil {
+		c = *client
+	}
+	origCheckRedirect := c.CheckRedirect
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 0 && strings.EqualFold(via[0].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+			return errors.New("refusing to follow redirect from https to plain http")
+		}
+		if origCheckRedirect != nil {
+			return origCheckRedirect(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		return nil
 	}
 	if !strings.HasPrefix(url, "https://") && os.Getenv(installScriptURLEnv) == "" {
 		return "", fmt.Errorf("refusing to download the install script over plain http: %s", url)
@@ -122,7 +136,7 @@ func fetchInstallScript(ctx context.Context, client *http.Client, url string, ti
 		return "", err
 	}
 	req.Header.Set("User-Agent", "fugu/"+pufferpanel.Version)
-	resp, err := client.Do(req)
+	resp, err := c.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("could not download the install script: %w", err)
 	}

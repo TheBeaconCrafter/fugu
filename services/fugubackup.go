@@ -3,6 +3,7 @@ package services
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -61,10 +62,17 @@ func (bt *BackupTargets) Apply(t *models.BackupTarget, req *models.BackupTargetR
 		// changing the type would orphan the stored archives and the secret
 		return pufferpanel.ErrFieldNotValid("type")
 	}
+	prevConfig := t.Config
+	prevSecret := t.Secret
 	if isNew || len(req.Config) > 0 {
 		cfg, err := target.Normalize(t.Type, req.Config)
 		if err != nil {
 			return pufferpanel.CreateError(err.Error(), "ErrFieldNotValid").Metadata(map[string]interface{}{"field": "config"})
+		}
+		if !isNew && t.Type == target.TypeWebDAV && prevSecret != "" && req.Password == nil {
+			if webdavEndpointChanged(prevConfig, string(cfg)) {
+				return pufferpanel.CreateError("changing the WebDAV URL or TLS verification requires supplying the password again", "ErrFieldRequired").Metadata(map[string]interface{}{"field": "password"})
+			}
 		}
 		t.Config = string(cfg)
 	}
@@ -82,6 +90,25 @@ func (bt *BackupTargets) Apply(t *models.BackupTarget, req *models.BackupTargetR
 		t.VerifyChecksum = *req.VerifyChecksum
 	}
 	return nil
+}
+
+// webdavEndpointChanged reports whether a WebDAV config change redirects the target to a
+// different scheme/host or disables TLS verification, which would allow exfiltrating the
+// stored write-only password.
+func webdavEndpointChanged(oldRaw, newRaw string) bool {
+	var prev, next target.WebDAVConfig
+	if json.Unmarshal([]byte(oldRaw), &prev) != nil || json.Unmarshal([]byte(newRaw), &next) != nil {
+		return true
+	}
+	if next.InsecureSkipVerify && !prev.InsecureSkipVerify {
+		return true
+	}
+	prevU, err1 := url.Parse(prev.URL)
+	nextU, err2 := url.Parse(next.URL)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	return !strings.EqualFold(prevU.Scheme, nextU.Scheme) || !strings.EqualFold(prevU.Host, nextU.Host)
 }
 
 func (bt *BackupTargets) Save(t *models.BackupTarget) error {

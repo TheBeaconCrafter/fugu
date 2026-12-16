@@ -263,6 +263,9 @@ func doDeleteUserTransfer(c *gin.Context, db *gorm.DB, actor, user, target *mode
 // doSetGlobalScopes sets a user's global scopes to desired, limited to what the editor may grant, with
 // last-admin protection.
 func doSetGlobalScopes(c *gin.Context, db *gorm.DB, actor, user *models.User, desired []*scopes.Scope) error {
+	if err := guardAdminTarget(db, actor, user); err != nil {
+		return err
+	}
 	ps := &services.Permission{DB: db}
 	perms, err := ps.GetForUserAndServer(user.ID, "")
 	if err != nil {

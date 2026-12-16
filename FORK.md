@@ -519,3 +519,61 @@ add a note saying so.
 - `services.Node.CallNodeBounded`: a node call whose whole duration, including
   the http/https probe (cached per node for 10 minutes), honours its context.
   The upstream `CallNode` is unchanged.
+
+### Security hardening
+
+- Archive compression and extraction (`files/compression.go`) go strictly through
+  `FileServer` (`openat2` `RESOLVE_BENEATH` / `O_NOFOLLOW`): symlinks are never
+  followed or archived (upstream stored nested symlinks as links), entries with
+  `..` segments abort the extraction, setuid/setgid bits are not restored, and a
+  failed archive leaves no partial file. Like upstream, creating an archive never
+  overwrites an existing file. Server backups keep the upstream layout (one top
+  folder named after the server).
+- Panel-to-daemon server proxying (`web/api/servers.go`) answers 400 for request
+  paths with `..` segments (upstream forwarded them; the daemon then cleaned the
+  path) and escapes the forwarded path, so file names containing `?`, `#`, `%`
+  or spaces reach the daemon intact. Daemon `DeleteBackup` (`servers/server.go`)
+  only accepts plain backup file names inside the server's own backup folder.
+- Non-admin users with `users.info.edit` / `users.perms.edit` /
+  `users.roles.edit` can no longer edit, delete or strip permissions/roles from
+  admin accounts, nor create, modify or delete roles containing scopes they do
+  not hold (`web/api/users.go`, `web/api/usersadmin.go`, `web/api/roles.go`).
+  Admins are unaffected.
+- Automations (`automations/`) do not run for owners that are suspended,
+  permanently locked or lack the `login` scope, and nested runs also need the
+  scopes of every ancestor automation's owner.
+- New template repositories (`services/templates.go`) need an `http://`/`https://`
+  URL without embedded credentials and not pointing at link-local/metadata IPs.
+  Repos added before keep loading unchecked. Template JSON and `README.md` are
+  read strictly inside the repo folder (`os.OpenRoot`).
+- Pointing a WebDAV target that has a stored password at another scheme or host,
+  or turning off TLS verification (`services/fugubackup.go`), and changing the
+  BeaconLabs database host or port or lowering its TLS mode
+  (`beaconlabs/service.go`), now requires entering the password again (or
+  removing it); the web UI asks for it. In the BeaconLabs `config.yml` editor,
+  changing the database/Redis host keeps the redacted password only if it is
+  typed again (`beaconlabs/configfiles.go`). WebDAV refuses HTTPS-to-HTTP
+  redirects and link-local/cloud metadata addresses (`backup/target/webdav.go`).
+  BeaconLabs YAML redaction follows aliases and `<<` merge keys, refuses anchored
+  or non-scalar secrets instead of leaking them, and quotes flow indicators.
+- Backup CLI restore (`backup/restore.go`) walks symlink chains component by
+  component (also dangling ones) and rejects non-file entries in file components.
+- Auth cookies (`web/auth/login.go`, `web/auth/logout.go`) use
+  `panel.web.cookies.sameSite` (default `Strict`) and set `Secure` when the
+  request is TLS or `panel.web.cookies.secure` is on (default off, so plain-http
+  LAN logins keep working). 2FA and passkey login state is cleared after login
+  and passkey challenges expire after 5 minutes. The password reset endpoints
+  share the login rate limit and cap their body size.
+- WebSocket upgrades (panel `/api/servers/:id/socket` and daemon socket) refuse a
+  browser `Origin` that matches neither the request `Host`, `X-Forwarded-Host`
+  nor `panel.settings.masterUrl`; requests without `Origin` (panel-to-daemon,
+  also from upstream panels) are unaffected. `ValidateNode` compares in constant
+  time and rejects empty tokens.
+- BeaconLabs and daemon file-move JSON endpoints cap their body size, and
+  `fugu.avatar` user settings must be a small (at most 512x512) image data URL.
+- `fugu update` (`cmd/update.go`) and `scripts/install.sh` refuse HTTPS-to-HTTP
+  redirects; `scripts/install.sh` uses a safe `EXIT` cleanup and stricter
+  `SHA256SUMS` file name matching; `packaging/scripts/` no longer follow
+  symlinks as root inside `/var/lib/fugu`. The web console escapes
+  `companyName` in `[DAEMON]` markers and resolves `\r` before ANSI-to-HTML
+  conversion (`client/frontend/src/utils/consoleLine.js`).

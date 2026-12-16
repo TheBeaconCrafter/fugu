@@ -1,9 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"image"
 	"regexp"
 	"strings"
 
@@ -23,12 +25,16 @@ const (
 
 var avatarDataUrlPattern = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif);base64,([A-Za-z0-9+/]+=*)$`)
 
-// maxAvatarSettingLength matches the size of the user settings value column.
-const maxAvatarSettingLength = 4000
+// maxAvatarSettingLength matches the size of the user settings value column, and maxAvatarSettingEdge
+// stops small compressed images with huge dimensions (decompression bombs) from allocating hundreds of MB.
+const (
+	maxAvatarSettingLength = 4000
+	maxAvatarSettingEdge   = 512
+)
 
 // DecodeAvatarDataUrl returns the image bytes of a picture the web UI stored in the user settings, or nil when the
-// value is not a base64 data URL of a PNG, JPEG, GIF or WebP picture (checked by its magic bytes, not the claimed
-// type).
+// value is not a base64 data URL of a PNG, JPEG, GIF or WebP picture (checked by its magic bytes and dimensions,
+// not the claimed type).
 func DecodeAvatarDataUrl(value string) []byte {
 	if len(value) > maxAvatarSettingLength {
 		return nil
@@ -39,6 +45,10 @@ func DecodeAvatarDataUrl(value string) []byte {
 	}
 	data, err := base64.StdEncoding.DecodeString(m[2])
 	if err != nil || DetectAvatarFormat(data) == "" {
+		return nil
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxAvatarSettingEdge || cfg.Height > maxAvatarSettingEdge {
 		return nil
 	}
 	return data

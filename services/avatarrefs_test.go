@@ -36,6 +36,24 @@ func TestDecodeAvatarDataUrl(t *testing.T) {
 	} {
 		assert.Nil(t, DecodeAvatarDataUrl(value), name)
 	}
+
+	// Small compressed PNG claiming huge dimensions (decompression bomb) must be rejected
+	bombBuf := &bytes.Buffer{}
+	require.NoError(t, png.Encode(bombBuf, testImage(1024, 1024, 255)))
+	bombURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(bombBuf.Bytes())
+	assert.Nil(t, DecodeAvatarDataUrl(bombURL), "oversized dimension PNG must be rejected")
+
+	// ValidateUserSetting enforces PrefKeyAvatar validation
+	_, err := ValidateUserSetting(PrefKeyAvatar, bombURL)
+	assert.Error(t, err)
+	_, err = ValidateUserSetting(PrefKeyAvatar, "data:image/svg+xml;base64,"+svg)
+	assert.Error(t, err)
+	got, err := ValidateUserSetting(PrefKeyAvatar, valid)
+	assert.NoError(t, err)
+	assert.Equal(t, valid, got)
+	got, err = ValidateUserSetting(PrefKeyAvatar, "")
+	assert.NoError(t, err)
+	assert.Equal(t, "", got)
 }
 
 func setSetting(t *testing.T, db *gorm.DB, userId uint, key, value string) {

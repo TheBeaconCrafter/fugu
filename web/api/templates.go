@@ -96,6 +96,9 @@ func addRepo(c *gin.Context) {
 		response.HandleError(c, pufferpanel.ErrFieldRequired("repoName"), http.StatusBadRequest)
 		return
 	}
+	if err := services.ValidateTemplateRepo(&repo); response.HandleError(c, err, http.StatusBadRequest) {
+		return
+	}
 
 	db := middleware.GetDatabase(c)
 	ts := &services.Template{DB: db}

@@ -35,7 +35,8 @@ const importNote = ref('')
 const importError = ref('')
 const importWarning = ref('')
 
-const errors = computed(() => validateBlForm(form.value))
+const errors = computed(() => validateBlForm(form.value, initial.value, passwordEdit.value))
+const passwordError = computed(() => (errors.value.password ? t('settings.beaconlabs.errors.' + errors.value.password) : undefined))
 const count = computed(() => blChangeCount(initial.value, form.value, passwordEdit.value))
 const candidates = computed(() => proxyCandidates(servers.value, savedProxies.value))
 const tables = computed(() => (testResult.value ? tableSummary(testResult.value.tables) : null))
@@ -216,7 +217,7 @@ onMounted(load)
           <text-field :model-value="form.user" :label="t('settings.beaconlabs.User')" @update:model-value="set('user', $event)" />
         </div>
         <div class="bl-grid">
-          <secret-field v-model="passwordEdit" :label="t('settings.beaconlabs.Password')" :has-value="initial.passwordSet" />
+          <secret-field v-model="passwordEdit" :label="t('settings.beaconlabs.Password')" :has-value="initial.passwordSet" :error="passwordError" />
           <dropdown :model-value="form.tls" :options="tlsChoices" :label="t('settings.beaconlabs.Tls')" :error="err('tls')" @update:model-value="set('tls', $event)" />
         </div>
         <div class="bl-test">

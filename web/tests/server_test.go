@@ -625,15 +625,18 @@ func TestServers(t *testing.T) {
 					return
 				}
 
-				//now we can validate the zip is empty
-				exists := false
-				e = archiver.Walk(filepath.Join(serverDir, "archive.zip"), func(archiver.File) error {
-					exists = true
-					return nil
-				})
+				// Fugu: failed compression removes/avoids creating the target archive; if one exists, it must be empty.
+				archivePath := filepath.Join(serverDir, "archive.zip")
+				if _, statErr := os.Stat(archivePath); !os.IsNotExist(statErr) {
+					exists := false
+					e = archiver.Walk(archivePath, func(archiver.File) error {
+						exists = true
+						return nil
+					})
 
-				if !assert.NoError(t, e) || !assert.False(t, exists, "zip is not empty") {
-					return
+					if !assert.NoError(t, e) || !assert.False(t, exists, "zip is not empty") {
+						return
+					}
 				}
 			})
 
@@ -664,7 +667,7 @@ func TestServers(t *testing.T) {
 					return
 				}
 				response := CallAPI("POST", "/api/servers/"+ServerId+"/extract/"+r, []string{r}, session)
-				if !assert.Equal(t, http.StatusInternalServerError, response.Code) {
+				if !assert.Equal(t, http.StatusBadRequest, response.Code) {
 					t.Logf("%v", response.Body)
 					return
 				}

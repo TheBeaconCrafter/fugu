@@ -486,3 +486,36 @@ func TestPrune(t *testing.T) {
 		})
 	}
 }
+
+func TestWebDAVRedirectDowngradeAndMetadataBlocked(t *testing.T) {
+	// Metadata / link-local IPs are refused by rejectMetadataIP
+	for _, addr := range []string{"169.254.169.254:80", "[fe80::1]:443", "[fd00:ec2::254]:80", "100.100.100.200:80", "0.0.0.0:80"} {
+		if err := rejectMetadataIP("tcp4", addr, nil); err == nil {
+			t.Errorf("expected %s to be blocked", addr)
+		}
+	}
+	for _, addr := range []string{"127.0.0.1:8080", "[::1]:8080", "192.168.1.50:443"} {
+		if err := rejectMetadataIP("tcp4", addr, nil); err != nil {
+			t.Errorf("expected %s to be allowed, got %v", addr, err)
+		}
+	}
+
+	// HTTPS -> HTTP downgrade redirect on same host must not be followed
+	tlsSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://"+r.Host+"/leaked", http.StatusFound)
+	}))
+	defer tlsSrv.Close()
+	w, err := NewWebDAV(WebDAVConfig{URL: tlsSrv.URL, Username: "u", Password: "secret", InsecureSkipVerify: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest(http.MethodGet, tlsSrv.URL, nil)
+	resp, err := w.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("expected redirect not followed (302), got %d", resp.StatusCode)
+	}
+}

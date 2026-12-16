@@ -12,6 +12,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/spf13/cast"
+	"gorm.io/gorm"
 )
 
 func registerRoles(g *gin.RouterGroup) {
@@ -67,6 +68,26 @@ func roleEntry(action string, role *models.Role, details map[string]interface{})
 	return audit.Entry{Action: action, TargetType: audit.TargetRole, TargetId: uintString(role.ID), TargetName: role.Name, Details: details}
 }
 
+// guardRoleScopes refuses non-admins creating, editing, or deleting roles that contain scopes the actor does not hold.
+func guardRoleScopes(db *gorm.DB, actor *models.User, roleScopes []*scopes.Scope) error {
+	if len(roleScopes) == 0 {
+		return nil
+	}
+	perms, err := (&services.Permission{DB: db}).GetForUserAndServer(actor.ID, "")
+	if err != nil {
+		return err
+	}
+	if scopes.ContainsScope(perms.Scopes, scopes.ScopeAdmin) {
+		return nil
+	}
+	for _, s := range roleScopes {
+		if !scopes.ContainsScope(perms.Scopes, s) {
+			return pufferpanel.ErrNoPermission
+		}
+	}
+	return nil
+}
+
 // @Summary List roles
 // @Success 200 {array} models.RoleView
 // @Router /api/roles [get]
@@ -108,7 +129,15 @@ func createRole(c *gin.Context) {
 	if err := c.ShouldBindJSON(req); response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
-	rs := &services.Role{DB: middleware.GetDatabase(c)}
+	parsed, err := services.ParseScopes(req.Scopes)
+	if handleDoError(c, err) {
+		return
+	}
+	db := middleware.GetDatabase(c)
+	if handleDoError(c, guardRoleScopes(db, currentUser(c), parsed)) {
+		return
+	}
+	rs := &services.Role{DB: db}
 	role, err := rs.Create(req)
 	if handleDoError(c, err) {
 		return
@@ -135,7 +164,19 @@ func updateRole(c *gin.Context) {
 	if err := c.ShouldBindJSON(req); response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
-	rs := &services.Role{DB: middleware.GetDatabase(c)}
+	parsed, err := services.ParseScopes(req.Scopes)
+	if handleDoError(c, err) {
+		return
+	}
+	db := middleware.GetDatabase(c)
+	actor := currentUser(c)
+	if handleDoError(c, guardRoleScopes(db, actor, role.Scopes)) {
+		return
+	}
+	if handleDoError(c, guardRoleScopes(db, actor, parsed)) {
+		return
+	}
+	rs := &services.Role{DB: db}
 	before := scopeNames(role.Scopes)
 	if handleDoError(c, rs.Update(role, req)) {
 		return
@@ -160,7 +201,11 @@ func deleteRole(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if response.HandleError(c, (&services.Role{DB: middleware.GetDatabase(c)}).Delete(role.ID), http.StatusInternalServerError) {
+	db := middleware.GetDatabase(c)
+	if handleDoError(c, guardRoleScopes(db, currentUser(c), role.Scopes)) {
+		return
+	}
+	if response.HandleError(c, (&services.Role{DB: db}).Delete(role.ID), http.StatusInternalServerError) {
 		return
 	}
 	audit.Record(c, roleEntry("role.delete", role, nil))

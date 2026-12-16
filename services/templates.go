@@ -4,6 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/netip"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -12,11 +21,6 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"gorm.io/gorm"
-	"os"
-	"path/filepath"
-	"strings"
-	"sync"
-	"time"
 )
 
 var existingPaths = make(map[uint]repoCache)
@@ -120,6 +124,9 @@ func (t *Template) Get(repoId uint, name string) (*models.Template, error) {
 			return nil, err
 		}
 	} else {
+		if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." {
+			return nil, pufferpanel.ErrNoTemplate(name)
+		}
 		repoDb := &models.TemplateRepo{
 			ID: repoId,
 		}
@@ -129,55 +136,87 @@ func (t *Template) Get(repoId uint, name string) (*models.Template, error) {
 			return nil, err
 		}
 
-		path, err := validateRepoOnDisk(repoDb)
+		repoPath, err := validateRepoOnDisk(repoDb)
 		if err != nil {
 			return nil, err
 		}
 
-		var folderName string
-		var exists bool
-		folders, err := os.ReadDir(path)
+		template, err = readTemplateFromRepo(repoPath, name)
 		if err != nil {
 			return nil, err
 		}
-		for _, folder := range folders {
-			if !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
-				continue
-			}
+	}
 
-			jsonFolder, err := os.ReadDir(filepath.Join(path, folder.Name()))
-			if err != nil {
-				return nil, err
-			}
+	return template, nil
+}
 
-			for _, v := range jsonFolder {
-				if v.Name() == name+".json" {
-					folderName = folder.Name()
-					exists = true
-					break
-				}
-			}
+func readTemplateFromRepo(repoPath, name string) (*models.Template, error) {
+	if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." {
+		return nil, pufferpanel.ErrNoTemplate(name)
+	}
+	root, err := os.OpenRoot(repoPath)
+	if err != nil {
+		return nil, err
+	}
+	defer utils.Close(root)
+
+	var folderName string
+	var exists bool
+	folders, err := os.ReadDir(repoPath)
+	if err != nil {
+		return nil, err
+	}
+	for _, folder := range folders {
+		if folder.Type()&os.ModeSymlink != 0 || !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
+			continue
 		}
 
-		if !exists {
-			return nil, pufferpanel.ErrNoTemplate(name)
-		}
-
-		templatePath := filepath.Join(path, folderName, name+".json")
-		template, err = readTemplateFromDisk(name, templatePath)
+		sub, err := root.Open(folder.Name())
 		if err != nil {
-			return nil, err
+			continue
+		}
+		jsonFolder, rerr := sub.ReadDir(0)
+		_ = sub.Close()
+		if rerr != nil {
+			continue
 		}
 
-		readmePath := filepath.Join(path, folderName, "README.md")
-		readme, err := os.ReadFile(readmePath)
-		if err != nil {
-			logging.Error.Printf("Error reading readme %s: %s", readmePath, err.Error())
+		for _, v := range jsonFolder {
+			if v.Name() == name+".json" {
+				folderName = folder.Name()
+				exists = true
+				break
+			}
+		}
+		if exists {
+			break
+		}
+	}
+
+	if !exists {
+		return nil, pufferpanel.ErrNoTemplate(name)
+	}
+
+	templateRel := filepath.Join(folderName, name+".json")
+	template, err := readTemplateFromRoot(root, name, templateRel)
+	if err != nil {
+		return nil, err
+	}
+
+	readmeRel := filepath.Join(folderName, "README.md")
+	if rf, rerr := root.Open(readmeRel); rerr != nil {
+		if !os.IsNotExist(rerr) {
+			logging.Error.Printf("Error reading readme %s: %s", readmeRel, rerr.Error())
+		}
+	} else {
+		readme, rerr := io.ReadAll(io.LimitReader(rf, utils.Data1MB))
+		_ = rf.Close()
+		if rerr != nil {
+			logging.Error.Printf("Error reading readme %s: %s", readmeRel, rerr.Error())
 		} else {
 			template.Readme = string(readme)
 		}
 	}
-
 	return template, nil
 }
 
@@ -200,7 +239,41 @@ func (t *Template) Delete(name string) error {
 	return nil
 }
 
+// ValidateTemplateRepo checks that a template repository URL uses http(s), carries no embedded
+// credentials, does not point at link-local/metadata IP addresses, and has a safe branch name.
+func ValidateTemplateRepo(repo *models.TemplateRepo) error {
+	rawURL := strings.TrimSpace(repo.Url)
+	u, err := url.Parse(rawURL)
+	if err != nil || rawURL == "" {
+		return pufferpanel.ErrFieldNotValid("url")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return pufferpanel.ErrFieldNotValid("url")
+	}
+	host := u.Hostname()
+	if host == "" || u.User != nil {
+		return pufferpanel.ErrFieldNotValid("url")
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		addr = addr.Unmap()
+		if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() ||
+			addr == netip.MustParseAddr("fd00:ec2::254") || addr == netip.MustParseAddr("100.100.100.200") {
+			return pufferpanel.ErrFieldNotValid("url")
+		}
+	}
+	if repo.Branch != "" {
+		if strings.HasPrefix(repo.Branch, "-") || strings.Contains(repo.Branch, "..") || strings.ContainsAny(repo.Branch, "\\\x00 \t\r\n") {
+			return pufferpanel.ErrFieldNotValid("branch")
+		}
+	}
+	repo.Url = rawURL
+	return nil
+}
+
 func (t *Template) AddRepo(repo *models.TemplateRepo) error {
+	if err := ValidateTemplateRepo(repo); err != nil {
+		return err
+	}
 	existing, err := t.GetRepos()
 	if err != nil {
 		return err
@@ -270,19 +343,30 @@ func getRepoTemplateSummaries(repoId uint, path string) ([]*models.Template, err
 func readTemplateSummaries(path string) ([]*models.Template, error) {
 	var templates []*models.Template
 
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	defer utils.Close(root)
+
 	folders, err := os.ReadDir(path)
 	if err != nil {
 		return nil, err
 	}
 
 	for _, folder := range folders {
-		if !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
+		if folder.Type()&os.ModeSymlink != 0 || !folder.IsDir() || strings.HasPrefix(folder.Name(), ".") {
 			continue
 		}
 
-		jsonFolder, err := os.ReadDir(filepath.Join(path, folder.Name()))
+		sub, err := root.Open(folder.Name())
 		if err != nil {
-			return nil, err
+			continue
+		}
+		jsonFolder, err := sub.ReadDir(0)
+		_ = sub.Close()
+		if err != nil {
+			continue
 		}
 
 		for _, v := range jsonFolder {
@@ -295,10 +379,10 @@ func readTemplateSummaries(path string) ([]*models.Template, error) {
 			}
 
 			name := strings.TrimSuffix(v.Name(), ".json")
-			templatePath := filepath.Join(path, folder.Name(), v.Name())
-			template, err := readTemplateFromDisk(name, templatePath)
+			templateRel := filepath.Join(folder.Name(), v.Name())
+			template, err := readTemplateFromRoot(root, name, templateRel)
 			if err != nil {
-				logging.Error.Printf("Error reading template from %s: %s", templatePath, err.Error())
+				logging.Error.Printf("Error reading template from %s: %s", templateRel, err.Error())
 				continue
 			}
 
@@ -318,22 +402,22 @@ func readTemplateSummaries(path string) ([]*models.Template, error) {
 	return templates, nil
 }
 
-func readTemplateFromDisk(name, path string) (*models.Template, error) {
-	file, err := os.Open(path)
-
+func readTemplateFromRoot(root *os.Root, name, relPath string) (*models.Template, error) {
+	file, err := root.Open(relPath)
 	if err != nil {
 		return nil, err
 	}
-
 	defer utils.Close(file)
 
 	template := &models.Template{
 		Name: name,
 	}
-	err = json.NewDecoder(file).Decode(template)
+	err = json.NewDecoder(io.LimitReader(file, 4*utils.Data1MB)).Decode(template)
 	return template, err
 }
 
+// validateRepoOnDisk clones or refreshes a repo. It does not re-run ValidateTemplateRepo:
+// repos added before that check existed (ssh or local path URLs) must keep loading.
 func validateRepoOnDisk(repo *models.TemplateRepo) (string, error) {
 	//temp locations!!!
 	pathLock.Lock()

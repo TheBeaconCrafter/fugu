@@ -136,6 +136,26 @@ func TestSession_Validate(t *testing.T) {
 	})
 }
 
+func TestSession_ValidateNode(t *testing.T) {
+	f := newSessionFixture(t)
+	require.NoError(t, f.db.AutoMigrate(&models.Node{}))
+	remote := &models.Node{Name: "remote1", PublicHost: "10.0.0.1", PrivateHost: "10.0.0.1", PublicPort: 8080, PrivatePort: 8080, SFTPPort: 5657, Secret: "super-secret-node-token"}
+	require.NoError(t, f.db.Create(remote).Error)
+
+	// Empty token must NEVER match any node (even with remote nodes in DB)
+	_, err := f.ss.ValidateNode("")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+
+	// Wrong token rejected
+	_, err = f.ss.ValidateNode("wrong")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+
+	// Valid remote token matches
+	got, err := f.ss.ValidateNode("super-secret-node-token")
+	require.NoError(t, err)
+	assert.Equal(t, remote.ID, got.ID)
+}
+
 // BenchmarkSessionValidate is the session lookup the auth middleware runs on every authenticated request.
 func BenchmarkSessionValidate(b *testing.B) {
 	f := newSessionFixture(b)

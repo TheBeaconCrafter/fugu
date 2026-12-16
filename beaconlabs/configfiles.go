@@ -1,6 +1,8 @@
 package beaconlabs
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -82,18 +84,57 @@ func lookup(n *yaml.Node, path ...string) *yaml.Node {
 	return n
 }
 
-// lookupAll is lookup over every duplicate key on the way.
+func resolveAlias(n *yaml.Node) *yaml.Node {
+	seen := map[*yaml.Node]bool{}
+	for n != nil && n.Kind == yaml.AliasNode {
+		if seen[n] {
+			return nil
+		}
+		seen[n] = true
+		n = n.Alias
+	}
+	return n
+}
+
+// lookupAll is lookup over every duplicate key on the way, following YAML aliases and !!merge keys.
 func lookupAll(n *yaml.Node, path ...string) []*yaml.Node {
+	return lookupAllVisited(n, path, map[*yaml.Node]bool{})
+}
+
+func lookupAllVisited(n *yaml.Node, path []string, visited map[*yaml.Node]bool) []*yaml.Node {
+	n = resolveAlias(n)
+	if n == nil {
+		return nil
+	}
 	if len(path) == 0 {
 		return []*yaml.Node{n}
 	}
-	if n == nil || n.Kind != yaml.MappingNode {
+	if n.Kind != yaml.MappingNode || visited[n] {
 		return nil
 	}
+	visited[n] = true
+	defer delete(visited, n)
+
 	var out []*yaml.Node
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == path[0] {
-			out = append(out, lookupAll(n.Content[i+1], path[1:]...)...)
+		key := n.Content[i]
+		val := n.Content[i+1]
+		if key.Tag == "!!merge" {
+			target := resolveAlias(val)
+			if target == nil {
+				continue
+			}
+			if target.Kind == yaml.MappingNode {
+				out = append(out, lookupAllVisited(target, path, visited)...)
+			} else if target.Kind == yaml.SequenceNode {
+				for _, elem := range target.Content {
+					out = append(out, lookupAllVisited(elem, path, visited)...)
+				}
+			}
+			continue
+		}
+		if key.Value == path[0] {
+			out = append(out, lookupAllVisited(val, path[1:], visited)...)
 		}
 	}
 	return out
@@ -167,16 +208,30 @@ func replaceScalar(lines []string, n *yaml.Node, replacement string) bool {
 }
 
 func quoteYAML(v string) string {
+	// yaml.Marshal targets block style and leaves flow indicators (,[]:{}) unquoted;
+	// whenever v contains any of those or newlines, emit a JSON/YAML double-quoted scalar.
+	if strings.ContainsAny(v, ",[]{}:#\r\n") {
+		return doubleQuoteYAML(v)
+	}
 	out, err := yaml.Marshal(v)
 	if err != nil {
 		return `""`
 	}
 	s := strings.TrimSuffix(string(out), "\n")
 	if strings.Contains(s, "\n") {
-		// multi-line results: fall back to a double-quoted scalar
-		return fmt.Sprintf("%q", v)
+		return doubleQuoteYAML(v)
 	}
 	return s
+}
+
+func doubleQuoteYAML(v string) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return `""`
+	}
+	return strings.TrimSuffix(buf.String(), "\n")
 }
 
 // RedactConfig replaces credentials in a config file with RedactedValue and
@@ -197,16 +252,34 @@ func RedactConfig(name string, content []byte) ([]byte, []string, error) {
 		n    *yaml.Node
 		path []string
 	}
+	type pos struct{ line, col int }
+	seenPos := map[pos]bool{}
 	var targets []target
 	for _, p := range paths {
 		found := false
-		// every occurrence, so a duplicate key cannot leak an older secret
+		// every occurrence, so a duplicate key, alias, or merge cannot leak a secret
 		for _, n := range lookupAll(root, p...) {
-			if n == nil || n.Kind != yaml.ScalarNode || n.Value == "" {
+			if n == nil {
 				continue
 			}
-			targets = append(targets, target{n, p})
+			if n.Kind != yaml.ScalarNode {
+				// non-scalar value under a secret key: fail closed instead of leaking
+				return nil, nil, pufferpanel.CreateError("cannot redact "+strings.Join(p, ".")+" (use a single-line scalar value)", ErrInvalidYAML.Code)
+			}
+			if n.Value == "" {
+				continue
+			}
+			if n.Anchor != "" {
+				// anchored secret node cannot be safely rewritten in place without disturbing anchor syntax
+				return nil, nil, pufferpanel.CreateError("cannot redact anchored secret "+strings.Join(p, "."), ErrInvalidYAML.Code)
+			}
 			found = true
+			key := pos{n.Line, n.Column}
+			if seenPos[key] {
+				continue
+			}
+			seenPos[key] = true
+			targets = append(targets, target{n, p})
 		}
 		if found {
 			redacted = append(redacted, strings.Join(p, "."))
@@ -225,6 +298,22 @@ func RedactConfig(name string, content []byte) ([]byte, []string, error) {
 		}
 	}
 	return []byte(strings.Join(lines, "\n")), redacted, nil
+}
+
+// secretHostGuard maps a secret key in config.yml to the host key whose destination
+// must not change while keeping the redacted placeholder.
+var secretHostGuard = map[string][]string{
+	"database.password":   {"database", "host"},
+	"redis.password":      {"redis", "host"},
+	"redis.shared-secret": {"redis", "host"},
+}
+
+func scalarString(root *yaml.Node, path ...string) string {
+	n := resolveAlias(lookup(root, path...))
+	if n == nil || n.Kind != yaml.ScalarNode {
+		return ""
+	}
+	return strings.TrimSpace(n.Value)
 }
 
 // RestoreSecrets puts the stored secrets back where the edited content still
@@ -248,8 +337,11 @@ func RestoreSecrets(name string, edited, original []byte) ([]byte, error) {
 		n *yaml.Node
 		v string
 	}
+	type pos struct{ line, col int }
+	seenPos := map[pos]bool{}
 	var reps []rep
 	for _, p := range paths {
+		dotted := strings.Join(p, ".")
 		olds := lookupAll(oldRoot, p...)
 		for i, n := range lookupAll(newRoot, p...) {
 			if n == nil || n.Kind != yaml.ScalarNode || n.Value != RedactedValue {
@@ -257,13 +349,27 @@ func RestoreSecrets(name string, edited, original []byte) ([]byte, error) {
 			}
 			// the same occurrence of a duplicate key, else the effective (last) one
 			old := ""
-			o := lookup(oldRoot, p...)
+			o := resolveAlias(lookup(oldRoot, p...))
 			if i < len(olds) {
 				o = olds[i]
 			}
 			if o != nil && o.Kind == yaml.ScalarNode {
 				old = o.Value
 			}
+			if name == "config.yml" && old != "" {
+				if hostPath, guarded := secretHostGuard[dotted]; guarded {
+					oldHost := scalarString(oldRoot, hostPath...)
+					newHost := scalarString(newRoot, hostPath...)
+					if oldHost != "" && !strings.EqualFold(oldHost, newHost) {
+						return nil, pufferpanel.CreateError("changing "+strings.Join(hostPath, ".")+" requires re-entering "+dotted, ErrInvalidYAML.Code)
+					}
+				}
+			}
+			key := pos{n.Line, n.Column}
+			if seenPos[key] {
+				continue
+			}
+			seenPos[key] = true
 			reps = append(reps, rep{n, old})
 		}
 	}

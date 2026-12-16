@@ -10,9 +10,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -73,9 +75,14 @@ func NewWebDAV(cfg WebDAVConfig) (*WebDAV, error) {
 	base.RawPath = ""
 	prefix, _ := CleanKey(cfg.BasePath, true)
 
+	dialer := &net.Dialer{
+		Timeout:   30 * time.Second,
+		KeepAlive: 30 * time.Second,
+		Control:   rejectMetadataIP,
+	}
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:           dialer.DialContext,
 		TLSHandshakeTimeout:   30 * time.Second,
 		ResponseHeaderTimeout: 10 * time.Minute,
 		IdleConnTimeout:       90 * time.Second,
@@ -88,10 +95,15 @@ func NewWebDAV(cfg WebDAVConfig) (*WebDAV, error) {
 		prefix: prefix,
 		client: &http.Client{
 			Transport: transport,
-			// never follow redirects with credentials to another host
+			// never follow redirects with credentials to another host or downgrade https to http
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) > 0 && req.URL.Host != via[0].URL.Host {
-					return http.ErrUseLastResponse
+				if len(via) > 0 {
+					if !strings.EqualFold(req.URL.Host, via[0].URL.Host) {
+						return http.ErrUseLastResponse
+					}
+					if strings.EqualFold(via[0].URL.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+						return http.ErrUseLastResponse
+					}
 				}
 				if len(via) >= 5 {
 					return http.ErrUseLastResponse
@@ -100,6 +112,25 @@ func NewWebDAV(cfg WebDAVConfig) (*WebDAV, error) {
 			},
 		},
 	}, nil
+}
+
+// rejectMetadataIP blocks dialing cloud metadata and link-local addresses (e.g. 169.254.169.254,
+// fe80::/10, fd00:ec2::254) while still allowing loopback and LAN addresses for self-hosted WebDAV.
+func rejectMetadataIP(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return err
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return nil
+	}
+	addr = addr.Unmap()
+	if addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() || addr.IsUnspecified() ||
+		addr == netip.MustParseAddr("fd00:ec2::254") || addr == netip.MustParseAddr("100.100.100.200") {
+		return fmt.Errorf("refusing to connect to blocked address %s", addr)
+	}
+	return nil
 }
 
 func (w *WebDAV) Type() string { return TypeWebDAV }

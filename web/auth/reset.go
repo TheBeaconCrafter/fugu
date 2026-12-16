@@ -23,6 +23,11 @@ type passwordResetCheckRequest struct {
 // @Success 200 {object} models.PasswordResetTokenInfo
 // @Router /auth/password-reset/check [post]
 func PasswordResetCheck(c *gin.Context) {
+	middleware.LoginRateLimit(c)
+	if c.IsAborted() {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 	req := &passwordResetCheckRequest{}
 	if err := c.ShouldBindJSON(req); response.HandleError(c, err, http.StatusBadRequest) {
 		return
@@ -49,6 +54,11 @@ func PasswordResetCheck(c *gin.Context) {
 // @Param body body models.PasswordResetRequest true "Token and new password"
 // @Router /auth/password-reset [post]
 func PasswordReset(c *gin.Context) {
+	middleware.LoginRateLimit(c)
+	if c.IsAborted() {
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
 	req := &models.PasswordResetRequest{}
 	if err := c.ShouldBindJSON(req); response.HandleError(c, err, http.StatusBadRequest) {
 		return

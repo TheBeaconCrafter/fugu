@@ -65,6 +65,7 @@ function cancel() {
         </span>
       </div>
     </template>
-    <span v-if="hint && mode !== 'set'" class="hint" v-text="hint" />
+    <span v-if="error && mode !== 'set'" class="error" role="alert" v-text="error" />
+    <span v-else-if="hint && mode !== 'set'" class="hint" v-text="hint" />
   </div>
 </template>

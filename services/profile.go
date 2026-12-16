@@ -93,6 +93,12 @@ func ValidateUserSetting(key, value string) (string, error) {
 	if strings.HasPrefix(key, internalSettingPrefix) {
 		return "", pufferpanel.ErrFieldInvalid(key, "reserved for the panel")
 	}
+	if key == PrefKeyAvatar {
+		if value != "" && DecodeAvatarDataUrl(value) == nil {
+			return "", pufferpanel.ErrFieldInvalid(key, "must be a small PNG, JPEG, GIF or WebP data URL")
+		}
+		return value, nil
+	}
 	f, ok := profileFields[key]
 	if !ok || f.upstream {
 		return value, nil

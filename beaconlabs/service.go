@@ -208,31 +208,42 @@ func ApplyUpdate(s *models.BeaconLabsSettings, u SettingsUpdate, serverExists fu
 		s.LogFile = p
 	}
 	if d := u.Database; d != nil {
+		prevHost := s.DBHost
+		prevPort := s.DBPort
+		prevTLS := s.DBTLS
+		hasPrevPassword := s.DBPassword != ""
+
+		newHost := s.DBHost
+		newPort := s.DBPort
+		newTLS := s.DBTLS
+		newName := s.DBName
+		newUser := s.DBUser
+
 		if d.Host != nil {
 			h := strings.TrimSpace(*d.Host)
 			if h != "" && !dbHostRe.MatchString(h) {
 				return invalid("invalid database host")
 			}
-			s.DBHost = h
+			newHost = h
 		}
 		if d.Port != nil {
 			if *d.Port < 1 || *d.Port > 65535 {
 				return invalid("database port must be between 1 and 65535")
 			}
-			s.DBPort = *d.Port
+			newPort = *d.Port
 		}
 		if d.Name != nil {
 			n := strings.TrimSpace(*d.Name)
 			if n != "" && !dbNameRe.MatchString(n) {
 				return invalid("invalid database name")
 			}
-			s.DBName = n
+			newName = n
 		}
 		if d.User != nil {
 			if !validUser(*d.User) {
 				return invalid("invalid database user")
 			}
-			s.DBUser = *d.User
+			newUser = *d.User
 		}
 		if d.TLS != nil {
 			ok := false
@@ -244,8 +255,23 @@ func ApplyUpdate(s *models.BeaconLabsSettings, u SettingsUpdate, serverExists fu
 			if !ok {
 				return invalid("tls must be one of false, true, skip-verify, preferred")
 			}
-			s.DBTLS = *d.TLS
+			newTLS = *d.TLS
 		}
+
+		// Prevent exfiltrating the stored write-only password by redirecting an already-configured
+		// database to a different host/port or downgrading TLS without supplying a new password.
+		if hasPrevPassword && prevHost != "" && !d.ClearPassword && d.Password == nil {
+			if !strings.EqualFold(newHost, prevHost) || newPort != prevPort || dbTLSRank(newTLS) < dbTLSRank(prevTLS) {
+				return invalid("changing database host, port, or lowering TLS requires supplying password or clearPassword")
+			}
+		}
+
+		s.DBHost = newHost
+		s.DBPort = newPort
+		s.DBName = newName
+		s.DBUser = newUser
+		s.DBTLS = newTLS
+
 		if d.ClearPassword {
 			s.DBPassword = ""
 		} else if d.Password != nil {
@@ -263,6 +289,20 @@ func ApplyUpdate(s *models.BeaconLabsSettings, u SettingsUpdate, serverExists fu
 	// not support anything else and a SQLite path would point at panel files.
 	s.DBDriver = DialectMySQL
 	return nil
+}
+
+// dbTLSRank orders TLS modes by what they protect against an active attacker: only "true"
+// verifies the server. "skip-verify" (no verification) and "preferred" (falls back to plain
+// text) both let a man in the middle read the password, so they rank the same.
+func dbTLSRank(mode string) int {
+	switch mode {
+	case "true":
+		return 2
+	case "preferred", "skip-verify":
+		return 1
+	default:
+		return 0
+	}
 }
 
 // SaveSettings stores the row.

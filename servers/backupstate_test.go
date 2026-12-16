@@ -144,3 +144,33 @@ func TestReceiveBackupAndState(t *testing.T) {
 		t.Fatal("expected error for invalid name")
 	}
 }
+
+func TestDeleteBackupBlocksPathTraversal(t *testing.T) {
+	dir := t.TempDir()
+	_ = config.BackupsFolder.Set(dir, false)
+	t.Cleanup(func() { _ = config.BackupsFolder.Set("", false) })
+
+	victim := &Server{}
+	victim.Identifier = "srv-victim"
+	_, _, err := victim.ReceiveBackup("keep.tar.gz", strings.NewReader("important"))
+	if err != nil {
+		t.Fatalf("seed victim backup: %v", err)
+	}
+
+	attacker := &Server{}
+	attacker.Identifier = "srv-attacker"
+	if err := attacker.DeleteBackup("../srv-victim/keep.tar.gz"); !errors.Is(err, ErrInvalidBackupFileName) {
+		t.Fatalf("expected ErrInvalidBackupFileName, got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "srv-victim", "keep.tar.gz")); err != nil {
+		t.Fatalf("victim backup should not have been deleted: %v", err)
+	}
+
+	// Valid deletion on own server still works
+	if err := victim.DeleteBackup("keep.tar.gz"); err != nil {
+		t.Fatalf("delete own backup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "srv-victim", "keep.tar.gz")); !os.IsNotExist(err) {
+		t.Fatalf("own backup should have been deleted")
+	}
+}

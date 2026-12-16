@@ -156,6 +156,7 @@
     "basePath": "Use folder names with letters, digits, dots, dashes and underscores",
     "interval": "Between 5 and 525600 minutes",
     "time": "Pick a time",
-    "cron": "This schedule is not valid"
+    "cron": "This schedule is not valid",
+    "passwordAgain": "Enter the password again: the address or certificate check changed"
   }
 }

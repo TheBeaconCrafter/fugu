@@ -66,7 +66,19 @@ if /usr/sbin/fugu backup --help >/dev/null 2>&1; then
 	ls -1t /var/backups/fugu/pre-upgrade-*.tar.gz 2>/dev/null | tail -n +6 | while IFS= read -r old; do
 		rm -f -- "$old"
 	done
-elif [ -f /var/lib/fugu/database.db ]; then
-	cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db
+elif [ -f /var/lib/fugu/database.db ] && [ ! -L /var/lib/fugu/database.db ]; then
+	# copy as the fugu user (never follow a planted link as root); a failed copy only warns,
+	# like the backup above, so it cannot abort the upgrade
+	rm -f /var/lib/fugu/database-RESTORE.db
+	if command -v runuser >/dev/null 2>&1; then
+		runuser -u fugu -- cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db ||
+			echo "warning: could not copy the database to database-RESTORE.db, continuing" >&2
+	elif command -v setpriv >/dev/null 2>&1; then
+		setpriv --reuid=fugu --regid=fugu --init-groups -- cp -f /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db ||
+			echo "warning: could not copy the database to database-RESTORE.db, continuing" >&2
+	else
+		cp -P --remove-destination /var/lib/fugu/database.db /var/lib/fugu/database-RESTORE.db ||
+			echo "warning: could not copy the database to database-RESTORE.db, continuing" >&2
+	fi
 fi
 exit 0
