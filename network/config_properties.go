@@ -19,7 +19,7 @@ type propEntry struct {
 	rawKeySep string
 }
 
-func parseProperties(lines []string) []propEntry {
+func parsePropEntries(lines []string) []propEntry {
 	var out []propEntry
 	for i := 0; i < len(lines); i++ {
 		line := strings.TrimRight(lines[i], "\r\n")
@@ -177,7 +177,7 @@ func escapePropKey(s string) string {
 
 func (propertiesEngine) decode(data []byte) (any, error) {
 	out := map[string]any{}
-	for _, e := range parseProperties(splitLines(data)) {
+	for _, e := range parsePropEntries(splitLines(data)) {
 		out[e.key] = e.value
 	}
 	return out, nil
@@ -189,7 +189,7 @@ func (propertiesEngine) set(data []byte, _ any, p keyPath, v any) ([]byte, error
 	}
 	key := p[0].Key
 	lines := splitLines(data)
-	entries := parseProperties(lines)
+	entries := parsePropEntries(lines)
 	text := escapePropValue(scalarText(v))
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
@@ -219,7 +219,7 @@ func lineEOL(line, def string) string {
 
 func (propertiesEngine) unset(data []byte, _ any, p keyPath) ([]byte, error) {
 	lines := splitLines(data)
-	entries := parseProperties(lines)
+	entries := parsePropEntries(lines)
 	for i := len(entries) - 1; i >= 0; i-- {
 		if entries[i].key == p[0].Key {
 			lines = deleteLines(lines, entries[i].first, entries[i].last)

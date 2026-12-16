@@ -6,7 +6,6 @@ import (
 	"math"
 	"path"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -277,15 +276,6 @@ func expandSet(cur any, exists bool, kp keyPath, value any) []primOp {
 		return nil
 	}
 	return []primOp{{kind: opSet, path: kp, value: value}}
-}
-
-func sortedMapKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // normalizeValue converts values into the generic tree types: map[string]any, []any, string, bool, int64,

@@ -13,12 +13,6 @@ import (
 // ActionConfigApply writes a config set (or an inline spec) to its servers.
 const ActionConfigApply = "config-apply"
 
-// Restart policies of config-apply.
-const (
-	RestartNone    = "none"
-	RestartRestart = "restart"
-)
-
 // ConfigApplyRequest is the request of the config-apply action.
 type ConfigApplyRequest struct {
 	// ConfigSet is a config set id or name.

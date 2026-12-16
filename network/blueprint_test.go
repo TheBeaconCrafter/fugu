@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
+	"os"
 	"strconv"
 	"testing"
 
@@ -86,7 +86,7 @@ func TestBlueprintCRUD(t *testing.T) {
 func TestBlueprintImport(t *testing.T) {
 	env := networktest.NewEnv(t)
 	inv := testInventory()
-	jar := []byte("PK\x03\x04 fake luckperms jar")
+	jar := networktest.BukkitPlugin("LuckPerms", "5.4")
 	inv.Detections = map[string]*network.Detection{
 		"lobby001": {Software: "paper", Plugins: []network.PluginInfo{{File: "plugins/LuckPerms-5.4.jar", ID: "luckperms", Name: "LuckPerms", Version: "5.4"}}},
 	}
@@ -94,6 +94,15 @@ func TestBlueprintImport(t *testing.T) {
 	env.Files.Put("lobby001", "server.properties", "motd=Lobby\n")
 	env.Files.Put("lobby001", "plugins/LuckPerms/config.yml", "server: {{ not a template\n")
 	env.Files.PutBytes("lobby001", "plugins/LuckPerms-5.4.jar", jar)
+
+	// the artifact cache cannot be written: plugins are referenced on the server
+	blocked := t.TempDir() + "/file"
+	require.NoError(t, os.WriteFile(blocked, []byte("x"), 0o600))
+	prevArt := network.ArtifactsFor
+	network.ArtifactsFor = func(*network.Env) *network.ArtifactStore {
+		return &network.ArtifactStore{DB: env.DB, Dir: blocked + "/sub", MaxBytes: 64 << 20}
+	}
+	t.Cleanup(func() { network.ArtifactsFor = prevArt })
 
 	bp := &network.BlueprintView{Name: "lobby-like", Spec: network.BlueprintSpec{Software: network.BlueprintSoftware{Type: "paper"}}}
 	require.NoError(t, network.SaveBlueprint(env.DB, bp))
@@ -116,19 +125,18 @@ func TestBlueprintImport(t *testing.T) {
 	assert.Equal(t, "motd=Lobby\n", string(files[1].Content))
 	require.Len(t, spec.Plugins, 1)
 
-	// importing again replaces instead of duplicating; with an artifact store the jar goes there
-	network.StorePluginJar = func(_ context.Context, r io.Reader, name, version string) (string, error) {
-		data, err := io.ReadAll(r)
-		s := sha256.Sum256(data)
-		return hex.EncodeToString(s[:]), err
-	}
-	t.Cleanup(func() { network.StorePluginJar = nil })
+	// importing again replaces instead of duplicating; with a working artifact cache the jar goes there
+	store := &network.ArtifactStore{DB: env.DB, Dir: t.TempDir(), MaxBytes: 64 << 20}
+	network.ArtifactsFor = func(*network.Env) *network.ArtifactStore { return store }
 	res, err = network.ImportBlueprint(context.Background(), env.Env, strconv.Itoa(int(bp.ID)), network.BlueprintImportRequest{Server: "lobby001", Plugins: []string{"plugins/LuckPerms-5.4.jar"}})
 	require.NoError(t, err)
 	assert.Equal(t, "artifact", res.Plugins[0].Source)
 	assert.Equal(t, hex.EncodeToString(sum[:]), res.Plugins[0].SHA256)
 	spec, _, _ = network.LoadBlueprint(env.DB, bp.ID)
 	assert.Len(t, spec.Plugins, 1)
+	cached, err := os.ReadFile(store.Path(res.Plugins[0].SHA256))
+	require.NoError(t, err)
+	assert.Equal(t, jar, cached)
 
 	_, err = network.ImportBlueprint(context.Background(), env.Env, "lobby-like", network.BlueprintImportRequest{Server: "lobby", Plugins: []string{"nope"}})
 	assert.Error(t, err)

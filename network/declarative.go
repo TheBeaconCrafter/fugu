@@ -30,8 +30,8 @@ const (
 
 // DeclarativeFile is fugu-network.yaml.
 type DeclarativeFile struct {
-	APIVersion string                          `yaml:"apiVersion"`
-	Kind       string                          `yaml:"kind"`
+	APIVersion string                           `yaml:"apiVersion"`
+	Kind       string                           `yaml:"kind"`
 	Groups     *map[string]DeclarativeGroup     `yaml:"groups,omitempty"`
 	Servers    *map[string]DeclarativeServer    `yaml:"servers,omitempty"`
 	Blueprints *map[string]DeclarativeBlueprint `yaml:"blueprints,omitempty"`
@@ -194,9 +194,7 @@ func loadDeclState(db *gorm.DB) (*declState, error) {
 }
 
 func groupSpecOf(g models.NetworkGroup) GroupSpec {
-	var spec GroupSpec
-	_ = json.Unmarshal([]byte(g.RawSpec), &spec)
-	return spec
+	return ParseGroupSpec(g.RawSpec)
 }
 
 // ExportDeclarative writes the current state as fugu-network.yaml.
@@ -623,7 +621,7 @@ func planDeclarative(ctx context.Context, env *Env, data []byte) (*DeclarativePl
 		if inv != nil {
 			// file changes the config sets would make, computed with the file's (new) specs and groups
 			planInv := inventoryWithGroups(inv, desired)
-			for _, name := range sortedMapKeysOf(desired.configSets) {
+			for _, name := range sortedMapKeys(desired.configSets) {
 				var spec ConfigSetSpec
 				_ = json.Unmarshal([]byte(desired.configSets[name].RawSpec), &spec)
 				cp, err := planConfigApply(ctx, env, planInv, spec, RestartNone)
@@ -683,7 +681,7 @@ func inventoryWithGroups(inv *Inventory, d *declDesired) *Inventory {
 	out.Members = append([]MemberView{}, inv.Members...)
 	out.Groups = nil
 	byServer := map[string][]string{}
-	for _, name := range sortedMapKeysOf(d.groups) {
+	for _, name := range sortedMapKeys(d.groups) {
 		spec := groupSpecOf(d.groups[name])
 		members := ResolveGroup(spec, inv.Members)
 		g := d.groups[name]
@@ -718,15 +716,6 @@ func unionKeys[A, B any](a map[string]A, b map[string]B) []string {
 		set[k] = true
 	}
 	return sortedKeys(set)
-}
-
-func sortedMapKeysOf[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // ErrDeclarativeChanged is returned by apply when the plan hash no longer matches.

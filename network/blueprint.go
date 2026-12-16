@@ -537,10 +537,6 @@ type BlueprintImportResult struct {
 	Blueprint *BlueprintView `json:"blueprint"`
 }
 
-// StorePluginJar, when set, stores an imported plugin jar in the panel artifact cache and returns its sha256.
-// Without it, imported plugins are kept as "copy" references to the server's jar, pinned by sha256.
-var StorePluginJar func(ctx context.Context, r io.Reader, name, version string) (string, error)
-
 // ImportBlueprint copies files and plugin references from a server into a blueprint.
 func ImportBlueprint(ctx context.Context, env *Env, ref string, req BlueprintImportRequest) (*BlueprintImportResult, error) {
 	row, err := findBlueprint(env.DB, ref)
@@ -661,31 +657,35 @@ func pluginKey(p BlueprintPlugin) string {
 	return p.Source + "|" + strings.ToLower(p.ID) + "|" + p.SHA256
 }
 
-// importPlugin hashes a plugin jar on a server and returns the blueprint entry for it.
+// importPlugin stores a plugin jar of a server in the panel artifact cache and returns the blueprint entry for
+// it. When the cache cannot take it, the entry references the jar on the server ("copy", pinned by sha256).
 func importPlugin(ctx context.Context, env *Env, serverID string, pi *PluginInfo) (BlueprintPlugin, string, error) {
-	r, _, err := env.Files.Open(ctx, serverID, pi.File)
+	open := func() (io.ReadCloser, error) {
+		r, _, err := env.Files.Open(ctx, serverID, pi.File)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", pi.File, err)
+		}
+		return r, nil
+	}
+	r, err := open()
 	if err != nil {
-		return BlueprintPlugin{}, "", fmt.Errorf("%s: %w", pi.File, err)
+		return BlueprintPlugin{}, "", err
+	}
+	art, storeErr := ArtifactsFor(env).Put(r, ArtifactMeta{Name: pi.Name, Version: pi.Version, Source: "server",
+		SourceRef: serverID + ":" + pi.File, FileName: path.Base(pi.File)}, Checksums{})
+	_ = r.Close()
+	if storeErr == nil {
+		return BlueprintPlugin{Source: PluginSourceArtifact, ID: pi.ID, Name: pi.Name, Version: pi.Version, SHA256: art.SHA256}, "", nil
+	}
+	if r, err = open(); err != nil {
+		return BlueprintPlugin{}, "", err
 	}
 	defer r.Close()
 	h := sha256.New()
-	if StorePluginJar != nil {
-		pr, pw := io.Pipe()
-		go func() {
-			_, err := io.Copy(io.MultiWriter(pw, h), r)
-			pw.CloseWithError(err)
-		}()
-		sha, err := StorePluginJar(ctx, pr, pi.Name, pi.Version)
-		_ = pr.Close()
-		if err != nil {
-			return BlueprintPlugin{}, "", fmt.Errorf("store %s: %w", pi.File, err)
-		}
-		return BlueprintPlugin{Source: PluginSourceArtifact, ID: pi.ID, Name: pi.Name, Version: pi.Version, SHA256: sha}, "", nil
-	}
 	if _, err := io.Copy(h, r); err != nil {
 		return BlueprintPlugin{}, "", fmt.Errorf("%s: %w", pi.File, err)
 	}
 	sha := hex.EncodeToString(h.Sum(nil))
 	bp := BlueprintPlugin{Source: PluginSourceCopy, ID: pi.ID, Name: pi.Name, Version: pi.Version, From: serverID, File: pi.File, SHA256: sha}
-	return bp, fmt.Sprintf("%s is copied from %s at spin-up (pinned by sha256); keep it on that server or upload it to the artifact cache", pi.Name, pi.File), nil
+	return bp, fmt.Sprintf("%s could not be stored in the artifact cache (%s); it is copied from %s on the server at spin-up, pinned by sha256", pi.Name, storeErr, pi.File), nil
 }
