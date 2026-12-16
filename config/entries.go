@@ -38,6 +38,12 @@ var DefaultTheme = asString("panel.settings.defaultTheme", "PufferPanel")
 var ThemeSettings = asString("panel.settings.themeSettings", "{}")
 var MasterUrl = asString("panel.settings.masterUrl", "http://localhost:8080")
 
+// Fugu Minecraft network screen (docs/features/network.md). Off by default.
+var NetworkEnabled = asBool("panel.network.enable", false)
+var NetworkPortRange = asString("panel.network.portRange", "25600-25799")
+var NetworkArtifactCacheMB = asInt("panel.network.artifactCacheMB", 2048)
+var NetworkJobConcurrency = asInt("panel.network.jobConcurrency", 4)
+
 // LocalNodeNickname is the nickname of the panel's own node (Fugu addition). That node is not stored in the
 // database, so its nickname lives here; empty means no nickname.
 var LocalNodeNickname = asString("panel.localNode.nickname", "")

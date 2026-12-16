@@ -24,6 +24,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
+	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/sftp"
@@ -152,6 +153,7 @@ func internalRun() (terminate chan bool, success bool) {
 		services.SyncLocalNodeNickname()
 
 		startBackupRunner(db)
+		startNetwork(db)
 	}
 
 	if config.DaemonEnabled.Value() {
@@ -219,6 +221,9 @@ func closePanel() {
 	logging.Debug.Printf("stopping backup jobs")
 	jobs.StopDefault()
 
+	logging.Debug.Printf("stopping network jobs")
+	network.StopDefault()
+
 	logging.Debug.Printf("stopping database connections")
 	database.Close()
 }
@@ -241,6 +246,14 @@ func startAutomations() {
 		return
 	}
 	automations.SetDefault(e)
+}
+
+// startNetwork prepares the Minecraft network screen's job runner (docs/features/network.md). Jobs left running
+// by a previous process are marked interrupted, whether or not the screen is enabled.
+func startNetwork(db *gorm.DB) {
+	if err := network.Default(db).MarkInterrupted(); err != nil {
+		logging.Error.Printf("network: error marking interrupted jobs: %s", err.Error())
+	}
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).

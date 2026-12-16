@@ -1,0 +1,438 @@
+# Minecraft network (Fugu 0.2.0)
+
+Design and API contract for the Minecraft network screen. This is the reference
+for the backend (`network/`, `restic/`, `web/api/network*.go`) and for the UI
+(`client/frontend/src/views/network/`). Keep it in sync with the code.
+
+## Goals
+
+One screen to run a proxy network of Minecraft servers. It is built for a real
+setup (two Velocity proxies linked by BeaconLabsVelocity over Redis and MySQL,
+about 25 Paper/Fabric/Forge/NanoLimbo backends on several nodes), but must work
+for any setup: a single Paper server without a proxy, BungeeCord, or Velocity
+without BeaconLabs.
+
+- See every server at a glance (compact, no banners), grouped and filterable.
+- Spin up a temporary or permanent server from a blueprint and have it joinable
+  through the proxies within seconds.
+- Upgrade server software and plugins across selected servers or groups, from a
+  download the panel finds for you or from an uploaded jar.
+- Apply config across servers and groups, with per-server variables, and edit
+  key config files in a simple form.
+- Manage server access (BeaconLabs server guard + LuckPerms) in one place.
+- Back up everything or selected servers now; trigger restic backups of Fugu.
+- Describe all of it declaratively (YAML), export and import with a plan.
+
+Non-goals for 0.2.0: Bedrock, Docker-only networks (Docker servers work, but
+file operations go through the daemon file API like host servers), Pterodactyl
+style eggs.
+
+## Compatibility
+
+Everything is additive (AGENTS.md section 3):
+
+- New tables, a new additive migration, new global scopes, new config keys with
+  defaults that keep the screen switched off.
+- The panel reaches servers only through existing upstream daemon endpoints
+  (files, console, power, install, status). Upstream PufferPanel nodes work for
+  everything except restic, which needs a Fugu daemon (feature `fugu-restic`).
+- Servers created by the network are normal Fugu servers with a normal server
+  definition; deleting Fugu's network data never touches them.
+
+## Enabling
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `panel.network.enable` | `false` | Shows "Network" in the sidebar's Overview group. |
+| `panel.network.portRange` | `"25600-25799"` | Ports the network picks for new servers. |
+| `panel.network.artifactCacheMB` | `2048` | Panel disk cache for downloaded jars. |
+| `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
+
+All four are panel settings (settings UI group "Minecraft network"). The
+feature flag the frontend checks is `network` (`/api/config` → `features`).
+
+Scopes (global, non-server):
+
+| Scope | Allows |
+| --- | --- |
+| `network.view` | Read the network screen, inventory, jobs, plans. |
+| `network.edit` | Groups, blueprints, config sets, access, declarative import, run jobs. |
+| `network.servers.create` | Spin up and tear down servers (also needs `server.create`). |
+| `backups.restic` | Restic settings and runs. |
+
+Admins have all of them. BeaconLabs keeps its own `beaconlabs.*` scopes.
+
+## Concepts
+
+**Member.** A Fugu server of type `minecraft-java` (or any server marked by
+hand) that belongs to the network. Fields: role (`proxy`, `backend`, `limbo`,
+`standalone`), proxy name (its key in velocity.toml `[servers]`), software
+(detected, can be overridden), groups, temporary expiry, blueprint it came from.
+Members are discovered automatically; nothing is stored until the user changes
+something.
+
+**Software.** Detected per server: `velocity`, `bungeecord`, `waterfall`,
+`paper`, `purpur`, `folia`, `spigot`, `vanilla`, `fabric`, `forge`, `neoforge`,
+`nanolimbo`, `unknown`, plus the version and the jar file the run command uses.
+
+**Group.** A named set of members (`survival`, `paper-26`, `minigames`). A
+member can be in several groups. Groups can also be dynamic: a selector
+(`software: paper`, `role: backend`, `node: nc1`, `name: "survival*"`).
+
+**Selector.** How jobs, config sets and access rules pick servers:
+`{ servers: [ids], groups: [names], match: { software, role, node, name } }`.
+The union of `servers` and `groups`, filtered by `match` when given.
+
+**Blueprint.** A recipe for new servers: software + version, memory, Java
+version, plugins, config files (stored content, may use variables), proxy
+registration, access rule, groups, node and port preferences.
+
+**Config set.** Files to apply across a selector. Each file is either a full
+template or a list of key patches for a known format (properties, YAML, TOML,
+JSON). Variables come from the server, its groups and the set.
+
+**Job.** A long-running action over several servers (software upgrade, plugin
+upgrade, config apply, spin-up, teardown, backup, access apply). Jobs run on
+the panel, report progress per server and keep a log. A server step always
+backs up what it replaces first, so a step can be rolled back.
+
+**Plan.** The diff a job or a declarative import would make, computed without
+changing anything. Every write action has a plan endpoint the UI shows first.
+
+## Detection
+
+Per member, cached (invalidated by file size/mtime and on job completion):
+
+1. Run command and jar name from the server definition (`-jar <file>`, the
+   `fabric-server-launch.jar`, Forge `@libraries/...` args).
+2. Marker files: `velocity.toml` (Velocity), `config.yml` + `BungeeCord.jar`
+   or `waterfall.yml`, `config/paper-global.yml` (Paper), `purpur.yml`,
+   `fabric-server-launcher.properties`, `settings.yml` + `NanoLimbo*.jar`,
+   `libraries/net/minecraftforge`, `libraries/net/neoforged`.
+3. Version: `version_history.json` (Paper/Purpur `currentVersion`), the first
+   64 KB of `logs/latest.log` ("Starting minecraft server version",
+   "This server is running Paper version", "Booting up Velocity"), Fabric
+   `.fabric/server/` metadata, Forge version from the libraries path, else the
+   template's `version` variable (marked low confidence).
+4. Plugins: every `plugins/*.jar` (and `mods/*.jar`), parsed from
+   `plugin.yml`, `paper-plugin.yml`, `bungee.yml`, `velocity-plugin.json`,
+   `fabric.mod.json`, `META-INF/mods.toml`: id, name, version, platform,
+   authors. Jars are read once and cached by (server, file, size, mtime).
+
+Proxies: `velocity.toml` `[servers]`, `try`, `[forced-hosts]`,
+`player-info-forwarding-mode`, `forwarding-secret-file`; BungeeCord
+`config.yml` `servers:`. Backend addresses are mapped to Fugu servers: a
+`127.0.0.1`/`localhost` address means the proxy's node; otherwise the node
+whose public or private host matches the IP; then the port. Unmatched entries
+are shown as external servers.
+
+BeaconLabs: the proxy's `plugins/beaconlabsvelocity/servers.yml` (server
+guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
+
+## Spin-up
+
+`POST /api/network/servers` with a blueprint, a name and options. As a job:
+
+1. Pick a node (blueprint preference, else the node with the most free memory
+   that can run the environment) and a free port in `panel.network.portRange`
+   (not used by any server definition on that node or by a proxy entry).
+2. Create a Fugu server with a generated definition: `javadl` for the Java
+   version, the software install operation (`paperdl`, `fabricdl`, `mojangdl`,
+   or `download` from a cached artifact URL served by the panel), `writefile`
+   for `eula.txt`; run command `java${javaversion} -Xmx${memory}M ... -jar
+   <jar> nogui`.
+3. Install, then write the blueprint's plugins and files (variables rendered),
+   and the proxy forwarding settings: for Velocity modern forwarding, read the
+   proxy's forwarding secret and set `config/paper-global.yml`
+   `proxies.velocity.{enabled,online-mode,secret}` and `server.properties`
+   `online-mode=false`, `server-port`, `server-ip`. For Fabric with
+   FabricProxy-Lite, its config instead.
+4. Start it and wait for the query port to answer (timeout 120 s).
+5. Register it on every proxy of the blueprint: add the entry to velocity.toml
+   `[servers]` (persists across restarts), then send
+   `labsvelocity servers register <name> <host:port>` (BeaconLabsVelocity
+   1.9.0+) so it is joinable now. Without that command the job reports
+   "joinable after the proxy restarts". Forced hosts and the `try` list are
+   written to velocity.toml and apply after a proxy restart (Velocity cannot
+   change them at runtime); the plan says so.
+6. Apply the access rule (see Access).
+
+Temporary servers get `temporaryUntil`. A panel ticker tears them down after
+the expiry (or when empty for N minutes, if set): unregister from proxies
+(`labsvelocity servers unregister <name>`, velocity.toml entry removed),
+remove access entries, stop, delete. Teardown never runs on a server the
+network did not create unless the user asks for it explicitly.
+
+## Access (BeaconLabs server guard + LuckPerms)
+
+Per proxy server name: `always` (in `always-allowed`), `permission` (a
+`permissions:` entry, default `beaconlabs.server.<name>`), or `blocked` (not
+listed, default action BLOCK) / `open` (not listed, default action ALLOW),
+plus the LuckPerms groups that get the permission.
+
+Applying writes `servers.yml` on every proxy that has BeaconLabsVelocity
+(comments kept), sends `serverguard reload` to each, and for each LuckPerms
+group runs `lpv group <group> permission set <permission> true` (or `unset`)
+on one proxy (LuckPerms storage is shared; then `lpv networksync`). The plan
+lists the file diff per proxy and the console commands.
+
+## Software and plugin catalog
+
+Providers (panel side, cached, with checksums):
+
+| Kind | Source |
+| --- | --- |
+| Paper, Folia, Velocity, Waterfall | PaperMC fill API v3 (`https://fill.papermc.io/v3/projects/<p>/versions/<v>/builds`) with sha256 |
+| Purpur | `https://api.purpurmc.org/v2/purpur/<v>/<build>` with md5 |
+| Fabric | `https://meta.fabricmc.net/v2/versions/loader/<mc>/<loader>/<installer>/server/jar` |
+| Vanilla | Mojang piston meta with sha1 |
+| NanoLimbo | GitHub releases `Nan1t/NanoLimbo` |
+| Plugins | Modrinth API v2 (sha512), Hangar API v1 (sha256), GitHub releases (repo + asset pattern), direct URL |
+| Any | Uploaded jar |
+
+Downloads land in the panel artifact cache (`<data>/network-artifacts/<sha256>`),
+verified, then are written to servers through the daemon file API. An uploaded
+jar is inspected (plugin descriptor, or server software by manifest) so the UI
+can say what it is.
+
+Software upgrade step per server: if running and policy is `restart`, announce
+in console, stop and wait; move the current jar to
+`.fugu/previous/<jar>.<timestamp>`; write the new jar under the jar name the
+run command uses; for Paper/Purpur clear nothing else; set the template
+`version` variable when the server has one; start again if it was running.
+
+Plugin upgrade step: find the installed jar by plugin id (not by file name),
+move it to `.fugu/previous/plugins/`, write the new jar (keeping a stable file
+name pattern `<Name>-<version>.jar`), then restart per policy. Installing a
+plugin that is not present and removing one are the same job type.
+
+Restart policies: `none` (takes effect on next restart), `restart` (stop,
+replace, start), `when-empty` (wait until the query reports 0 players, max 1 h).
+
+## Config sets and key files
+
+Formats and how patches address keys:
+
+| Format | Files | Key syntax |
+| --- | --- | --- |
+| properties | `server.properties` | `motd` |
+| yaml | `*.yml`, `*.yaml` | `proxies.velocity.secret`, `list[0].name` |
+| toml | `velocity.toml` | `servers.lobby`, `forced-hosts."a.b.c"` |
+| json | `*.json` | `a.b[2]` |
+
+Patch operations: `set`, `unset`, `append` (lists), `remove` (list value).
+Edits keep comments and key order (properties and TOML edited line-wise,
+YAML through yaml.v3 nodes, JSON reformatted with two-space indent).
+
+Variables in templates and patch values: `{{ .Server.Name }}`,
+`{{ .Server.ProxyName }}`, `{{ .Server.Port }}`, `{{ .Server.IP }}`,
+`{{ .Server.Node }}`, `{{ .Server.Memory }}`, `{{ .Group.<var> }}`,
+`{{ .Vars.<var> }}` (set, group, then server overrides; server wins), and
+`{{ secret "<name>" }}` for values from the encrypted secret store (for
+example the forwarding secret). Go text/template with `missingkey=error`.
+
+Key file editors (structured forms with a raw fallback): `server.properties`,
+`velocity.toml` (servers, try, forced hosts, motd, forwarding), BeaconLabs
+`servers.yml`, `config/paper-global.yml` proxy section, `spigot.yml`
+`settings.bungeecord`, `bukkit.yml` basics, `eula.txt`.
+
+## Backups
+
+The network's Backups item shows every member with its last backup (from the
+existing backup jobs), and runs "back up now" for one, a group or all
+(existing `POST /api/servers/:id/backups/jobs`, fanned out as a network job
+with concurrency). Panel backups (existing) appear at the top.
+
+## Restic
+
+Settings → Backups → Restic (scope `backups.restic`). A profile:
+
+| Field | Example |
+| --- | --- |
+| node | the node it runs on (each node runs its own restic) |
+| repository | `rclone:hetzner_box:main-repo` |
+| password | stored encrypted (panel backup secret key) |
+| environment | extra env, encrypted (`B2_ACCOUNT_KEY`, ...) |
+| rcloneConfig | contents of an rclone.conf, encrypted (optional) |
+| paths | folders to back up; default the node's Fugu data folder |
+| excludes, tags, host | |
+
+"Import script" parses a bash backup script like the one in the issue
+(`REMOTE`, `PASS_FILE`, `SERVER_NAME`, `BACKUP_FOLDERS=(...)`,
+`restic ... backup ... --tag --host`) into a profile draft; the password file
+path is shown so the user pastes the password (Fugu cannot read root's files).
+
+Running: the panel sends the profile (password and env included) to the node's
+daemon `POST /daemon/restic/runs` (node token only, feature `fugu-restic`).
+The daemon runs `restic backup` as the fugu user with `RESTIC_PASSWORD` and
+`RCLONE_CONFIG` pointing at a 0600 temp file removed afterwards, streams the
+JSON progress into the run record, and keeps the last 20 runs in memory and in
+`<data>/restic/runs/`. `GET /daemon/restic/runs/:id` returns status and log
+(secrets never echoed). `restic` and `rclone` must be on the node's PATH; the
+capabilities call says what is missing.
+
+## Declarative configuration
+
+`fugu-network.yaml`:
+
+```yaml
+apiVersion: fugu.network/v1
+kind: Network
+groups:
+  survival: { servers: [survival, survival2, survival3] }
+  paper: { match: { software: paper } }
+servers:
+  lobby:
+    server: a1b75380          # Fugu server id (or slug)
+    role: backend
+    groups: [hub]
+    access: always
+  survival:
+    server: 6cbbd27c
+    access: { permission: beaconlabs.server.survival, groups: [default] }
+proxies:
+  na: { server: 86a4b2c8 }
+  eu: { server: <id> }
+blueprints:
+  minigame-temp:
+    software: { type: paper, version: "26.3" }
+    memory: 2048
+    java: 25
+    plugins:
+      - { source: modrinth, id: luckperms }
+      - { source: url, url: https://..., sha256: ... }
+      - { source: copy, from: lobby, plugin: BeaconLabsVelocityLink }
+    files:
+      - { path: server.properties, patch: { motd: "{{ .Server.Name }}" } }
+      - { path: plugins/BeaconLabsCore/config.yml, copyFrom: lobby }
+    proxy: { register: [na, eu] }
+    access: { permission: true, groups: [staff] }
+    groups: [minigames]
+configSets:
+  tab-bridge:
+    targets: { groups: [paper] }
+    files:
+      - path: plugins/TAB-Bridge/config.yml
+        patch: { set: { "server-name": "{{ .Server.ProxyName }}" } }
+software:
+  pins:
+    - { targets: { groups: [paper] }, type: paper, version: "26.3" }
+plugins:
+  pins:
+    - { targets: { groups: [paper] }, plugin: LuckPerms, source: modrinth, id: luckperms, version: latest }
+restic:
+  - { node: nc1, repository: "rclone:hetzner_box:main-repo", paths: [/var/lib/fugu] }
+```
+
+`GET /api/network/declarative` exports the current state (secrets never
+exported, referenced by name). `POST /api/network/declarative/plan` returns
+the plan; `POST /api/network/declarative/apply` applies a plan by its hash
+(rejected if the state changed since the plan). Software and plugin pins are
+reported as drift and applied only when `apply` includes `upgrades: true`.
+
+Automations get the same treatment (`apiVersion: fugu.automations/v1`):
+`GET /api/automations/export?ids=` and `POST /api/automations/import`
+(`dryRun`), matched by name.
+
+## API (all under `/api/network`, JSON)
+
+Read (`network.view`):
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/` | `{ enabled, proxies[], members[], groups[], externals[], beaconlabs }` overview |
+| GET | `/members/:serverId` | member detail with detection, plugins, proxy entries, access |
+| POST | `/members/refresh` | `{ servers?: [] }` re-detect (job) |
+| GET | `/groups` | groups with resolved members |
+| GET | `/blueprints`, `/blueprints/:id` | |
+| GET | `/configsets`, `/configsets/:id` | |
+| GET | `/access` | per proxy server name: rule, permission, LP groups, proxies it is on |
+| GET | `/plugins` | plugin matrix: plugin id → servers with version/file |
+| GET | `/catalog/software/:type` | versions (newest first) |
+| GET | `/catalog/software/:type/:version` | builds |
+| GET | `/catalog/plugins/search?q=&source=&platform=&mc=` | |
+| GET | `/catalog/plugins/:source/:id/versions?platform=&mc=` | |
+| GET | `/jobs`, `/jobs/:id` | jobs with per-server steps and log |
+| GET | `/files/:serverId?path=` | key file parsed: `{ format, raw, tree, editor }` |
+
+Write (`network.edit`, plans first):
+
+| Method | Path | Body |
+| --- | --- | --- |
+| PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes }` |
+| POST/PUT/DELETE | `/groups[/:name]` | |
+| POST/PUT/DELETE | `/blueprints[/:id]` | |
+| POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids] }` copy from a server |
+| POST/PUT/DELETE | `/configsets[/:id]` | |
+| POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |
+| POST | `/jobs` | `{ action, ..., planHash }` → job |
+| POST | `/jobs/:id/cancel`, `/jobs/:id/rollback` | |
+| PUT | `/files/:serverId?path=` | `{ raw }` or `{ patches }` |
+| POST | `/artifacts` | multipart jar upload → `{ sha256, kind, descriptor }` |
+| GET/POST | `/declarative`, `/declarative/plan`, `/declarative/apply` | |
+
+Plans and jobs share one body: `{ "action": "software-upgrade", "request": { ... },
+"planHash": "...", "summary": "..." }`. `POST /plan` answers the plan
+(`{ action, hash, steps: [{ serverId, name, changes, commands, notes, skip }],
+warnings, sequential }`); `POST /jobs` plans again, answers `409
+ErrNetworkPlanChanged` when `planHash` is given and differs, and otherwise
+`202` with the job (`{ id, action, status, summary, total, done, failed, steps }`).
+Job statuses: `pending`, `running`, `success`, `partial`, `failed`,
+`cancelled`, `interrupted` (the panel restarted mid-job); step statuses add
+`skipped` and `rolled-back`. `POST /jobs/:id/rollback` takes `{ steps?: [ids] }`.
+`GET /jobs?limit=&active=true` lists without logs, `GET /jobs/:id` includes them.
+While `panel.network.enable` is off every route except `/status` answers
+`409 ErrNetworkDisabled`. `GET /declarative` answers YAML text;
+`/declarative/plan` and `/declarative/apply` take `{ yaml, planHash? }`.
+
+`action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
+`plugin-remove`, `config-apply`, `access-apply`, `backup`, `spinup`,
+`teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
+`POST /servers` (`network.servers.create` + `server.create`).
+
+Restic (`backups.restic`): `GET/POST/PUT/DELETE /api/restic/profiles[/:id]`,
+`POST /api/restic/profiles/:id/run`, `GET /api/restic/runs[/:id]`,
+`POST /api/restic/import-script` (`{ script }` → profile draft + notes),
+`GET /api/restic/capabilities/:nodeId`.
+
+Errors use the upstream error format (`pufferpanel.CreateError`), codes
+prefixed `ErrNetwork*` / `ErrRestic*`.
+
+## Screen (UI)
+
+Route `/network/...`, its own sidebar context `network` (like the server
+screen), listed under Overview when `features.network` and `network.view`.
+Sidebar items:
+
+1. **Overview**: proxies (players, version, BeaconLabs proxy id), counts,
+   running jobs, warnings (servers not on any proxy, version drift, plugins
+   out of date, temporary servers expiring).
+2. **Servers**: dense table (no banners): status dot, name, proxy name,
+   software icon + version, players, node, port, groups, temporary badge;
+   multi-select with bulk actions (start, stop, restart, upgrade software,
+   upgrade plugins, apply config set, back up, add to group, tear down).
+   Filters: group, software, node, role, status. Row click opens a side
+   drawer with detail (plugins, access, proxy entries, key files).
+3. **Spin up**: blueprint picker, name, temporary toggle with duration,
+   node/port (auto), access, proxies; plan; progress until joinable.
+4. **Blueprints**: list and editor (software, plugins, files, proxy, access,
+   groups), "import from server" picker (files tree with checkboxes, plugins).
+5. **Software**: per software type: servers and versions; pick target version
+   (catalog) or upload; select servers; plan; job progress.
+6. **Plugins**: matrix (plugins × servers, version cells, outdated marked);
+   select cells/rows; upgrade from catalog or upload; install; remove.
+7. **Config**: config sets list/editor with variable preview per server;
+   key file editors per server.
+8. **Access**: table of proxy server names: rule, permission, LuckPerms
+   groups, on which proxies; edit inline; plan shows file diff and commands.
+9. **Backups**: members with last backup, back up now (one/group/all);
+   restic profiles with "run now" and last runs.
+10. **BeaconLabs**: the existing BeaconLabs page (players, punishments,
+    reports, ...) moved here; `/beaconlabs` redirects into it.
+11. **Declarative**: export, upload/edit YAML, plan, apply.
+12. **Jobs**: history and live progress (also a compact tray on every item).
+
+UI rules: follow the existing theme and components, compact rows, no banners in
+lists, no coloured left stripes, no pulsing "live" indicators, every write
+shows its plan first, every long action shows per-server progress and can be
+cancelled.

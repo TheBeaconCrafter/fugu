@@ -34,6 +34,35 @@ var dbObjects = []interface{}{
 // gets them through a recorded, named migration.
 var fuguObjects = []interface{}{
 	&models.UserAvatar{},
+	&models.NetworkMember{},
+	&models.NetworkGroup{},
+	&models.NetworkBlueprint{},
+	&models.NetworkBlueprintFile{},
+	&models.NetworkConfigSet{},
+	&models.NetworkJob{},
+	&models.NetworkJobStep{},
+	&models.NetworkPluginCache{},
+	&models.NetworkArtifact{},
+	&models.NetworkSecret{},
+	&models.ResticProfile{},
+	&models.ResticRun{},
+}
+
+// networkTables are the tables of the network screen and restic backups, in creation order.
+var networkTables = models.NetworkModels()
+
+// createNetworkTables creates the tables of the network screen and restic backups that don't exist yet.
+func createNetworkTables(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, t := range networkTables {
+		if m.HasTable(t) {
+			continue
+		}
+		if err := m.CreateTable(t); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Models returns the models whose tables Upgrade creates, in declaration order.
@@ -559,6 +588,11 @@ var migrations = [][]*gormigrate.Migration{
 			Rollback: func(db *gorm.DB) error {
 				return db.Migrator().DropTable(&models.UserAvatar{})
 			},
+		},
+		{
+			// Fugu 0.2.0: Minecraft network screen and restic backups (docs/features/network.md)
+			ID:      "fugu-network-20261216-tables",
+			Migrate: createNetworkTables,
 		},
 	},
 }
