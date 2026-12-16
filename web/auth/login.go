@@ -8,6 +8,7 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/models"
@@ -78,8 +79,8 @@ func OtpPost(c *gin.Context) {
 	}
 
 	userSession := sessions.Default(c)
-	email := userSession.Get("user").(string)
-	timestamp := userSession.Get("time").(int64)
+	email, _ := userSession.Get("user").(string)
+	timestamp, _ := userSession.Get("time").(int64)
 
 	if email == "" {
 		response.HandleError(c, pufferpanel.ErrInvalidSession, http.StatusBadRequest)
@@ -100,6 +101,9 @@ func OtpPost(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
+
+	userSession.Clear()
+	_ = userSession.Save()
 
 	createLoginSession(c, user)
 }
@@ -131,6 +135,7 @@ func PasskeyStart(c *gin.Context) {
 
 	userSession := sessions.Default(c)
 	userSession.Set("user", request.Email)
+	userSession.Set("time", time.Now().Unix())
 	userSession.Set("passkeyLogin", sessionDataJson)
 	err = userSession.Save()
 	if response.HandleError(c, err, http.StatusInternalServerError) {
@@ -147,8 +152,19 @@ func PasskeyFinish(c *gin.Context) {
 	sessionData := webauthn.SessionData{}
 
 	userSession := sessions.Default(c)
-	email := userSession.Get("user").(string)
-	sessionDataJson := userSession.Get("passkeyLogin").([]byte)
+	email, _ := userSession.Get("user").(string)
+	sessionDataJson, _ := userSession.Get("passkeyLogin").([]byte)
+	timestamp, _ := userSession.Get("time").(int64)
+	if email == "" || len(sessionDataJson) == 0 {
+		response.HandleError(c, pufferpanel.ErrInvalidSession, http.StatusBadRequest)
+		return
+	}
+	if timestamp > 0 && timestamp < time.Now().Unix()-300 {
+		userSession.Clear()
+		_ = userSession.Save()
+		response.HandleError(c, pufferpanel.ErrSessionExpired, http.StatusBadRequest)
+		return
+	}
 	err := json.Unmarshal(sessionDataJson, &sessionData)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
@@ -166,6 +182,9 @@ func PasskeyFinish(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+
+	userSession.Clear()
+	_ = userSession.Save()
 
 	createLoginSession(c, user)
 }
@@ -228,17 +247,28 @@ func createSessionFor(c *gin.Context, user *models.User, isLogin bool) {
 	data.Scopes = perms.Scopes
 	data.PasswordChangeRequired = sec.PasswordResetRequired
 
-	secure := false
-	if c.Request.TLS != nil {
-		secure = true
-	}
-
 	maxAge := int(services.UserSessionLifetime() / time.Second)
-
-	c.SetCookie("puffer_auth", session, maxAge, "/", "", secure, true)
-	c.SetCookie("puffer_auth_expires", "", maxAge, "/", "", secure, false)
+	setAuthCookies(c, session, maxAge)
 
 	c.JSON(http.StatusOK, data)
+}
+
+func authCookieSameSite() http.SameSite {
+	switch config.PanelWebCookiesSameSite.Value() {
+	case "None":
+		return http.SameSiteNoneMode
+	case "Lax":
+		return http.SameSiteLaxMode
+	default:
+		return http.SameSiteStrictMode
+	}
+}
+
+func setAuthCookies(c *gin.Context, session string, maxAge int) {
+	secure := c.Request.TLS != nil || config.PanelWebCookiesSecure.Value()
+	c.SetSameSite(authCookieSameSite())
+	c.SetCookie("puffer_auth", session, maxAge, "/", "", secure, true)
+	c.SetCookie("puffer_auth_expires", "", maxAge, "/", "", secure, false)
 }
 
 type LoginRequestData struct {
