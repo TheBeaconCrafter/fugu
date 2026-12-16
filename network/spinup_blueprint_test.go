@@ -134,7 +134,7 @@ func TestSpinUpBlueprintRefusals(t *testing.T) {
 
 	err := plan(network.BlueprintSpec{Software: paper}, []network.BlueprintFileView{{Path: "a.yml", Template: true, Content: ptr(`pw: {{ secret "db" }}`)}})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "cannot use secrets")
+	assert.Contains(t, err.Error(), `secret "db" is not set`)
 
 	err = plan(network.BlueprintSpec{Software: network.BlueprintSoftware{Type: "paper", Artifact: strings.Repeat("b", 64)}}, nil)
 	require.Error(t, err)
@@ -149,4 +149,40 @@ func TestSpinUpBlueprintRefusals(t *testing.T) {
 		r.BlueprintID = &id
 	}))
 	assert.ErrorIs(t, err, network.ErrBlueprintNotFound)
+}
+
+func TestSpinUpBlueprintSecretsStayOutOfThePlan(t *testing.T) {
+	f := newFakeNet(t)
+	const value = "s3cr3t-forwarding-value"
+	require.NoError(t, network.PutSecret(f.Env.DB, "velocity-forwarding-secret", value))
+	id := saveSpinBlueprint(t, f, network.BlueprintSpec{
+		Software: network.BlueprintSoftware{Type: "paper", Version: "1.21.4"},
+		Config: []network.ConfigFileSpec{{Path: "config/paper-global.yml", Patches: []network.Patch{
+			{Op: "set", Path: "proxies.velocity.enabled", Value: true},
+			{Op: "set", Path: "proxies.velocity.secret", Value: `{{ secret "velocity-forwarding-secret" }}`},
+		}}},
+	}, []network.BlueprintFileView{{Path: "plugins/Foo/db.yml", Template: true, Content: ptr("password: {{ secret \"velocity-forwarding-secret\" }}\nname: {{ .Server.Name }}\n")}})
+	req := spinReq(func(r *network.SpinUpRequest) {
+		r.Spec = nil
+		r.BlueprintID = &id
+		r.Register = new(bool)
+	})
+	plan, err := network.PlanFor(context.Background(), f.Env.Env, "spinup", req)
+	require.NoError(t, err)
+	raw, _ := json.Marshal(plan)
+	assert.NotContains(t, string(raw), value, "the plan never holds the secret")
+	assert.Contains(t, string(raw), "${fugu-secret:velocity-forwarding-secret}")
+
+	v := runNetJob(t, f, "spinup", req)
+	require.Equal(t, network.StatusSuccess, v.Status, "%+v", v.Steps)
+	for _, s := range v.Steps {
+		assert.NotContains(t, s.Log, value)
+	}
+	db, ok := f.Files.Get("new00001", "plugins/Foo/db.yml")
+	require.True(t, ok)
+	assert.Equal(t, "password: "+value+"\nname: mg-1\n", db)
+	global, ok := f.Files.Get("new00001", "config/paper-global.yml")
+	require.True(t, ok)
+	assert.Contains(t, global, "secret: "+value)
+	assert.Contains(t, global, "enabled: true")
 }
