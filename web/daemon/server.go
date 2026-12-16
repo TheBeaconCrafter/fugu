@@ -166,23 +166,30 @@ func doRestart(server *servers.Server, timeout time.Duration) error {
 	if err != nil {
 		return err
 	}
-	//server.RunningEnvironment.WaitForMainProcessFor(timeout)
 
-	done := false
-	time.AfterFunc(timeout, func() {
-		done = true
-	})
+	return startWhenStopped(server.IsIdle, server.Start, timeout, 100*time.Millisecond)
+}
 
-	//wait for the timeout to be done or the server to not be running
-	for !done && server.IsIdle() != nil {
-		time.Sleep(100 * time.Millisecond)
+// startWhenStopped waits until idle reports the server stopped, then starts
+// it. The process can be gone while its post-execution steps still hold the
+// run lock, so start can still answer ErrServerRunning: keep trying until it
+// starts or the timeout passes.
+//
+//Fugu: upstream started once and lost the restart to that race.
+func startWhenStopped(idle, start func() error, timeout, poll time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		if idle() == nil {
+			err := start()
+			if !errors.Is(err, pufferpanel.ErrServerRunning) {
+				return err
+			}
+		}
+		if time.Now().After(deadline) {
+			return pufferpanel.ErrServerRunning
+		}
+		time.Sleep(poll)
 	}
-
-	if done {
-		return pufferpanel.ErrServerRunning
-	}
-
-	return server.Start()
 }
 
 // @Summary Restart server

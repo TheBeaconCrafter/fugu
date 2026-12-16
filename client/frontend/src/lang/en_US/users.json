@@ -136,6 +136,8 @@
     "SidebarClassicHint": "The sidebar always shows the main navigation; server and account pages keep their tab bar.",
     "Appearance": "Appearance",
     "AppearanceDescription": "Theme, colours and how servers are shown.",
+    "ResetTheme": "Use panel theme",
+    "ThemeReset": "You now follow the panel theme",
     "ConsoleTitle": "Console",
     "ConsoleDescription": "How the server console looks in this panel.",
     "ConsoleFontSize": "Text size",

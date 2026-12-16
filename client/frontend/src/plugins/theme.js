@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { deriveColor } from '@/utils/theme'
 import { extract } from '@/utils/tar'
 import { themeOptions } from '@/utils/branding'
-import { resolveTheme, personalThemeSettings } from '@/utils/panelAppearance'
+import { resolveTheme, personalThemeSettings, hasPersonalTheme } from '@/utils/panelAppearance'
 
 import defaultStyles from '@/themes/default/theme.scss?inline'
 import defaultManifest from '@/themes/default/manifest.json'
@@ -150,6 +150,19 @@ const themeApi = {
       await userSettings.set('theme', newTheme)
       await userSettings.set('themeSettings', JSON.stringify(personalThemeSettings(stored)))
     }
+  },
+  // whether the user has a theme or settings of their own
+  hasPersonalTheme: () => hasPersonalTheme({
+    userTheme: userSettings.get('theme'),
+    userSettings: userSettings.get('themeSettings'),
+    defaultTheme: config.themes.active
+  }),
+  // drops the user's own theme and settings: they follow the panel theme
+  // again, including later changes an admin makes to it
+  resetToPanelTheme: async () => {
+    await userSettings.set('theme', '')
+    await userSettings.set('themeSettings', '{}')
+    await initTheme()
   },
   getThemeSettings: async (theme = activeTheme.value, useCurrent = true) => {
     let definition
