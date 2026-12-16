@@ -5,6 +5,9 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
 import UserStatusBadge from '@/components/user/UserStatusBadge.vue'
+import UserAvatar from '@/components/user/UserAvatar.vue'
+import AvatarCropper from '@/components/user/AvatarCropper.vue'
+import { checkUpload, dataUrlToBlob, pictureFileName } from '@/utils/avatar'
 import { formatDateTime, formatRelativeTime, formatCount } from '@/utils/format'
 
 // Account facts (narrow) next to the upstream details form (wide).
@@ -56,6 +59,54 @@ async function submit() {
   }
 }
 
+// Fugu: admins change or remove the user's picture (PUT/DELETE /api/users/:id/avatar)
+const fileInput = ref(null)
+const cropOpen = ref(false)
+const cropFile = ref(null)
+const pictureBusy = ref(false)
+const hasPicture = () => !!(props.user.avatar && props.user.avatar.source === 'upload')
+
+function pickPicture() {
+  if (fileInput.value) fileInput.value.click()
+}
+
+function onPictureFile(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  const problem = checkUpload(file)
+  if (problem) {
+    toast.error(t(problem === 'size' ? 'users.profile.PictureTooLarge' : 'users.profile.PictureWrongType'))
+    return
+  }
+  cropFile.value = file
+  cropOpen.value = true
+}
+
+async function onPictureCropped(dataUrl) {
+  const blob = dataUrlToBlob(dataUrl)
+  if (!blob) return
+  pictureBusy.value = true
+  try {
+    await api.user.uploadAvatar(props.user.id, blob, pictureFileName(blob.type))
+    toast.success(t('users.profile.PictureSaved'))
+    emit('changed')
+  } finally {
+    pictureBusy.value = false
+  }
+}
+
+async function removePicture() {
+  pictureBusy.value = true
+  try {
+    await api.user.deleteAvatar(props.user.id)
+    toast.success(t('users.profile.PictureRemoved'))
+    emit('changed')
+  } finally {
+    pictureBusy.value = false
+  }
+}
+
 function when(date) {
   return date ? formatDateTime(date, locale.value) : ''
 }
@@ -66,6 +117,14 @@ function when(date) {
     <section class="card">
       <div class="card-header">
         <h2 class="card-title" v-text="t('users.profile.Account')" />
+      </div>
+      <div class="user-picture">
+        <user-avatar :name="user.username" :email="user.email" :avatar="user.avatar" :size="48" />
+        <div v-if="canEdit" class="user-picture-actions">
+          <btn :disabled="pictureBusy" @click="pickPicture()"><icon name="camera" />{{ t('users.profile.ChangePicture') }}</btn>
+          <btn v-if="hasPicture()" variant="text" :disabled="pictureBusy" @click="removePicture()" v-text="t('users.profile.RemovePicture')" />
+          <input ref="fileInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp,image/gif" tabindex="-1" aria-hidden="true" @change="onPictureFile" />
+        </div>
       </div>
       <dl class="facts">
         <div class="fact">
@@ -149,5 +208,7 @@ function when(date) {
         </div>
       </form>
     </section>
+    <avatar-cropper v-if="canEdit" v-model="cropOpen" :file="cropFile" @done="onPictureCropped" />
   </div>
 </template>
+

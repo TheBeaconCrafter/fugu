@@ -118,3 +118,20 @@ export function checkUpload(file) {
   if (file.size > MAX_UPLOAD_BYTES) return 'size'
   return null
 }
+
+// A data URL ("data:image/png;base64,...") as a Blob, for uploading a
+// cropped picture to the API. null for anything else.
+export function dataUrlToBlob(dataUrl) {
+  const m = /^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+=*)$/i.exec(typeof dataUrl === 'string' ? dataUrl : '')
+  if (!m) return null
+  const bin = atob(m[2])
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: m[1].toLowerCase() })
+}
+
+// file name with the extension of a picture type, for the multipart upload
+export function pictureFileName(type) {
+  const ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type] || 'png'
+  return 'avatar.' + ext
+}

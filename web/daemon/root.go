@@ -27,6 +27,8 @@ func RegisterDaemonRoutes(e *gin.RouterGroup) {
 	e.GET("overview", middleware.ValidateJWT, getOverview)
 	e.Handle("OPTIONS", "overview", response.CreateOptions("GET"))
 
+	registerRestic(e)
+
 	RegisterServerRoutes(e)
 }
 
@@ -61,7 +63,7 @@ func getFeatures(c *gin.Context) {
 	if testDocker() {
 		features = append(features, "docker")
 	}
-	features = append(features, FeatureFuguBackups, FeatureFuguFileMove, FeatureFuguOverview)
+	features = append(features, FeatureFuguBackups, FeatureFuguFileMove, FeatureFuguOverview, FeatureFuguRestic)
 
 	if config.DockerDisallowHost.Value() {
 		envs = utils.Remove(envs, "host")

@@ -106,12 +106,9 @@ func TestNetworkAPI(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, res.Code)
 	})
 
-	t.Run("StubsAnswer501", func(t *testing.T) {
-		for _, path := range []string{"/api/restic/runs"} {
-			res := CallAPI("GET", path, nil, admin)
-			assert.Equal(t, http.StatusNotImplemented, res.Code, path)
-			assert.Contains(t, res.Body.String(), "ErrNetworkNotImplemented")
-		}
+	t.Run("ResticImplemented", func(t *testing.T) {
+		res := CallAPI("GET", "/api/restic/runs", nil, admin)
+		assert.Equal(t, http.StatusOK, res.Code)
 	})
 
 	t.Run("PlanValidation", func(t *testing.T) {

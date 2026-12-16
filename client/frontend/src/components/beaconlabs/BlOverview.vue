@@ -9,6 +9,7 @@ import BlHead from './BlHead.vue'
 import BlState from './BlState.vue'
 import BlTables from './BlTables.vue'
 import { useBeaconLabs } from './context'
+import { useLiveQueries } from './liveQueries'
 import { cachedName, resolveNames } from './names'
 import { formatDuration, formatHours, metricRows, stripAnsi } from '@/utils/beaconlabs'
 import { activityTotals, busiestHour, dayTicks, seriesValues } from '@/utils/beaconlabsInsights'
@@ -146,25 +147,8 @@ const topRows = computed(() => {
   return (activity.value.topPlaytime || []).map(p => ({ uuid: p.uuid, name: p.name || cachedName(p.uuid), ms: p.playtimeMs, sub: t('beaconlabs.activity.SessionCount', { n: p.sessions }, p.sessions) }))
 })
 
-// live console queries
-const queries = ref([])
-const query = ref('players')
-const live = ref(null)
-const liveError = ref(null)
-const liveRunning = ref(false)
-async function runLive(name = query.value) {
-  query.value = name
-  liveRunning.value = true
-  liveError.value = null
-  try {
-    live.value = await bl.fetch('/live/' + encodeURIComponent(name), { waitMs: 1000 }, { proxy: true })
-  } catch (e) {
-    live.value = null
-    liveError.value = e
-  } finally {
-    liveRunning.value = false
-  }
-}
+// live console queries: only run when asked (each one is a proxy console command)
+const { queries, query, live, liveError, liveRunning, load: loadQueries, run: runLive } = useLiveQueries(bl)
 
 // toggles and quick actions
 const dialog = ref({ open: false, action: '', preset: {} })
@@ -183,12 +167,8 @@ onMounted(async () => {
   loadReports()
   loadTop()
   loadActivity()
-  try {
-    queries.value = (await bl.fetch('/live')) || []
-  } catch {
-    queries.value = []
-  }
-  if (queries.value.length) runLive(queries.value.some(q => q.name === 'players') ? 'players' : queries.value[0].name)
+  // lists the queries only; running one sends a console command, so that waits for a click
+  loadQueries()
 })
 </script>
 
@@ -322,7 +302,11 @@ onMounted(async () => {
           <p v-else class="bl-live-empty text-muted" v-text="t('beaconlabs.overview.NoAnswer')" />
           <p class="bl-live-meta"><span v-text="t('beaconlabs.overview.Ran')" /> <code v-text="live.command" /></p>
         </template>
-        <div v-else class="bl-live-output bl-console is-placeholder" aria-busy="true" />
+        <div v-else-if="liveRunning" class="bl-live-output bl-console is-placeholder" aria-busy="true" />
+        <div v-else-if="queries.length" class="bl-live-idle">
+          <p class="text-muted" v-text="t('beaconlabs.overview.LiveIdle')" />
+          <btn @click="runLive()"><icon name="reload" />{{ t('beaconlabs.overview.LiveLoad', { query: t('beaconlabs.live.' + query) }) }}</btn>
+        </div>
       </section>
 
       <!-- reports waiting for staff -->

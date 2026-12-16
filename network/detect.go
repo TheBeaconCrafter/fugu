@@ -6,12 +6,17 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"cel.dev/cel-go/cel"
+	"cel.dev/cel-go/common/types"
+	"cel.dev/cel-go/common/types/ref"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/conditions"
 	"github.com/spf13/cast"
 )
 
@@ -46,41 +51,124 @@ var (
 	}
 )
 
-// CommandStrings returns the run command lines of a definition (string or list of commands).
-func CommandStrings(def *pufferpanel.Server) []string {
+// commandLine is one run command of a definition and its condition ("" when unconditional).
+type commandLine struct {
+	If   string
+	Line string
+}
+
+func commandLines(def *pufferpanel.Server) []commandLine {
 	if def == nil {
 		return nil
 	}
 	switch c := def.Execution.Command.(type) {
 	case string:
-		return []string{c}
+		return []commandLine{{Line: c}}
 	case []string:
-		return c
+		out := make([]commandLine, 0, len(c))
+		for _, l := range c {
+			out = append(out, commandLine{Line: l})
+		}
+		return out
 	case []any:
-		var out []string
+		var out []commandLine
 		for _, x := range c {
 			switch v := x.(type) {
 			case string:
-				out = append(out, v)
+				out = append(out, commandLine{Line: v})
 			case map[string]any:
-				out = append(out, cast.ToString(v["command"]))
+				out = append(out, commandLine{If: cast.ToString(v["if"]), Line: cast.ToString(v["command"])})
 			}
 		}
 		return out
 	case []pufferpanel.Command:
-		var out []string
+		out := make([]commandLine, 0, len(c))
 		for _, x := range c {
-			out = append(out, x.Command)
+			out = append(out, commandLine{If: x.If, Line: x.Command})
 		}
 		return out
 	}
 	return nil
 }
 
-// ParseCommand reads the jar (and Forge library version) from a definition's run command.
+// CommandStrings returns every run command line of a definition (string or list of commands), ignoring
+// their conditions.
+func CommandStrings(def *pufferpanel.Server) []string {
+	var out []string
+	for _, l := range commandLines(def) {
+		out = append(out, l.Line)
+	}
+	return out
+}
+
+// ActiveCommand returns the run command the daemon would start: the first line whose condition holds, the
+// way servers.Server.RunCondition evaluates it (variables, env, os, arch, file_exists). exists answers
+// file_exists for paths relative to the server root. It returns "" when no line applies.
+func ActiveCommand(def *pufferpanel.Server, exists func(path string) bool) string {
+	lines := commandLines(def)
+	if len(lines) == 0 {
+		return ""
+	}
+	data := map[string]interface{}{
+		conditions.VariableEnv:  def.Environment.Type,
+		conditions.VariableOs:   "linux",
+		conditions.VariableArch: runtime.GOARCH,
+	}
+	if data[conditions.VariableEnv] == "" || data[conditions.VariableEnv] == "standard" || data[conditions.VariableEnv] == "tty" {
+		data[conditions.VariableEnv] = "host"
+	}
+	for k, v := range def.Variables {
+		data[k] = v.Value
+	}
+	fns := []cel.EnvOption{
+		cel.Function("file_exists", cel.Overload("file_exists_string_bool", []*cel.Type{cel.StringType}, cel.BoolType,
+			cel.UnaryBinding(func(v ref.Val) ref.Val {
+				p, _ := v.Value().(string)
+				return types.Bool(exists != nil && exists(p))
+			}))),
+		cel.Function("in_path", cel.Overload("in_path_string_bool", []*cel.Type{cel.StringType}, cel.BoolType,
+			cel.UnaryBinding(func(ref.Val) ref.Val { return types.Bool(true) }))),
+		cel.Function("is_server_running", cel.Overload("is_server_running_bool", []*cel.Type{}, cel.BoolType,
+			cel.FunctionBinding(func(...ref.Val) ref.Val { return types.Bool(false) }))),
+	}
+	for _, l := range lines {
+		if strings.TrimSpace(l.If) == "" {
+			return l.Line
+		}
+		if ok, err := conditions.ResolveIf(l.If, data, fns); err == nil && ok {
+			return l.Line
+		}
+	}
+	return ""
+}
+
+// ParseCommand reads the jar (and Forge library version) from a definition's run command. Without a file
+// check every line is considered; Detect uses ParseActiveCommand.
 func ParseCommand(def *pufferpanel.Server) CommandInfo {
+	return parseCommandLines(def, CommandStrings(def))
+}
+
+// ParseActiveCommand is ParseCommand for the line ActiveCommand picks. Definitions with conditional commands
+// where no line applies give an empty CommandInfo.
+func ParseActiveCommand(def *pufferpanel.Server, exists func(path string) bool) CommandInfo {
+	lines := commandLines(def)
+	conditional := false
+	for _, l := range lines {
+		conditional = conditional || strings.TrimSpace(l.If) != ""
+	}
+	if !conditional {
+		return ParseCommand(def)
+	}
+	active := ActiveCommand(def, exists)
+	if active == "" {
+		return CommandInfo{}
+	}
+	return parseCommandLines(def, []string{active})
+}
+
+func parseCommandLines(def *pufferpanel.Server, lines []string) CommandInfo {
 	var info CommandInfo
-	for _, line := range CommandStrings(def) {
+	for _, line := range lines {
 		if m := reForgeLib.FindStringSubmatch(line); m != nil && info.Software == "" {
 			info.Software = SoftwareForge
 			if strings.HasPrefix(m[1], "neoforged/neoforge") {
@@ -339,7 +427,15 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 	jarStrong := false
 
 	// 1. the run command
-	cmd := ParseCommand(def)
+	exists := func(p string) bool {
+		p = strings.TrimPrefix(path.Clean("/"+p), "/")
+		if !strings.Contains(p, "/") {
+			return has(p)
+		}
+		_, err := env.Files.Stat(ctx, serverID, p)
+		return err == nil
+	}
+	cmd := ParseActiveCommand(def, exists)
 	d.Jar = cmd.Jar
 	if cmd.Software != "" {
 		setSoftware(cmd.Software, "command:@libraries")
@@ -350,6 +446,11 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 			setVersion(cmd.Version, "", "command:@libraries")
 		}
 		jarStrong = true
+	}
+	// a command whose jar is missing (the template's unconditional fallback) says nothing: try run.sh
+	if d.Jar != "" && cmd.Software == "" && !exists(d.Jar) && has("run.sh") {
+		d.Sources = append(d.Sources, "command jar missing: "+d.Jar)
+		d.Jar = ""
 	}
 	if d.Jar == "" && cmd.Software == "" && has("run.sh") {
 		if data, err := env.Files.ReadFile(ctx, serverID, "run.sh", 64*1024); err == nil {

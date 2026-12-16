@@ -72,6 +72,19 @@ Notifications:
 - When `panel.appearance.allowUserAvatars` is off, uploads fail with 403
   `ErrAvatarsDisabled`, serving returns 404 and every profile reports Gravatar.
 
+- Admin change: `POST` or `PUT /api/users/{id}/avatar` (same multipart
+  field, validation and processing as the own upload) replaces the stored
+  picture and clears a picture or choice set in the web UI
+  (`fugu.avatar`, `fugu.avatarSource`), so the new one shows everywhere.
+  `DELETE /api/users/{id}/avatar` removes the stored and the web UI picture
+  (the user falls back to Gravatar; an `initials` choice is kept). Both need
+  `users.info.edit`, answer `AvatarInfo`
+  (`{ "source": "upload", "url": "/api/users/3/avatar?v=…", "gravatarUrl": "…" }`),
+  404 for an unknown user, 403 `ErrAvatarsDisabled` when pictures are off and
+  403 when a non-admin targets an admin, and are written to the audit log
+  (`user.avatar.change`, `user.avatar.remove`). The admin user editor's
+  Profile tab has Change (with the cropper) and Remove buttons.
+
 Fallback order for the UI: `avatar.url` (upload or Gravatar), then
 `avatar.gravatarUrl` if the image fails, then `initials` on a coloured circle.
 
@@ -109,6 +122,8 @@ by its magic bytes and re-encoded like an upload) or step 3. It is on
 | `DELETE /api/self/avatar` | `self.edit` | Remove the picture, returns `AvatarInfo` |
 | `GET /api/users/{id}/profile` | `users.info.view` | Admin read of another user's profile |
 | `GET /api/users/{id}/avatar` | `login` | The uploaded picture (binary) |
+| `POST`/`PUT /api/users/{id}/avatar` | `users.info.edit` | Admin: replace the user's picture, returns `AvatarInfo` |
+| `DELETE /api/users/{id}/avatar` | `users.info.edit` | Admin: remove the user's picture, returns `AvatarInfo` |
 
 `UserProfile` (response of the profile routes):
 

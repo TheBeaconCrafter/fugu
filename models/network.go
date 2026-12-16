@@ -175,11 +175,33 @@ type ResticProfile struct {
 	RawTags               string `gorm:"column:tags;not null;size:4096;default:'[]'" json:"-"`
 	Host                  string `gorm:"column:host;not null;size:200;default:''" json:"host"`
 
+	// Fugu 0.2 columns added by fugu-restic-20261216-profile-columns.
+
+	// RawAllowedRoots are folders outside the node's servers folder that paths may be in (JSON list).
+	RawAllowedRoots string `gorm:"column:allowed_roots;not null;size:65536;default:'[]'" json:"-"`
+	// RawFlags are extra restic backup flags from an allowlist (JSON list).
+	RawFlags string `gorm:"column:flags;not null;size:1024;default:'[]'" json:"-"`
+	// Schedule is a cron expression (5 fields or @daily); empty means manual runs only.
+	Schedule  string     `gorm:"column:schedule;not null;size:128;default:''" json:"schedule"`
+	Timezone  string     `gorm:"column:timezone;not null;size:64;default:''" json:"timezone"`
+	NextRunAt *time.Time `gorm:"column:next_run_at" json:"nextRunAt,omitempty"`
+	// Keep* are restic forget's retention (all 0: no forget/prune).
+	KeepLast    int `gorm:"column:keep_last;not null;default:0" json:"keepLast"`
+	KeepDaily   int `gorm:"column:keep_daily;not null;default:0" json:"keepDaily"`
+	KeepWeekly  int `gorm:"column:keep_weekly;not null;default:0" json:"keepWeekly"`
+	KeepMonthly int `gorm:"column:keep_monthly;not null;default:0" json:"keepMonthly"`
+	// InitRepo runs restic init when the repository does not exist yet.
+	InitRepo bool `gorm:"column:init_repo;not null;default:false" json:"initRepo"`
+
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (ResticProfile) TableName() string { return "restic_profiles" }
+
+// ResticProfileColumns are the fields added after the restic tables were created, in order.
+var ResticProfileColumns = []string{"RawAllowedRoots", "RawFlags", "Schedule", "Timezone", "NextRunAt", "KeepLast",
+	"KeepDaily", "KeepWeekly", "KeepMonthly", "InitRepo"}
 
 // ResticRun is one restic run of a profile, as last reported by the node.
 type ResticRun struct {
@@ -193,9 +215,23 @@ type ResticRun struct {
 	CreatedBy   uint       `gorm:"column:created_by;not null;default:0" json:"createdBy"`
 	StartedAt   time.Time  `gorm:"column:started_at" json:"startedAt"`
 	FinishedAt  *time.Time `gorm:"column:finished_at" json:"finishedAt,omitempty"`
+
+	// Fugu 0.2 columns added by fugu-restic-20261216-profile-columns.
+
+	// Trigger is manual, schedule or job.
+	Trigger    string `gorm:"column:run_trigger;not null;size:20;default:''" json:"trigger"`
+	SnapshotID string `gorm:"column:snapshot_id;not null;size:64;default:''" json:"snapshotId"`
+	BytesAdded int64  `gorm:"column:bytes_added;not null;default:0" json:"bytesAdded"`
+	DurationMs int64  `gorm:"column:duration_ms;not null;default:0" json:"durationMs"`
+	Log        string `gorm:"column:log;not null;size:65536;default:''" json:"-"`
+	// NetworkJobID is the network job that started the run (action restic-backup).
+	NetworkJobID *uint `gorm:"column:network_job_id" json:"networkJobId,omitempty"`
 }
 
 func (ResticRun) TableName() string { return "restic_runs" }
+
+// ResticRunColumns are the fields added after the restic tables were created, in order.
+var ResticRunColumns = []string{"Trigger", "SnapshotID", "BytesAdded", "DurationMs", "Log", "NetworkJobID"}
 
 // NetworkModels returns the tables of the network screen and restic backups, in creation order.
 func NetworkModels() []interface{} {

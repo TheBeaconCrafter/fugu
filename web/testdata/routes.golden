@@ -28,6 +28,7 @@ DELETE /api/servers/:serverId/user/:email web.RegisterRoutes.func1 > web/api.Reg
 DELETE /api/templates/0/:name web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.local.edit) > audit.OnSuccess.func1 > web/api.deleteTemplate
 DELETE /api/templates/:repo web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.repo.delete) > audit.OnSuccess.func1 > web/api.deleteRepo
 DELETE /api/users/:id web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.deleteUser
+DELETE /api/users/:id/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.deleteUserAvatar
 DELETE /api/users/:id/clients/:clientId web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.sessions.edit) > web/api.revokeUserClient
 DELETE /api/users/:id/roles/:roleId web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.perms.edit) > web/api.removeUserRole
 DELETE /api/users/:id/sessions web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.sessions.edit) > web/api.revokeUserSessions
@@ -180,6 +181,9 @@ GET /css/*filepath web.RegisterRoutes.func1 > web.(*staticHandler).serve-fm
 GET /daemon web.RegisterRoutes.func1 > web/daemon.getStatusGET
 GET /daemon/features web.RegisterRoutes.func1 > web/daemon.getFeatures
 GET /daemon/overview web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.getOverview
+GET /daemon/restic/capabilities web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.getResticCapabilities
+GET /daemon/restic/runs web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.listResticRuns
+GET /daemon/restic/runs/:id web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.getResticRun
 GET /daemon/server/:serverId/backup/download web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.downloadBackup
 GET /daemon/server/:serverId/backup/status web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.getBackupStatus
 GET /daemon/server/:serverId/console web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.getLogs
@@ -323,6 +327,7 @@ OPTIONS /api/restic/profiles/:id web.RegisterRoutes.func1 > web/api.RegisterRout
 OPTIONS /api/restic/profiles/:id/run web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(POST,OPTIONS)
 OPTIONS /api/restic/runs web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
 OPTIONS /api/restic/runs/:id web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
+OPTIONS /api/restic/runs/:id/cancel web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(POST,OPTIONS)
 OPTIONS /api/roles web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /api/roles/:roleId web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,PUT,DELETE,OPTIONS)
 OPTIONS /api/scopes web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
@@ -391,7 +396,7 @@ OPTIONS /api/userSettings web.RegisterRoutes.func1 > web/api.RegisterRoutes.func
 OPTIONS /api/users web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /api/users/:id web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,DELETE,OPTIONS)
 OPTIONS /api/users/:id/2fa/reset web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(POST,OPTIONS)
-OPTIONS /api/users/:id/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
+OPTIONS /api/users/:id/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,POST,PUT,DELETE,OPTIONS)
 OPTIONS /api/users/:id/clients web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
 OPTIONS /api/users/:id/clients/:clientId web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(DELETE,OPTIONS)
 OPTIONS /api/users/:id/details web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > CreateOptions(GET,OPTIONS)
@@ -411,6 +416,10 @@ OPTIONS /api/users/details web.RegisterRoutes.func1 > web/api.RegisterRoutes.fun
 OPTIONS /daemon web.RegisterRoutes.func1 > CreateOptions(GET,HEAD,OPTIONS)
 OPTIONS /daemon/features web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
 OPTIONS /daemon/overview web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
+OPTIONS /daemon/restic/capabilities web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
+OPTIONS /daemon/restic/runs web.RegisterRoutes.func1 > CreateOptions(GET,POST,OPTIONS)
+OPTIONS /daemon/restic/runs/:id web.RegisterRoutes.func1 > CreateOptions(GET,OPTIONS)
+OPTIONS /daemon/restic/runs/:id/cancel web.RegisterRoutes.func1 > CreateOptions(POST,OPTIONS)
 OPTIONS /daemon/server/:serverId web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(PUT,DELETE,GET,OPTIONS)
 OPTIONS /daemon/server/:serverId/console web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(GET,POST,OPTIONS)
 OPTIONS /daemon/server/:serverId/data web.RegisterRoutes.func1 > middleware.ValidateJWT > CreateOptions(GET,POST,PUT,OPTIONS)
@@ -461,6 +470,7 @@ POST /api/nodes web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middle
 POST /api/restic/import-script web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(backups.restic) > web/api.resticImportScript
 POST /api/restic/profiles web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(backups.restic) > web/api.resticCreateProfile
 POST /api/restic/profiles/:id/run web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(backups.restic) > web/api.resticRunProfile
+POST /api/restic/runs/:id/cancel web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(backups.restic) > web/api.resticCancelRun
 POST /api/roles web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.roles.edit) > web/api.createRole
 POST /api/self/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(self.edit) > web/api.uploadSelfAvatar
 POST /api/self/oauth2 web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(self.clients) > audit.OnSuccess.func1 > web/api.createPersonalOAuth2Client
@@ -492,6 +502,7 @@ POST /api/templates web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > mi
 POST /api/users web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.createUser
 POST /api/users/:id web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.updateUser
 POST /api/users/:id/2fa/reset web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.security.edit) > web/api.resetUserTwoFactor
+POST /api/users/:id/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.uploadUserAvatar
 POST /api/users/:id/invite web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.security.edit) > web/api.sendUserInvite
 POST /api/users/:id/password-reset web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.security.edit) > web/api.sendUserPasswordReset
 POST /api/users/bulk web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.view) > web/api.bulkUsers
@@ -503,6 +514,8 @@ POST /auth/password-reset web.RegisterRoutes.func1 > web/auth.RegisterRoutes.fun
 POST /auth/password-reset/check web.RegisterRoutes.func1 > web/auth.RegisterRoutes.func1 > middleware.NeedsDatabase > web/auth.PasswordResetCheck
 POST /auth/reauth web.RegisterRoutes.func1 > web/auth.RegisterRoutes.func1 > middleware.AuthMiddleware > middleware.NeedsDatabase > web/auth.Reauth
 POST /auth/register web.RegisterRoutes.func1 > web/auth.RegisterRoutes.func1 > middleware.LoginRateLimit > middleware.NeedsDatabase > web/auth.RegisterPost
+POST /daemon/restic/runs web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.startResticRun
+POST /daemon/restic/runs/:id/cancel web.RegisterRoutes.func1 > middleware.ValidateJWT > web/daemon.cancelResticRun
 POST /daemon/server/:serverId/archive/*filename web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.archive
 POST /daemon/server/:serverId/backup/create web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.createBackup
 POST /daemon/server/:serverId/backup/restore web.RegisterRoutes.func1 > middleware.ValidateJWT > middleware.ResolveServerNode > web/daemon.restoreBackup
@@ -551,6 +564,7 @@ PUT /api/servers/:serverId/user/:email web.RegisterRoutes.func1 > web/api.Regist
 PUT /api/settings/:key web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(settings.edit) > web/api.setSetting
 PUT /api/templates/0/:name web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(templates.local.edit) > audit.OnSuccess.func1 > web/api.putTemplate
 PUT /api/userSettings/:key web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(login) > web/api.setUserSetting
+PUT /api/users/:id/avatar web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.info.edit) > web/api.uploadUserAvatar
 PUT /api/users/:id/password-reset-required web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.security.edit) > web/api.setUserPasswordResetRequired
 PUT /api/users/:id/perms web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.perms.edit) > web/api.setUserPerms
 PUT /api/users/:id/roles web.RegisterRoutes.func1 > web/api.RegisterRoutes.func1 > middleware.ResponseAndRecover > middleware.NeedsDatabase > middleware.AuthMiddleware > middleware.AddVersionHeader > RequiresPermission(users.perms.edit) > web/api.applyUserRoles

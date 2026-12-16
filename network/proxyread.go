@@ -1,6 +1,7 @@
 package network
 
 import (
+	"github.com/pufferpanel/pufferpanel/v3/beaconlabs"
 	"context"
 	"fmt"
 	"net"
@@ -12,7 +13,6 @@ import (
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/spf13/cast"
-	"go.yaml.in/yaml/v3"
 )
 
 // ProxyConfig is a proxy's server list as its config file has it.
@@ -71,7 +71,7 @@ func ParseBungeeConfig(data []byte) (*ProxyConfig, error) {
 		} `yaml:"listeners"`
 		IPForward bool `yaml:"ip_forward"`
 	}
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := beaconlabs.DecodeYAML(data, &raw); err != nil {
 		return nil, fmt.Errorf("config.yml: %w", err)
 	}
 	cfg := &ProxyConfig{Try: []string{}, ForcedHosts: map[string][]string{}}
@@ -172,7 +172,7 @@ func findKey(node map[string]any, key string) (any, bool) {
 // ParseBeaconLabsConfig reads config.yml (keys may sit in sections, e.g. redis.proxy-id).
 func ParseBeaconLabsConfig(data []byte) (*BeaconLabsConfig, error) {
 	var raw map[string]any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := beaconlabs.DecodeYAML(data, &raw); err != nil {
 		return nil, fmt.Errorf("beaconlabsvelocity config.yml: %w", err)
 	}
 	str := func(key string) string {
@@ -186,7 +186,7 @@ func ParseBeaconLabsConfig(data []byte) (*BeaconLabsConfig, error) {
 // ParseBeaconLabsGuard reads servers.yml.
 func ParseBeaconLabsGuard(data []byte) (*BeaconLabsGuard, error) {
 	var raw map[string]any
-	if err := yaml.Unmarshal(data, &raw); err != nil {
+	if err := beaconlabs.DecodeYAML(data, &raw); err != nil {
 		return nil, fmt.Errorf("beaconlabsvelocity servers.yml: %w", err)
 	}
 	g := &BeaconLabsGuard{DefaultAction: "ALLOW", AlwaysAllowed: []string{}, Permissions: map[string]string{}}
