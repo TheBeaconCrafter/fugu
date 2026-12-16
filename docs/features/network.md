@@ -310,6 +310,16 @@ API:
   list the server's version are warned about. New files are named
   `<Name>-<version>.jar` in `plugins/` (or `mods/`, or the installed jar's
   folder). A plugin whose jar disappeared after the plan fails its step.
+- `plugin-upgrade` and `plugin-install` without `source` (or with
+  `source.type` `""` or `auto`, optionally with `source.version`) pick the
+  source **per server**, as in "Plugin updates and sources": the remembered
+  mapping, then the built-in registry variant for the server's software
+  (LuckPerms' Bukkit jar on Paper, its Velocity jar on Velocity, …).
+  `plugin` may be the descriptor id (`luckperms`), the plugin name
+  (`LuckPerms`) or the registry key. Servers without a known source, or
+  whose resolved jar has a different descriptor id, are skipped with a note
+  and a plan warning.
+- `plugin-update`: see "Plugin updates and sources".
 - `restart`: `none` (default; the plan says the running server's files are
   replaced and the change applies on its next restart), `restart`, or
   `when-empty` (polls the query until 0 players, at most
@@ -429,6 +439,39 @@ Unknown node: `404 ErrNetworkNodeNotFound`.
   "temporary": { "minutes": 120, "until": null, "teardownWhenEmptyMinutes": 15 }
 }
 ```
+
+Two more optional fields (Fugu 0.2.x):
+
+```jsonc
+{
+  "inputs": { "paperVersion": "1.21.4", "difficulty": "hard", "pvp": false },  // values for the blueprint's spec.inputs
+  "variables": { "greeting": "Welcome!" }                                      // free-form {{ .Vars.<name> }} values
+}
+```
+
+- `inputs` needs `blueprintId`; inputs without a blueprint are a `400`.
+  Each value is checked against the blueprint's declaration (see "Blueprint
+  inputs"): an unknown name, a missing required input, a value of the wrong
+  type, a number outside `min`/`max` or a select value that is not one of
+  the options is a `400` (`ErrInvalidRequest`, message such as
+  `unknown inputs: foo` or `input difficulty "brutal" is not one of peaceful, easy, normal, hard`).
+  Missing inputs take their default.
+- `variables` (`{ name: string }`) are added to the blueprint's `vars` and
+  win over them; they are available as `{{ .Vars.<name> }}` in config
+  patches and template files. Names match `^[A-Za-z][A-Za-z0-9_]{0,63}$`;
+  at most 50 variables, 4 KB per value and 32 KB together; values must be
+  UTF-8 text without NUL and without `${fugu-secret:`. Values are inserted
+  as text and **never rendered as templates**, so `{{ secret "x" }}` in a
+  value stays literal text.
+- The plan's create step shows the resolved values as extra changes:
+  kind `inputs` with summary `inputs: difficulty=hard, paperVersion=1.21.4, pvp=false (default), …`
+  (`(default)` marks values the request did not give) and kind `variables`
+  with `variables: greeting` (names only).
+- The job stores the request's `inputs` and `variables` on the network
+  member (`network_members.spin_up_args`, new column). Member views
+  (`GET /`, `GET /members/:serverId`) return them as the optional field
+  `spinUp: { inputs?: {…}, variables?: {…} }`, so the UI can prefill a
+  re-spin and auto-update renders templated plugin versions with them.
 
 `POST /servers` takes the same body plus `planHash` and `summary` and answers
 `202` with the job. The plan (`Sequential`) has these steps:
@@ -668,6 +711,41 @@ verified, then are written to servers through the daemon file API. An uploaded
 jar is inspected (plugin descriptor, or server software by manifest) so the UI
 can say what it is.
 
+**GitHub releases** (`source: github`, `id: owner/repo`):
+
+- The version is the release tag without a leading `v` (`v1.4.0` → `1.4.0`);
+  `version: "1.4.0"` matches the tag `1.4.0` or `v1.4.0`. Releases are
+  ordered by publish date, newest first.
+- `asset` is a regular expression (Go syntax) matched against the asset
+  file names, e.g. `^BeaconLabsCore-.*\.jar$`. Without it the first `.jar`
+  asset is used. The first matching asset is downloaded.
+- Prereleases (and drafts) are skipped for `latest` and auto-update unless
+  the plugin, mapping or registry entry sets `prerelease: true`; a pinned
+  `version` may name a prerelease tag.
+- Minecraft compatibility: GitHub releases carry no Minecraft or platform
+  metadata, so a GitHub release counts as compatible with every Minecraft
+  version (`gameVersions` is empty). The platform comes from the asset
+  pattern (`Bukkit\.jar$` vs `Fabric\.jar$`) and from the registry
+  variant. Auto-update and `plugin-update` still never cross a major
+  version without `allowMajor`, which is the main guard for GitHub plugins.
+  Modrinth and Hangar releases are filtered by their listed game versions.
+- Rate limits: without a token GitHub allows 60 API requests an hour per IP.
+  Set `panel.network.githubToken` (config key, default empty, also
+  `PUFFER_PANEL_NETWORK_GITHUBTOKEN` / `FUGU_PANEL_NETWORK_GITHUBTOKEN`, a
+  secret settings entry under the network group) to a token without any
+  scopes (public repositories) to get 5000 an hour. It is sent as
+  `Authorization: Bearer …` to `api.github.com` only.
+
+**Catalog HTTP cache** (all providers): answers are cached for 10 minutes
+per URL. After that the panel revalidates with `If-None-Match` (ETag);
+a `304` renews the entry without counting against GitHub's limit. When a host
+answers `429`, or `403` with `X-RateLimit-Remaining: 0` or `Retry-After`,
+the panel stops calling that host until `Retry-After` seconds, else
+`X-RateLimit-Reset`, else one minute have passed, and serves the stale cached
+answer meanwhile. Without a cached answer the call fails with
+`ErrNetworkCatalogRateLimited` (HTTP `429` on the catalog and plugin routes;
+the message suggests setting `panel.network.githubToken`).
+
 Software upgrade step per server: if running and policy is `restart`, announce
 in console, stop and wait; move the current jar to
 `.fugu/previous/<jar>.<timestamp>`; write the new jar under the jar name the
@@ -862,6 +940,80 @@ writes files and patches replaces the placeholder with the real value just
 before writing, so secret values never show up in plans, job logs or job
 records.
 
+### Blueprint inputs
+
+A blueprint can declare inputs that spin-up asks for (Fugu 0.2.x, optional
+field `spec.inputs`):
+
+```jsonc
+{
+  "spec": {
+    "software": { "type": "paper", "version": "{{ .Inputs.paperVersion }}" },
+    "inputs": [
+      { "name": "paperVersion", "label": "Paper version", "type": "version", "default": "latest",
+        "versionOf": "software" },
+      { "name": "coreVersion", "label": "BeaconLabsCore version", "type": "version", "default": "latest",
+        "versionOf": "plugin:github:TheBeaconCrafter/BeaconLabsCore" },
+      { "name": "difficulty", "type": "select", "options": ["peaceful", "easy", "normal", "hard"], "default": "easy" },
+      { "name": "pvp", "type": "bool", "default": true },
+      { "name": "viewDistance", "type": "number", "default": 10, "min": 2, "max": 32 },
+      { "name": "motd", "type": "string", "required": true, "description": "Shown in the server list" }
+    ],
+    "plugins": [
+      { "source": "github", "id": "TheBeaconCrafter/BeaconLabsCore", "asset": "^BeaconLabsCore-.*\\.jar$",
+        "version": "{{ .Inputs.coreVersion }}", "autoUpdate": true }
+    ],
+    "config": [ { "path": "server.properties", "patches": [
+      { "op": "set", "path": "difficulty", "value": "{{ .Inputs.difficulty }}" },
+      { "op": "set", "path": "pvp", "value": "{{ .Inputs.pvp }}" } ] } ]
+  }
+}
+```
+
+`BlueprintInput` fields:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `name` | string, required | `^[A-Za-z][A-Za-z0-9_]{0,63}$`, unique; used as `{{ .Inputs.<name> }}` and as the key in the spin-up `inputs` |
+| `label` | string | UI label (≤ 200 chars) |
+| `type` | `string` \| `version` \| `select` \| `bool` \| `number` | value type |
+| `default` | string, bool or number | value when the request leaves it out; checked like a request value |
+| `options` | string[] | `select` only, 1–200 options of 1–200 chars |
+| `required` | bool | the request must give it (a `string` must not be empty) unless there is a default |
+| `description` | string | help text (≤ 1000 chars) |
+| `min`, `max` | number | `number` only |
+| `versionOf` | string | UI hint for version pickers: `software` (the blueprint's software type) or `plugin:<source>:<id>`; the backend ignores it |
+
+Values: `string` and `select` are strings (≤ 4 KB, UTF-8, no NUL, no
+`${fugu-secret:`); `version` is `latest` (also for an empty value) or
+`^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$` without `..`; `bool` is `true`/`false`
+(also as the strings `"true"`/`"false"`); `number` is a JSON number (or a
+numeric string) within `min`/`max`, rendered without a trailing `.0`.
+Without a default and not required: `version` → `latest`, `bool` → `false`,
+`number` → `0`, `select` → the first option, `string` → `""`. At most 50 inputs.
+
+Where inputs (and `.Vars`) can be used: `software.version`,
+`software.build`, plugin `version` (catalog sources only: `modrinth`,
+`hangar`, `github`, `auto`), config patch values and template files
+(`"template": true`). Inputs are values, not templates: a value containing
+`{{ … }}` is inserted literally. Saving a blueprint checks that the
+templates parse; spin-up checks that the rendered plugin version is
+`latest`, empty or a version. A plugin whose version is a template counts
+as tracked for auto-update only while its rendered value is empty or
+`latest` for that server (rendered with the inputs stored on the member;
+servers without stored inputs use the defaults).
+
+`GET /blueprints`, `GET /blueprints/:id` and `GET /blueprint-templates`
+return `spec.inputs` as declared.
+
+**Plugin source `auto`** (`{ "source": "auto", "id": "luckperms" }`): `id`
+is a registry key (see "Plugin updates and sources"); spin-up and
+auto-update pick the remembered mapping or the registry variant for the
+server's software. `id` must match `^[a-z0-9][a-z0-9_.-]{0,99}$`.
+
+**`prerelease`** (bool, catalog sources only): allow prerelease releases for
+`latest` and auto-update of this plugin.
+
 ### Built-in blueprint templates
 
 Fugu ships ready-made blueprints that can be copied into the database. They
@@ -904,6 +1056,23 @@ distance 10, `config/paper-global.yml` `proxies.velocity` enabled with
 `settings.update-folder: update` (so auto-updates can be staged while the
 server runs). Set the secret to the proxy's `forwarding.secret` content with
 `PUT /api/network/secrets/velocity-forwarding-secret` before spinning up.
+
+Its inputs: `paperVersion` (version, default `latest`), `difficulty`
+(select peaceful/easy/normal/hard, default `easy`), `gamemode` (select
+survival/creative/adventure/spectator, default `survival`), `pvp` (bool,
+default `true`), `viewDistance` and `simulationDistance` (number 2–32,
+default 10), used in `server.properties`.
+
+`beaconlabs-paper-backend` (default name `beaconlabs-backend`) is the same
+Paper backend for a BeaconLabsVelocity network: the inputs above plus
+`beaconlabsCoreVersion` and `beaconlabsVelocityLinkVersion` (version,
+default `latest`), and the plugins LuckPerms, PlaceholderAPI and TAB-Bridge
+(`source: auto`) and `TheBeaconCrafter/BeaconLabsCore` /
+`TheBeaconCrafter/BeaconLabsVelocityLink` from GitHub releases (assets
+`^BeaconLabsCore-.*\.jar$`, `^BeaconLabsVelocityLink-.*\.jar$`, version
+`{{ .Inputs.beaconlabs…Version }}`, `autoUpdate: true`). Note: `latest` is
+the newest GitHub release, which may be older than a build installed by hand
+(auto-update never downgrades).
 
 ### Plugin auto-update
 
@@ -1020,6 +1189,201 @@ optional. `blueprints` lists only blueprints with `autoUpdate.enabled`;
 `servers` and `pending` (items with status `pending`, `staged` or `held`)
 come from the last `plugin-autoupdate` job's plan, `servers[].status` is that
 job step's status.
+
+## Plugin updates and sources
+
+"Just update": the panel works out where each installed plugin comes from,
+per server software, so updating does not need a catalog choice.
+
+### Platform keys and the registry
+
+Every server software maps to an ordered list of plugin platform keys:
+`paper` → `paper, spigot, bukkit`; `purpur` → `purpur, paper, spigot,
+bukkit`; `folia` → `folia`; `spigot` → `spigot, bukkit`; `velocity`;
+`bungeecord` → `bungeecord, waterfall`; `waterfall` → `waterfall,
+bungeecord`; `fabric`; `forge`; `neoforge` (also `bukkit` and `sponge` as
+keys). The first variant whose `platforms` contain one of the keys wins, in
+that order.
+
+`GET /plugins/registry` (`network.view`) returns the built-in registry
+(`network/known_plugins.json`), `LogicalPlugin[]`:
+
+```jsonc
+[
+  {
+    "key": "luckperms",                 // logical plugin key, used by source "auto", plugins=… and mappings
+    "name": "LuckPerms",
+    "ids": ["luckperms"],               // plugin descriptor ids that are this plugin (lowercase)
+    "notes": "",                        // optional
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit", "velocity", "bungeecord", "waterfall",
+                      "fabric", "forge", "neoforge", "sponge"],
+        "source": "modrinth", "id": "luckperms", "asset": "", "prerelease": false }
+    ]
+  }
+]
+```
+
+Seeded (checked against the Modrinth, Hangar and GitHub APIs): LuckPerms,
+PlaceholderAPI, TAB, TAB-Bridge (GitHub `NEZNAMY/TAB-Bridge`, `Bukkit.jar`
+or `Fabric.jar`), ViaVersion / ViaBackwards / ViaRewind (Modrinth; Hangar on
+Spigot/Bukkit), Geyser (ids `geyser`, `geyser-spigot`, `geyser-velocity`, …),
+Floodgate (Hangar for Bukkit family and proxies, Modrinth for Fabric/NeoForge),
+FastAsyncWorldEdit, WorldEdit, spark (Fabric/Forge/NeoForge only; Paper
+bundles spark), BeaconLabsCore and BeaconLabsVelocityLink (GitHub, Paper and
+Purpur), BeaconLabsVelocity (GitHub, Velocity).
+
+### Resolution order
+
+For an installed plugin (descriptor id, name, server software, Minecraft
+version) the source is, in this order:
+
+1. a **remembered mapping** for the descriptor id (then for its registry
+   key), for the server's platform keys in order, then the all-platform
+   mapping (`platform: ""`) → `by: remembered`, confidence `high`;
+2. the **registry** variant for the server's software → `by: known`,
+   `high`. A registry plugin without a variant for that software is not
+   searched: it resolves to nothing with a message (e.g. "spark has no known
+   build for paper (Paper bundles spark …)");
+3. a **blueprint** catalog plugin with the same name on the same query
+   platform → `by: blueprint`, `medium`;
+4. only where search is enabled, a **catalog search** (Modrinth, then
+   Hangar): an exact name or slug match → `by: search`, `medium` (`low` when
+   two results match equally well);
+5. nothing → `by: none`, confidence `none`.
+
+Spigot (SpigotMC/Spiget) is not a catalog source; plugins only published
+there resolve to nothing and need a mapping to another source.
+
+`PluginResolution` (embedded in the shapes below):
+`{ logical?: "luckperms", platform?: "velocity", source?: { source, id, asset?, prerelease? }, by, confidence, message? }`.
+`platform` is the registry or mapping platform that matched.
+
+### Safety rules
+
+- Only releases (`release`/`stable` channel; prereleases only when the
+  source sets `prerelease`). On servers (not proxies), releases that list
+  Minecraft versions must list the server's version; releases without that
+  metadata (GitHub) count as compatible.
+- The update is the newest compatible release **of the installed major
+  version**. A newer major is never installed without `allowMajor: true`;
+  if nothing newer exists in the installed major the item is `held` with a
+  reason.
+- Never a downgrade. Low-confidence matches are never used by the
+  `plugin-update` action. A downloaded jar whose descriptor id differs from
+  the installed one is refused (`mismatch`).
+
+### Updates list
+
+`GET /plugins/updates?servers=&plugins=&search=` (`network.view`):
+`servers` (comma-separated server ids) and `plugins` (comma-separated
+descriptor ids, names or registry keys) narrow the list; `search` (default
+`true`) allows catalog searches for unknown plugins (at most 40 distinct
+plugins per call). Every installed plugin and mod on every non-excluded
+member is listed. Catalog lookups are shared between servers with the same
+plugin, software and Minecraft version.
+
+```jsonc
+{
+  "checkedAt": "2026-12-16T12:00:00Z",
+  "items": [
+    {
+      "serverId": "6cbbd27c", "server": "lobby", "software": "paper", "mc": "1.21.4",  // mc empty on proxies
+      "plugin": "luckperms", "name": "LuckPerms", "file": "plugins/LuckPerms-5.4.100.jar", "installed": "5.4.100",
+      "logical": "luckperms", "platform": "paper",
+      "source": { "source": "modrinth", "id": "luckperms" }, "by": "known", "confidence": "high",
+      "latest": { "version": "6.0.0", "number": "6.0.0", "channel": "release", "fileName": "LuckPerms-Bukkit-6.0.0.jar",
+                  "published": "2026-12-01T00:00:00Z", "gameVersions": ["1.21.4"] },   // newest compatible release
+      "target": { "version": "5.4.145", "number": "5.4.145", "...": "…" },             // newest in the installed major
+      "major": true,                                                                     // latest is a newer major
+      "status": "update",
+      "message": "6.0.0 is a major update (allowMajor)"
+    }
+  ],
+  "plugins": [ { "plugin": "luckperms", "name": "LuckPerms", "logical": "luckperms",
+                 "servers": 3, "updates": 2, "held": 1, "unresolved": 0 } ],
+  "warnings": []
+}
+```
+
+`status`: `update` (target is newer than installed), `held` (only a newer
+major exists; `message` says so), `current`, `unknown` (versions cannot be
+compared), `unresolved` (no source; resolve and remember one), `none` (no
+compatible release for this software/Minecraft version), `error` (catalog
+failure, `message`). Items are sorted by plugin, then server.
+
+### Plan "update these" (`plugin-update` action)
+
+`POST /plan` / `POST /jobs` with `action: "plugin-update"`:
+
+```jsonc
+{
+  "selector": { "match": { "software": ["paper"] } },  // optional; default every member
+  "plugins": ["luckperms", "ViaVersion"],               // descriptor ids, names or registry keys ...
+  "all": false,                                         // ... or all: true (or plugins: ["all"])
+  "allowMajor": false,                                  // cross major versions
+  "search": false,                                      // allow medium-confidence search matches
+  "restart": "none",                                    // none | restart | when-empty
+  "whenEmptyTimeoutMinutes": 60
+}
+```
+
+Neither `plugins` nor `all` → `400`; a named plugin no selected server has →
+`400`. One step per server that has a selected plugin; `step.data.items` are
+`AutoUpdateItem`s (see Plugin auto-update; `status` adds `mismatch`).
+Servers with nothing to update are `skip` steps with notes (held, none, …).
+With `restart: none` running Paper-family servers get the jar in their
+update folder (applied at the next restart) and running proxies/mod loaders
+are `pending`; with `restart`/`when-empty` running servers are stopped,
+updated (jar replaced) and started again. Rollback restores the previous
+jars like auto-update.
+
+### Resolve a plugin
+
+`GET /plugins/resolve?plugin=&name=&main=&version=&software=&mc=&server=&search=&versions=`
+(`network.view`) resolves one plugin; `POST /plugins/resolve` takes
+`PluginResolveRequest` `{ plugins: [PluginResolveQuery], search?: bool, versions?: bool }`
+(at most 50) and answers an array. `server` / `serverId` fills software,
+Minecraft version, name and version from the server's detection. `search`
+(default `true`) adds catalog candidates; `versions` (default `true`) looks
+up the newest compatible release of the first 3 candidates.
+
+```jsonc
+{
+  "query": { "plugin": "luckperms", "name": "LuckPerms", "main": "", "version": "5.4.100",
+             "software": "velocity", "mc": "", "serverId": "86a4b2c8" },
+  "logical": "luckperms", "platform": "velocity",
+  "source": { "source": "modrinth", "id": "luckperms" }, "by": "known", "confidence": "high",
+  "candidates": [
+    { "source": "modrinth", "id": "luckperms", "slug": "luckperms", "name": "LuckPerms", "author": "Luck",
+      "downloads": 1000000, "iconUrl": "https://…", "asset": "",
+      "match": "known",            // the resolved source first (match = by, score 100); search hits: exact | slug | partial
+      "score": 100,
+      "latest": { "version": "5.4.145", "number": "5.4.145", "channel": "release", "fileName": "…", "gameVersions": [] },
+      "error": "" }
+  ],
+  "warnings": []
+}
+```
+
+### Remembered mappings
+
+Stored in the new table `network_plugin_mappings` (primary key `plugin` +
+`platform`).
+
+- `GET /plugins/mappings` (`network.view`) →
+  `[{ plugin, platform, source, id, asset?, prerelease?, createdBy, createdAt, updatedAt }]`.
+- `PUT /plugins/mappings/:plugin` (`network.edit`), `:plugin` is the
+  descriptor id (stored lowercase), body `PluginMappingRequest`
+  `{ platform?: "" | platform key, source: "modrinth" | "hangar" | "github", id, asset?, prerelease? }`
+  (`github` needs `owner/repo`; `asset` must compile) → `200` with the row.
+  Replaces an existing mapping for the same plugin and platform. Invalid →
+  `400`.
+- `DELETE /plugins/mappings/:plugin?platform=` → `204`; unknown → `404`.
+
+A mapping applies to the updates list, resolution, `plugin-update`,
+`plugin-install`/`plugin-upgrade` without source, auto-update and `auto`
+blueprint plugins.
 
 ## Backups
 
@@ -1282,6 +1646,11 @@ Read (`network.view`):
 | GET | `/ports?node=&count=` | free ports on a node (see Free ports) |
 | GET | `/nodes` | nodes with their known addresses and learned routes (see Node addresses) |
 | GET | `/plugins` | plugin matrix: plugin id → servers with version/file |
+| GET | `/plugins/updates?servers=&plugins=&search=` | newest compatible version per installed plugin (see Plugin updates and sources) |
+| GET | `/plugins/resolve?plugin=&name=&software=&mc=&server=…` | where one plugin comes from, with candidates |
+| POST | `/plugins/resolve` | `{ plugins: [query], search?, versions? }` → results |
+| GET | `/plugins/registry` | built-in per-software plugin registry |
+| GET | `/plugins/mappings` | remembered plugin sources |
 | GET | `/catalog/software/:type` | versions (newest first) |
 | GET | `/catalog/software/:type/:version` | builds |
 | GET | `/catalog/plugins/search?q=&source=&platform=&mc=` | |
@@ -1303,6 +1672,7 @@ Write (`network.edit`, plans first):
 | POST/PUT/DELETE | `/configsets[/:id]` | `{ name, description, selector, files, vars?, serverVars? }`; create `201`, delete `204` |
 | PUT/DELETE | `/secrets/:name` | `{ value }`; `204` |
 | PUT | `/nodes/:id/addresses` | `{ addresses: [] }` → the node's entry (see Node addresses) |
+| PUT/DELETE | `/plugins/mappings/:plugin` | `{ platform?, source, id, asset?, prerelease? }` → mapping; delete `?platform=` → `204` |
 | POST | `/plan` | `{ action, ... }` → plan (diffs, commands, warnings) |
 | POST | `/jobs` | `{ action, ..., planHash }` → job |
 | POST | `/jobs/:id/cancel`, `/jobs/:id/rollback` | |
@@ -1325,7 +1695,7 @@ While `panel.network.enable` is off every route except `/status` answers
 `/declarative/plan` and `/declarative/apply` take `{ yaml, planHash?, skipFiles? }`.
 
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
-`plugin-remove`, `plugin-autoupdate`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
+`plugin-remove`, `plugin-autoupdate`, `plugin-update`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
 `teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
 `POST /servers` (`network.servers.create` + `server.create`); the `spinup`
 and `teardown` actions need those scopes through `/plan` and `/jobs` too

@@ -266,6 +266,29 @@ add a note saying so.
   behind Velocity. Spin-up templates may now reference network secrets; plans
   and jobs store a placeholder and the value is filled in when files are
   written.
+- Blueprint inputs (`spec.inputs`: string, version, select, bool, number)
+  usable as `{{ .Inputs.<name> }}` in software and plugin versions, config
+  patches and template files; spin-up takes `inputs` and free-form
+  `variables` (`{{ .Vars.<name> }}`, never rendered as templates), validated
+  with `400`s, shown in the plan and stored on the member (new column
+  `network_members.spin_up_args`, additive migration; optional `spinUp` field
+  in member views). Built-in templates gained inputs, and a new
+  `beaconlabs-paper-backend` template installs BeaconLabsCore and
+  BeaconLabsVelocityLink from GitHub releases.
+- GitHub releases as a plugin source with tag versions, asset regexes,
+  prerelease opt-in, an optional `panel.network.githubToken` (new config key,
+  empty default), ETag revalidation and rate-limit backoff for every catalog
+  host (`ErrNetworkCatalogRateLimited`, `429`).
+- One-step plugin updates: a built-in per-software plugin registry
+  (LuckPerms, Via*, Geyser/Floodgate, TAB/TAB-Bridge, …), remembered
+  per-plugin sources (new table `network_plugin_mappings`, additive
+  migration), `GET /api/network/plugins/updates`,
+  `GET|POST /api/network/plugins/resolve`, `GET /api/network/plugins/registry`,
+  `GET /api/network/plugins/mappings`, `PUT|DELETE
+  /api/network/plugins/mappings/:plugin`, the `plugin-update` action, and
+  `plugin-install`/`plugin-upgrade` without a source. Updates never cross a
+  major version without `allowMajor` and never pick a release that lists
+  other Minecraft versions.
 
 ### Restic backups and network backups
 
