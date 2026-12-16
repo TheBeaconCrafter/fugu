@@ -28,7 +28,9 @@ var wsupgrader = websocket.Upgrader{
 }
 
 // CheckWebSocketOrigin allows non-browser requests (no Origin header) and browser requests
-// whose Origin host matches the request Host or configured panel masterUrl.
+// whose Origin host matches the request Host, the X-Forwarded-Host a reverse proxy set, or
+// the configured panel masterUrl. A cross-site page cannot set X-Forwarded-Host on a browser
+// WebSocket handshake, so trusting it here does not weaken the check.
 func CheckWebSocketOrigin(r *http.Request) bool {
 	origin := strings.TrimSpace(r.Header.Get("Origin"))
 	if origin == "" {
@@ -40,6 +42,12 @@ func CheckWebSocketOrigin(r *http.Request) bool {
 	}
 	if strings.EqualFold(u.Host, r.Host) {
 		return true
+	}
+	if fwd := r.Header.Get("X-Forwarded-Host"); fwd != "" {
+		first := strings.TrimSpace(strings.Split(fwd, ",")[0])
+		if first != "" && strings.EqualFold(u.Host, first) {
+			return true
+		}
 	}
 	if master := strings.TrimSpace(config.MasterUrl.Value()); master != "" {
 		if mu, err := url.Parse(master); err == nil && mu.Host != "" && strings.EqualFold(u.Host, mu.Host) {
