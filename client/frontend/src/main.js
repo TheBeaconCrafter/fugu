@@ -52,6 +52,9 @@ if ('serviceWorker' in navigator) {
 
 window.pufferpanel = {}
 
+// Fugu: the translations do not depend on the config, load both at once
+const i18nReady = makeI18n()
+
 async function mountApp(config) {
   createApp(App)
     .use(api)
@@ -60,7 +63,7 @@ async function mountApp(config) {
     .use(userSettings(apiClient))
     .use(clickOutside)
     .use(conditions)
-    .use(await makeI18n())
+    .use(await i18nReady)
     .use(theme(config))
     .use(preferences)
     .use(toast)
