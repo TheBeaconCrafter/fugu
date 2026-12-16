@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
@@ -860,13 +859,17 @@ func (p *Server) ReceiveBackup(fileName string, source io.Reader) (int64, string
 }
 
 func (p *Server) DeleteBackup(fileName string) error {
-	backupFile := filepath.Join(p.Id(), strings.TrimPrefix(filepath.Clean(fileName), "/"))
-
-	err := files.BackupFS.Remove(backupFile)
+	if err := ValidateBackupFileName(fileName); err != nil {
+		return err
+	}
+	backupFS, err := p.getBackupServer()
+	if err != nil {
+		return err
+	}
+	err = backupFS.Remove(fileName)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-
 	return nil
 }
 
