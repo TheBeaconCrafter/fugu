@@ -25,6 +25,20 @@ describe('panel search', () => {
     expect(repo.templates).toHaveLength(2)
   })
 
+  it('skips template repos that failed or are empty and templates without a display name', async () => {
+    const api = {
+      auth: { hasScope: scope => scope === 'templates.view' },
+      server: { list: async () => ({ servers: [] }) },
+      template: { listAllTemplates: async () => [
+        { id: 0, templates: undefined, error: { msg: 'unknown value' } },
+        { id: 1, templates: null },
+        { id: 2, templates: [{ name: 'unturned' }, { name: 'paper', display: 'Paper' }] }
+      ] }
+    }
+    const result = await searchPanel(api, 'turn')
+    expect(result.templates).toEqual([{ id: 2, templates: [{ name: 'unturned' }] }])
+  })
+
   it('wraps at both ends and stays put with no results', () => {
     expect(nextResult(0, -1, 3)).toBe(2)
     expect(nextResult(2, 1, 3)).toBe(0)

@@ -25,8 +25,9 @@ async function findNodes(api, query) {
 async function findTemplates(api, query) {
   return (await api.template.listAllTemplates()).map(repo => ({
     ...repo,
-    templates: repo.templates.filter(template =>
-      template.name.toLowerCase().includes(query) || template.display.toLowerCase().includes(query)
+    // a repo that failed to load has no templates, an empty one has null; neither may break the search
+    templates: (repo.templates || []).filter(template =>
+      [template.name, template.display].some(text => (text || '').toLowerCase().includes(query))
     ).slice(0, 5)
   })).filter(repo => repo.templates.length)
 }
