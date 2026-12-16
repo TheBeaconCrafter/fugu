@@ -83,6 +83,11 @@ test-migration: client/frontend/dist/index.html ## End-to-end Debian migration t
 		scripts/*.sh scripts/test/*.sh scripts/test/fake-systemctl packaging/*.sh packaging/scripts/*.sh test/e2e/migration/*.sh
 	test/e2e/migration/run.sh
 
+.PHONY: test-network-e2e
+test-network-e2e: client/frontend/dist/index.html ## Network spin-up end-to-end test: real Velocity + Paper (fill.papermc.io), spin-up, power, teardown (BLV_JAR=... for runtime registration)
+	docker run --rm -v "$(CURDIR)":/mnt:ro -w /mnt koalaman/shellcheck:stable -x test/e2e/network/*.sh
+	test/e2e/network/run.sh
+
 .PHONY: test-upstream-compat
 test-upstream-compat: client/frontend/dist/index.html ## Mix fugu with upstream PufferPanel (UPSTREAM_REF, WITH_POSTGRES=1) inside Docker
 	scripts/test/run-upstream-compat.sh
