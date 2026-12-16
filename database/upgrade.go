@@ -85,6 +85,20 @@ func addResticColumns(db *gorm.DB) error {
 	return nil
 }
 
+// addNetworkMemberColumns adds the network member columns that databases created before them lack.
+func addNetworkMemberColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, f := range models.NetworkMemberColumns {
+		if m.HasColumn(&models.NetworkMember{}, f) {
+			continue
+		}
+		if err := m.AddColumn(&models.NetworkMember{}, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Models returns the models whose tables Upgrade creates, in declaration order.
 func Models() []interface{} {
 	result := append([]interface{}{}, dbObjects...)
@@ -618,6 +632,11 @@ var migrations = [][]*gormigrate.Migration{
 			// Fugu 0.2.0: restic schedule, retention, allowed roots, flags and run results
 			ID:      "fugu-restic-20261216-profile-columns",
 			Migrate: addResticColumns,
+		},
+		{
+			// Fugu 0.2.0: servers excluded from the network screen (network_members.excluded)
+			ID:      "fugu-network-20261216-member-excluded",
+			Migrate: addNetworkMemberColumns,
 		},
 	},
 }

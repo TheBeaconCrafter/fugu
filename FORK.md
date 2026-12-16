@@ -247,6 +247,9 @@ add a note saying so.
 - New tables `network_*` (additive migrations), new global scopes
   `network.view`, `network.edit`, `network.servers.create`. New routes under
   `/api/network`; nothing existing changes.
+- Servers can be excluded from the network screen (`network_members.excluded`,
+  additive migration; `GET/POST /api/network/excluded`,
+  `DELETE /api/network/excluded/:serverId`).
 
 ### Restic backups and network backups
 

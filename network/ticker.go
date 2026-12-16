@@ -83,7 +83,7 @@ func (t *Ticker) Tick(ctx context.Context) (uint, error) {
 	}
 	env := t.Runner.Env
 	var rows []models.NetworkMember
-	if err := env.DB.Where("created_by_network = ? AND (temporary_until IS NOT NULL OR teardown_when_empty_minutes > 0)", true).Find(&rows).Error; err != nil {
+	if err := env.DB.Where("created_by_network = ? AND excluded = ? AND (temporary_until IS NOT NULL OR teardown_when_empty_minutes > 0)", true, false).Find(&rows).Error; err != nil {
 		return 0, err
 	}
 	now := env.now()

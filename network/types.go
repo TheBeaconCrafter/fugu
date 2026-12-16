@@ -114,6 +114,8 @@ type ProxyServerEntry struct {
 	Try         bool     `json:"try"`
 	TryIndex    int      `json:"tryIndex"`
 	ForcedHosts []string `json:"forcedHosts,omitempty"`
+	// Excluded is set when ServerID is a server excluded from the network screen.
+	Excluded bool `json:"excluded,omitempty"`
 }
 
 // ProxyView is a proxy and its server list.

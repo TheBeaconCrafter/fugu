@@ -188,6 +188,44 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 - `POST /members/refresh` is **synchronous**: it drops the cached detections
   and jar descriptors (of `servers`, or all) and answers the fresh overview.
 
+### Excluded servers
+
+An admin can hide servers from the network screen, for example a BungeeCord
+proxy that is not part of the network. The flag is stored in
+`network_members.excluded` (boolean, default `false`, added by the migration
+`fugu-network-20261216-member-excluded`).
+
+An excluded server is **not detected** and appears nowhere in the inventory:
+not in `proxies`, `members`, `externals`, `warnings`, group `members`,
+selector matches, the plugin matrix (`GET /plugins`), `GET /access`,
+`GET /declarative` or any plan. `GET /members/:id` answers 404 for it and a
+selector that names it explicitly fails like an unknown server (`400
+unknown servers or groups`). The teardown ticker and the plugin auto-update
+skip it. An excluded proxy's server list is not read, so it creates no
+`not-on-proxy`, `proxy-error` or `version-drift` warnings and its servers
+count as on no proxy. The ports of excluded servers stay taken for spin-up
+(free ports read every server of the node).
+
+When a visible proxy lists an excluded server, the entry stays in that
+proxy's `servers` with `serverId` set and `"excluded": true`; it is neither a
+member nor an external server. Member settings (role, proxy name, notes,
+blueprint, explicit group lists) are kept while a server is excluded and
+come back when it is included again. The declarative file neither exports
+nor changes excluded servers: their explicit group memberships survive an
+apply, and a `servers:` entry naming one is ignored with a warning.
+
+API:
+
+- `GET /excluded` (`network.view`) → `ExcludedServer[]`, sorted by name:
+  `[{ serverId, name, nodeId, nodeName, type, notes?, missing? }]`
+  (`missing: true` when the server no longer exists).
+- `POST /excluded` (`network.edit`) `{ "servers": ["b3eebddf", "Bungee"] }`
+  (ids, slugs, proxy names or names) → `200` with the updated list. An empty
+  list → `400 ErrFieldRequired`; an unknown reference → `404
+  ErrServerNotFound` and nothing changes.
+- `DELETE /excluded/:serverId` (`network.edit`) → `200` with the updated list
+  (including a server that is not excluded is a no-op; unknown server → 404).
+
 ### Inventory API shapes
 
 - `GET /` → `Overview` `{ enabled, proxies[], members[], groups[],
@@ -895,6 +933,7 @@ Read (`network.view`):
 | GET | `/members/:serverId` | member detail with detection, plugins, proxy entries, access |
 | POST | `/members/refresh` | `{ servers?: [] }` re-detect (job) |
 | GET | `/groups` | groups with resolved members |
+| GET | `/excluded` | servers hidden from the network screen (see Excluded servers) |
 | GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
 | GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
 | POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
@@ -916,6 +955,8 @@ Write (`network.edit`, plans first):
 | Method | Path | Body |
 | --- | --- | --- |
 | PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes }` |
+| POST | `/excluded` | `{ servers: [refs] }` hide servers from the network screen → excluded list |
+| DELETE | `/excluded/:serverId` | include a server again → excluded list |
 | POST/PUT/DELETE | `/groups[/:name]` | |
 | POST/PUT/DELETE | `/blueprints[/:id]` | `{ name, display, description, spec, files? }`; create `201`, delete `204` |
 | POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids], template? }` copy from a server |
