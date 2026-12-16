@@ -10,23 +10,23 @@ curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/in
 The script ([`scripts/install.sh`](../scripts/install.sh)):
 
 1. detects the distribution family (apt or dnf/yum) and the CPU architecture;
-2. adds the signed Fugu package repository
-   (`https://thebeaconcrafter.github.io/fugu`): the key goes to
-   `/etc/apt/keyrings/fugu.asc` plus `/etc/apt/sources.list.d/fugu.sources`, or
-   `/etc/yum.repos.d/fugu.repo` on dnf systems;
-3. installs the `fugu` package from it.
+2. downloads the matching `.deb` or `.rpm` from the latest
+   [GitHub release](https://github.com/TheBeaconCrafter/fugu/releases) (or the
+   one given with `--version`) together with the release's `SHA256SUMS`;
+3. checks the package against `SHA256SUMS` and installs it with apt or dnf only
+   if the checksum matches.
 
-After that, Fugu updates with the rest of the system:
+To update, run the same command again, or:
 
 ```bash
-sudo apt update && sudo apt upgrade     # Debian, Ubuntu
-sudo dnf upgrade                        # Fedora, RHEL, Rocky, Alma
+sudo fugu update
 ```
 
-If the repository can't be reached (or you pass `--no-repo`), the script
-downloads the package from the GitHub release instead, checks it against the
-release's `SHA256SUMS` and only installs it if the checksum matches. In that mode
-you update by running the script again, or with `sudo fugu update`.
+There is no apt/dnf package repository yet, so `apt upgrade` and `dnf upgrade`
+do not update Fugu. The script can use one (see
+[the package repository](#for-maintainers-the-package-repository)), but none is
+published; until then it prints a notice that the repository is not reachable
+and uses the GitHub release, which is the normal path.
 
 The binary is `/usr/sbin/fugu`, like upstream. Because `/usr/sbin` is not on a
 normal user's PATH on Debian, the package also links `/usr/bin/fugu` to it
@@ -56,7 +56,7 @@ curl -fsSL .../install.sh | sudo bash -s -- --dry-run
 | Option | What it does |
 | --- | --- |
 | `--version X` | install release `X` (e.g. `3.1.0`) instead of the latest; also downgrades |
-| `--no-repo` | don't add the apt/dnf repository; use the GitHub release and verify `SHA256SUMS` |
+| `--no-repo` | don't look for an apt/dnf repository at all; use the GitHub release (the default outcome today, without the notice) |
 | `--dry-run` | print what would happen and change nothing (works without root) |
 | `--migrate` | after installing, migrate an existing PufferPanel install with `/usr/share/fugu/migrate-from-pufferpanel.sh` |
 | `--backup` | with `--migrate`: write a full backup of PufferPanel first (needs as much free space again as its data) |
@@ -69,7 +69,8 @@ duration (and downtime) before it stops anything, and refuses when the disk is t
 small. It copies the data directly and leaves PufferPanel's files alone, so it needs no
 backup to go back; pass `--backup` for one anyway. See [migration.md](migration.md).
 
-`FUGU_REPO_URL` and `FUGU_RELEASES_URL` point the script at a mirror.
+`FUGU_RELEASES_URL` points the script at a mirror of the GitHub releases
+(`FUGU_REPO_URL` at a package repository, if you host one).
 
 ## Updating
 
@@ -77,9 +78,10 @@ backup to go back; pass `--backup` for one anyway. See [migration.md](migration.
 sudo fugu update
 ```
 
-downloads the install script from this repository (HTTPS, refused unless it
-really is the Fugu install script) and runs it, the same as the one-line
-install. `--version 0.1.2` installs a given version, `--dry-run` only shows what
+downloads the install script from the Fugu GitHub repository (HTTPS, refused
+unless it really is the Fugu install script) and runs it, the same as the
+one-line install: it downloads the new release package and checks it against
+`SHA256SUMS`. `--version 0.1.2` installs a given version, `--dry-run` only shows what
 would happen, `--yes` skips questions. `FUGU_INSTALL_SCRIPT_URL` points it at a
 mirror.
 
@@ -95,18 +97,15 @@ this installation. It only runs when asked: Fugu never contacts GitHub at startu
 and never updates itself. Exit status 1 means the check itself failed.
 `FUGU_UPDATE_CHECK_URL` overrides the endpoint.
 
-## Adding the repository by hand
+## Installing a package by hand
+
+Download the `.deb` or `.rpm` for your architecture and `SHA256SUMS` from the
+[releases](https://github.com/TheBeaconCrafter/fugu/releases), then:
 
 ```bash
-# Debian, Ubuntu
-sudo install -d /etc/apt/keyrings
-sudo curl -fsSL -o /etc/apt/keyrings/fugu.asc https://thebeaconcrafter.github.io/fugu/fugu.asc
-sudo curl -fsSL -o /etc/apt/sources.list.d/fugu.sources https://thebeaconcrafter.github.io/fugu/fugu.sources
-sudo apt update && sudo apt install fugu
-
-# Fedora, RHEL, Rocky, Alma
-sudo curl -fsSL -o /etc/yum.repos.d/fugu.repo https://thebeaconcrafter.github.io/fugu/fugu.repo
-sudo dnf install fugu
+sha256sum --ignore-missing -c SHA256SUMS
+sudo apt install ./fugu_<version>-1_amd64.deb     # Debian, Ubuntu
+sudo dnf install ./fugu-<version>-1.x86_64.rpm    # Fedora, RHEL, Rocky, Alma
 ```
 
 ## Uninstalling
@@ -114,10 +113,13 @@ sudo dnf install fugu
 ```bash
 sudo apt remove fugu        # or: sudo dnf remove fugu (data stays)
 sudo apt purge fugu         # Debian/Ubuntu only: also deletes data and the fugu user
-sudo rm -f /etc/apt/sources.list.d/fugu.sources /etc/apt/keyrings/fugu.asc /etc/yum.repos.d/fugu.repo
 ```
 
 ## For maintainers: the package repository
+
+**Not set up.** The repository is not published (no signing key secret, no
+GitHub Pages site), so everything above uses the GitHub releases. This section
+describes how to turn it on later.
 
 `build.yml` publishes the repository on every stable `v*` tag (not `-rc`,
 `-beta`, `-alpha`), after the release job:

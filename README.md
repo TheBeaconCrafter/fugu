@@ -51,7 +51,7 @@ back at any time.
 - **BeaconLabs** (optional): a full UI for the [BeaconLabsVelocity](https://github.com/TheBeaconCrafter/BeaconLabsVelocity) proxy plugin, behind its own permission ([docs](docs/features/beaconlabs.md))
 
 **Operations**
-- One-command install and updates through apt or dnf, with `.deb` and `.rpm` packages for amd64 and arm64
+- One-command install and updates (`sudo fugu update`), with `.deb` and `.rpm` packages for amd64 and arm64 from the GitHub releases
 - `fugu migrate` and `fugu rollback` switch between PufferPanel and Fugu in one command each, with a disk space and time check up front and automatic recovery
 - `fugu backup create | verify | restore` for full backups of config, database, servers and keys
 - Faster API hot paths (the server list serves about 10x more requests per second, see [docs/performance.md](docs/performance.md))
@@ -78,9 +78,9 @@ On Debian 12+, Ubuntu 22.04+, Fedora or RHEL/Rocky/Alma 9 (amd64 or arm64):
 curl -fsSL https://raw.githubusercontent.com/TheBeaconCrafter/fugu/v3/scripts/install.sh | sudo bash
 ```
 
-The script installs the `fugu` package from the Fugu apt/dnf repository, or from the latest GitHub
-release (checked against its `SHA256SUMS`) when the repository is not available. Update later
-with `sudo fugu update` (it runs the same script); `fugu update --check` only tells you whether a
+The script downloads the `fugu` package for your system from the latest GitHub release, checks it
+against the release's `SHA256SUMS` and installs it with apt or dnf. Update later with
+`sudo fugu update` (it runs the same script); `fugu update --check` only tells you whether a
 new version is out. Then:
 
 ```bash
@@ -89,7 +89,7 @@ sudo runuser -u fugu -- fugu --config /etc/fugu/config.json user add --admin
 ```
 
 The panel listens on `http://localhost:8080`, SFTP on port `5657`. Options (`--dry-run`,
-`--version`, `--no-repo`, `--migrate`) and manual setup: [docs/install.md](docs/install.md).
+`--version`, `--migrate`) and manual setup: [docs/install.md](docs/install.md).
 Packages can also be downloaded from the [releases](https://github.com/TheBeaconCrafter/fugu/releases)
 or built with `make packages` ([packaging/README.md](packaging/README.md)).
 

@@ -244,7 +244,8 @@ add a note saying so.
 - `scripts/install.sh` (`curl | sudo bash`) installs and upgrades the package
   from a signed apt/dnf repository (`packaging/repo/build-repo.sh`, published
   to GitHub Pages by `build.yml` on stable tags when `FUGU_GPG_PRIVATE_KEY` is
-  set) or from the GitHub release with `SHA256SUMS` verification;
+  set; not published yet) or from the GitHub release with `SHA256SUMS`
+  verification, which is what installs use today;
   `fugu version --check` (`updatecheck/`) asks GitHub for a newer release on
   request only. `make test-install`; see `docs/install.md`. Merged into
   `v3` on 2026-12-15.
