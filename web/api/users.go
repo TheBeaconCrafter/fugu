@@ -178,6 +178,9 @@ func updateUser(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
 
 	changed := map[string]interface{}{
 		"username": viewModel.Username != "" && viewModel.Username != user.Username,
@@ -242,7 +245,10 @@ func deleteUser(c *gin.Context) {
 		return
 	}
 
-	//Fugu: never delete the last active administrator
+	//Fugu: non-admins cannot delete admin accounts, and never delete the last active administrator
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
+		return
+	}
 	if handleDoError(c, services.CheckAdminRemoval(db, user.ID)) {
 		return
 	}
@@ -322,6 +328,9 @@ func setUserPerms(c *gin.Context) {
 
 	user, err := us.GetById(id)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	if handleDoError(c, guardAdminTarget(db, currentUser(c), user)) {
 		return
 	}
 
