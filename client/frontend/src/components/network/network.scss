@@ -560,3 +560,35 @@
     }
   }
 }
+
+.network {
+  .version-lines {
+    gap: 6px;
+    span {
+      min-width: 105px;
+      text-transform: capitalize;
+    }
+    button {
+      font: inherit;
+      color: inherit;
+      border: 1px solid transparent;
+      cursor: pointer;
+      padding: 6px 10px;
+      &:hover,
+      &[aria-pressed='true'] {
+        border-color: var(--accent);
+      }
+      &[aria-pressed='true'] {
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+      }
+    }
+  }
+  .target-names {
+    overflow-wrap: anywhere;
+    max-height: 8em;
+    overflow: auto;
+  }
+  details details > .bar, details details > .grid {
+    margin-top: 12px;
+  }
+}

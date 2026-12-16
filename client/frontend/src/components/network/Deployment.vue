@@ -13,6 +13,8 @@ const spin = page === 'spinup',
   plugin = page === 'plugins'
 const ids = ref(split(useRoute().query.servers || '')),
   picker = ref(0)
+const filter = ref({})
+const backup = ref(false)
 const types = computed(() => Object.groupBy(rows.value, (r) => r.software))
 const form = ref({
   name: '',
@@ -115,6 +117,8 @@ function submit() {
   if (spin) return plan('spinup', spinRequest(f, temporary.value))
   const request = { selector: { servers: ids.value }, restart: policy.value }
   if (!plugin) {
+    if (filter.value.version?.length) request.selector.match = { software: filter.value.software, version: filter.value.version }
+    if (backup.value) request.backup = true
     request.target = artifact.value
       ? { artifact: artifact.value }
       : { type: f.software, version: f.version, build: f.build }
@@ -232,7 +236,7 @@ function submit() {
     </article>
   </div>
   <template v-if="edit">
-    <SelectorPicker v-if="!spin" :key="picker" v-model="ids" />
+    <SelectorPicker v-if="!spin" :key="picker" v-model="ids" v-model:filter="filter" :expanded="!plugin" />
     <div v-if="plugin" class="bar box">
       <label
         >{{ l('action')
@@ -359,6 +363,7 @@ function submit() {
       </div>
       <p v-if="form.name">{{ l('join') }} · {{ form.name }}</p></template
     >
+    <Toggle v-if="!spin && !plugin" v-model="backup" :label="l('backupFirst')" :hint="l('backupHint')" />
     <div class="bar">
       <label v-if="!spin"
         >{{ l('policy')

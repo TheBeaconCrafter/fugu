@@ -1,6 +1,7 @@
 <script setup>
 import { inject, onMounted, ref } from 'vue'
 import { groupSteps, diff } from '@/utils/network'
+import Icon from '@/components/ui/Icon.vue'
 import Btn from '@/components/ui/Btn.vue'
 defineProps({ review: { type: Object, required: true } })
 defineEmits(['confirm', 'close'])
@@ -22,6 +23,7 @@ onMounted(() => dialog.value.showModal())
         <strong v-if="step.skip">{{ l('skip') }}</strong>
         <p v-for="n in step.notes" :key="n">{{ n }}</p>
         <div v-for="(c, j) in step.changes" :key="j">
+          <Icon v-if="c.kind === 'backup'" name="backup" />
           {{ c.path }} {{ c.summary }}
           <pre v-if="c.before || c.after">{{ diff(c) }}</pre>
           <small v-if="c.truncated">{{ l('truncated') }}</small>
