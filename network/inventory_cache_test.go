@@ -225,3 +225,47 @@ func TestWarmInventory(t *testing.T) {
 		t.Fatalf("warm build not used: %q, %d builds", buildNo(s), f.count.Load())
 	}
 }
+
+func TestCachedInventoryServesOldBuildAfterBoundedWait(t *testing.T) {
+	f := useFakeBuilds(t, false)
+	prevStale, prevChanged := InventoryStaleWait, InventoryChangedWait
+	InventoryStaleWait, InventoryChangedWait = 20*time.Millisecond, 40*time.Millisecond
+	t.Cleanup(func() { InventoryStaleWait, InventoryChangedWait = prevStale, prevChanged })
+	ctx := context.Background()
+	_, _ = CachedInventory(ctx, &Env{})
+
+	// too old and the new build hangs: the old one comes back after InventoryStaleWait
+	f.release = make(chan error)
+	age(InventoryMaxAge + time.Second)
+	start := time.Now()
+	s, err := CachedInventory(ctx, &Env{})
+	if err != nil || buildNo(s) != "1" || !s.Refreshing {
+		t.Fatalf("too old: build %q refreshing=%v err %v", buildNo(s), s.Refreshing, err)
+	}
+	if waited := time.Since(start); waited > time.Second {
+		t.Fatalf("waited %s", waited)
+	}
+	f.release <- nil
+	waitForBuild(t)
+	if s, _ := CachedInventory(ctx, &Env{}); buildNo(s) != "2" {
+		t.Fatalf("after the slow build: %q", buildNo(s))
+	}
+
+	// invalidated: waits longer, then serves the previous build
+	InvalidateInventory()
+	start = time.Now()
+	s, _ = CachedInventory(ctx, &Env{})
+	if buildNo(s) != "2" || !s.Refreshing || time.Since(start) < InventoryChangedWait {
+		t.Fatalf("invalidated: build %q refreshing=%v after %s", buildNo(s), s.Refreshing, time.Since(start))
+	}
+
+	// a failed build serves the previous one instead of an error
+	f.release <- errors.New("node down")
+	waitForBuild(t)
+	go func() { f.release <- errors.New("node down") }()
+	s, err = CachedInventory(ctx, &Env{})
+	if err != nil || buildNo(s) != "2" {
+		t.Fatalf("failed build: %q err %v", buildNo(s), err)
+	}
+	f.release = nil
+}

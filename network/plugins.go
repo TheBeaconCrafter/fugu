@@ -193,17 +193,41 @@ func pluginFromJarInfo(file string, size, modTime int64, info *JarInfo, err erro
 	return p
 }
 
-// cachedJarInfo returns the inspected jar of a server file, from network_plugin_cache when size and
-// modification time match, else by reading the jar (and caching it).
-func cachedJarInfo(ctx context.Context, env *Env, serverID, file string, size, modTime int64) (*JarInfo, error) {
-	if env.DB != nil {
-		var row models.NetworkPluginCache
-		if env.DB.Where("server_id = ? AND file = ?", serverID, file).Limit(1).Find(&row).Error == nil && row.File != "" &&
-			row.Size == size && row.ModTime == modTime {
-			info := &JarInfo{}
-			if json.Unmarshal([]byte(row.RawDescriptor), info) == nil {
-				return info, nil
-			}
+// pluginCacheRows is the network_plugin_cache of one server by file, read with one query (nil: read per file).
+type pluginCacheRows map[string]models.NetworkPluginCache
+
+// loadPluginCache reads every cached jar descriptor of a server at once, so a detection does not query the
+// database once per plugin.
+func loadPluginCache(env *Env, serverID string) pluginCacheRows {
+	if env.DB == nil {
+		return nil
+	}
+	var rows []models.NetworkPluginCache
+	if err := env.DB.Where("server_id = ?", serverID).Find(&rows).Error; err != nil {
+		return nil
+	}
+	out := make(pluginCacheRows, len(rows))
+	for _, r := range rows {
+		out[r.File] = r
+	}
+	return out
+}
+
+// cachedJarInfoFrom returns the inspected jar of a server file, from network_plugin_cache when size and
+// modification time match, else by reading the jar (and caching it). cache holds the server's rows read
+// beforehand (nil: query the row).
+func cachedJarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, serverID, file string, size, modTime int64) (*JarInfo, error) {
+	var row models.NetworkPluginCache
+	found := false
+	if cache != nil {
+		row, found = cache[file]
+	} else if env.DB != nil {
+		found = env.DB.Where("server_id = ? AND file = ?", serverID, file).Limit(1).Find(&row).Error == nil && row.File != ""
+	}
+	if found && row.Size == size && row.ModTime == modTime {
+		info := &JarInfo{}
+		if json.Unmarshal([]byte(row.RawDescriptor), info) == nil {
+			return info, nil
 		}
 	}
 	jar, err := openServerJar(ctx, env, serverID, file)
@@ -225,6 +249,10 @@ func cachedJarInfo(ctx context.Context, env *Env, serverID, file string, size, m
 // ListPlugins reads the plugin or mod jars of a server folder (plugins or mods). Disabled jars
 // (*.jar.disabled) are left out. A missing folder is no error.
 func ListPlugins(ctx context.Context, env *Env, serverID, dir string) ([]PluginInfo, error) {
+	return listPlugins(ctx, env, loadPluginCache(env, serverID), serverID, dir)
+}
+
+func listPlugins(ctx context.Context, env *Env, cache pluginCacheRows, serverID, dir string) ([]PluginInfo, error) {
 	entries, err := env.Files.List(ctx, serverID, dir)
 	if IsNotFound(err) {
 		return nil, nil
@@ -241,7 +269,7 @@ func ListPlugins(ctx context.Context, env *Env, serverID, dir string) ([]PluginI
 		if ctx.Err() != nil {
 			return out, ctx.Err()
 		}
-		info, err := cachedJarInfo(ctx, env, serverID, file, e.Size, e.Modified)
+		info, err := cachedJarInfoFrom(ctx, env, cache, serverID, file, e.Size, e.Modified)
 		out = append(out, pluginFromJarInfo(file, e.Size, e.Modified, info, err))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

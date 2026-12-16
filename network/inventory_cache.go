@@ -18,6 +18,12 @@ var (
 	InventoryMaxAge = 10 * time.Minute
 	// InventoryBuildTimeout bounds a shared build, which no single request owns.
 	InventoryBuildTimeout = 2 * time.Minute
+	// InventoryStaleWait is how long a request waits for a new build when the cached one is older than
+	// InventoryMaxAge; after it the old build is served (Refreshing set) while the new one goes on.
+	InventoryStaleWait = 3 * time.Second
+	// InventoryChangedWait is how long a request waits for a new build after InvalidateInventory before the
+	// previous build is served (Refreshing set). Changes through the panel normally show up well within it.
+	InventoryChangedWait = 15 * time.Second
 )
 
 // InventorySnapshot is an inventory with the time it was built.
@@ -61,8 +67,10 @@ func WarmInventory(env *Env) {
 }
 
 // CachedInventory returns a recent inventory: a build younger than InventoryFresh as is, one younger than
-// InventoryMaxAge while a new build runs, otherwise it waits for a new build. Concurrent callers share one
-// build. The inventory must not be changed by the caller.
+// InventoryMaxAge while a new build runs, otherwise it waits for a new build. A request never waits long when an
+// older build exists: after InventoryStaleWait (too old) or InventoryChangedWait (invalidated) it gets the older
+// build with Refreshing set, and a failed build serves the older one too. Concurrent callers share one build.
+// The inventory must not be changed by the caller.
 func CachedInventory(ctx context.Context, env *Env) (InventorySnapshot, error) {
 	c := invCache
 	for {
@@ -82,10 +90,23 @@ func CachedInventory(ctx context.Context, env *Env) (InventorySnapshot, error) {
 		}
 		gen := c.gen
 		done := c.startLocked(env)
+		stale := InventorySnapshot{Inventory: c.inv, BuiltAt: c.at, Refreshing: true}
+		wait := InventoryStaleWait
+		if !current {
+			wait = InventoryChangedWait
+		}
 		c.mu.Unlock()
 
+		var timeout <-chan time.Time
+		if stale.Inventory != nil {
+			t := time.NewTimer(wait)
+			timeout = t.C
+			defer t.Stop()
+		}
 		select {
 		case <-done:
+		case <-timeout:
+			return stale, nil
 		case <-ctx.Done():
 			return InventorySnapshot{}, ctx.Err()
 		}
@@ -94,6 +115,10 @@ func CachedInventory(ctx context.Context, env *Env) (InventorySnapshot, error) {
 		if c.err != nil && c.errGen == gen && gen == c.gen {
 			err := c.err
 			c.mu.Unlock()
+			if stale.Inventory != nil {
+				stale.Refreshing = false
+				return stale, nil
+			}
 			return InventorySnapshot{}, err
 		}
 		c.mu.Unlock()

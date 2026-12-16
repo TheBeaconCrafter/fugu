@@ -402,6 +402,17 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 		}
 		return d
 	}
+	// the plugins and mods folders are listed while the software is detected; the jar descriptors cached in the
+	// database are read with one query
+	cache := loadPluginCache(env, serverID)
+	type listing struct {
+		list []PluginInfo
+		err  error
+	}
+	pluginsCh, modsCh := make(chan listing, 1), make(chan listing, 1)
+	go func() { l, err := listPlugins(ctx, env, cache, serverID, "plugins"); pluginsCh <- listing{l, err} }()
+	go func() { l, err := listPlugins(ctx, env, cache, serverID, "mods"); modsCh <- listing{l, err} }()
+	plugins, mods := func() listing { return <-pluginsCh }, func() listing { return <-modsCh }
 	root := map[string]pufferpanel.FileDesc{}
 	for _, e := range entries {
 		root[e.Name] = e
@@ -505,7 +516,7 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 		if entry == nil {
 			d.Sources = append(d.Sources, "jar missing: "+d.Jar)
 		} else {
-			info, err := cachedJarInfo(ctx, env, serverID, d.Jar, entry.Size, entry.Modified)
+			info, err := cachedJarInfoFrom(ctx, env, cache, serverID, d.Jar, entry.Size, entry.Modified)
 			if err != nil {
 				d.Sources = append(d.Sources, "jar unreadable: "+err.Error())
 			} else if info.Software != "" {
@@ -519,7 +530,7 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 						serverJar = firstNonEmpty(parseProperties(data)["serverJar"], serverJar)
 					}
 					if e, ok := root[serverJar]; ok {
-						if vi, err := cachedJarInfo(ctx, env, serverID, serverJar, e.Size, e.Modified); err == nil && vi.MinecraftVersion != "" {
+						if vi, err := cachedJarInfoFrom(ctx, env, cache, serverID, serverJar, e.Size, e.Modified); err == nil && vi.MinecraftVersion != "" {
 							setVersion(vi.MinecraftVersion, "", "jar:"+serverJar)
 							jarStrong = true
 						}
@@ -624,16 +635,16 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 		d.Confidence = ConfidenceLow
 	}
 
-	// 6. plugins and mods
-	if plugins, err := ListPlugins(ctx, env, serverID, "plugins"); err == nil {
-		d.Plugins = plugins
+	// 6. plugins and mods (listed in the background since step 1)
+	if p := plugins(); p.err == nil {
+		d.Plugins = p.list
 	} else {
-		d.Error = "listing plugins: " + err.Error()
+		d.Error = "listing plugins: " + p.err.Error()
 	}
-	if mods, err := ListPlugins(ctx, env, serverID, "mods"); err == nil {
-		d.Mods = mods
+	if m := mods(); m.err == nil {
+		d.Mods = m.list
 	} else if d.Error == "" {
-		d.Error = "listing mods: " + err.Error()
+		d.Error = "listing mods: " + m.err.Error()
 	}
 	return d
 }

@@ -266,8 +266,12 @@ func startNetwork(db *gorm.DB) {
 	resticpanel.Default(db).StartScheduler()
 	// tears temporary servers down; idle while the screen is disabled
 	network.StartDefaultTicker(runner, config.NetworkEnabled.Value)
-	// detect the servers once the nodes are up, so the first visit of the network screen is quick
-	time.AfterFunc(15*time.Second, func() {
+	// detect the servers right away, so the first visit of the network screen is quick, and once more when
+	// remote nodes had time to come up (WarmInventory skips a fresh build)
+	if config.NetworkEnabled.Value() {
+		network.WarmInventory(runner.Env)
+	}
+	time.AfterFunc(network.InventoryFresh+time.Second, func() {
 		if config.NetworkEnabled.Value() {
 			network.WarmInventory(runner.Env)
 		}
