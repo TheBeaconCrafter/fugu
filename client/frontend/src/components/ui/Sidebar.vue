@@ -6,7 +6,7 @@ import { List, ListItem, ListItemContent, ListItemIcon } from '@/components/ui/l
 import Avatar from '@/components/ui/Avatar.vue'
 import BrandMark from '@/components/ui/BrandMark.vue'
 import Icon from '@/components/ui/Icon.vue'
-import { filterNavRoutes, groupNavRoutes, isNavActive, navLabelKey } from '@/utils/shell'
+import { filterNavRoutes, groupNavRoutes, inDefinitionOrder, isNavActive, navLabelKey } from '@/utils/shell'
 import { accountSections, activeSectionId, groupAccountSections, serverSections } from '@/utils/contextNav'
 import { pages, visiblePages } from '@/utils/network'
 import { isFeatureVisible } from '@/utils/beaconlabs'
@@ -35,7 +35,7 @@ const pageTitle = inject('pageTitle', ref(''))
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const navRoutes = filterNavRoutes(router.getRoutes(), api.auth.isLoggedIn(), s => api.auth.hasScope(s))
+const navRoutes = filterNavRoutes(inDefinitionOrder(router.getRoutes(), router.options.routes), api.auth.isLoggedIn(), s => api.auth.hasScope(s))
 // optional pages (meta.feature) appear once their flag is known to be on
 const groups = computed(() => groupNavRoutes(navRoutes.filter(r => !(featureFlags.network && r.name === 'BeaconLabs') && isFeatureVisible(r.meta, featureFlags))))
 onMounted(() => refreshFeatureFlags(api))

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import {
   canOpenRoute,
   buildBreadcrumbs,
   filterNavRoutes,
   findNavSection,
   groupNavRoutes,
+  inDefinitionOrder,
   isNavActive,
   navGroupOf,
   navLabelKey
@@ -135,5 +137,35 @@ describe('canOpenRoute', () => {
     expect(canOpenRoute({}, has())).toBe(true)
     expect(canOpenRoute(undefined, has())).toBe(true)
     expect(canOpenRoute({ permission: true }, has())).toBe(true)
+  })
+})
+
+describe('inDefinitionOrder', () => {
+  const component = { render: () => null }
+  const main = { permission: true, group: 'main' }
+  const defined = [
+    { path: '/', name: 'Home', component },
+    { path: '/servers', name: 'ServerList', component, meta: main },
+    { path: '/status', name: 'Status', component, meta: main },
+    { path: '/network/:section?', name: 'Network', component, meta: main },
+    { path: '/beaconlabs/:tab?', name: 'BeaconLabs', component, meta: main },
+    { path: '/nodes', name: 'NodeList', component, meta: { permission: true, group: 'operations' } }
+  ]
+
+  it('puts the sidebar back in the order routes.js defines', () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: defined })
+    const names = rs => rs.map(r => r.name)
+    // the reason for the helper: vue-router reorders by path score
+    expect(names(router.getRoutes())).not.toEqual(names(defined))
+    const ordered = inDefinitionOrder(router.getRoutes(), router.options.routes)
+    expect(names(ordered)).toEqual(names(defined))
+    expect(groupNavRoutes(filterNavRoutes(ordered, true, () => true))[0].routes.map(r => r.name))
+      .toEqual(['ServerList', 'Status', 'Network', 'BeaconLabs'])
+  })
+
+  it('keeps unknown routes last in their given order', () => {
+    const routes = [{ name: 'X' }, { name: 'Status' }, { path: '/y' }, { name: 'ServerList' }]
+    expect(inDefinitionOrder(routes, defined).map(r => r.name || r.path)).toEqual(['ServerList', 'Status', 'X', '/y'])
+    expect(inDefinitionOrder(routes, undefined)).toEqual(routes)
   })
 })
