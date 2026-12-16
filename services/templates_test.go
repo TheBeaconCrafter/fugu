@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -157,6 +158,66 @@ func TestGetRepoTemplateSummaries_Error(t *testing.T) {
 	templates, err := getRepoTemplateSummaries(repoId, dir)
 	require.NoError(t, err)
 	assert.Len(t, templates, 1)
+}
+
+func TestValidateTemplateRepoURL(t *testing.T) {
+	tests := []struct {
+		name   string
+		url    string
+		branch string
+		ok     bool
+	}{
+		{"https github", "https://github.com/pufferpanel/templates", "v3", true},
+		{"http mirror", "http://git.example.com/templates.git", "main", true},
+		{"file scheme rejected", "file:///etc/passwd", "main", false},
+		{"local path rejected", "/var/lib/fugu", "main", false},
+		{"ssh rejected", "ssh://git@example.com/repo.git", "main", false},
+		{"credentials in url rejected", "https://user:pass@example.com/repo.git", "main", false},
+		{"aws metadata ip rejected", "http://169.254.169.254/latest/meta-data/", "main", false},
+		{"ipv6 metadata rejected", "http://[fd00:ec2::254]/latest/meta-data/", "main", false},
+		{"branch traversal rejected", "https://github.com/pufferpanel/templates", "../../evil", false},
+		{"branch leading dash rejected", "https://github.com/pufferpanel/templates", "--upload-pack=sh", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateTemplateRepo(&models.TemplateRepo{Url: tt.url, Branch: tt.branch})
+			if tt.ok {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestReadTemplateBlocksSymlinkEscape(t *testing.T) {
+	root := t.TempDir()
+	repoDir := filepath.Join(root, "repo")
+	outside := filepath.Join(root, "outside")
+	require.NoError(t, os.MkdirAll(filepath.Join(repoDir, "game"), 0755))
+	require.NoError(t, os.MkdirAll(outside, 0755))
+
+	secret := filepath.Join(outside, "config.json")
+	require.NoError(t, os.WriteFile(secret, []byte(`{"secret":"TOP_SECRET"}`), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(repoDir, "game", "srv.json"), []byte(fmt.Sprintf(sampleTemplate, "Game")), 0644))
+	require.NoError(t, os.Symlink(secret, filepath.Join(repoDir, "game", "README.md")))
+	require.NoError(t, os.Symlink(secret, filepath.Join(repoDir, "game", "leak.json")))
+
+	// Reading srv must NOT follow the escaping README.md symlink
+	tmpl, err := readTemplateFromRepo(repoDir, "srv")
+	require.NoError(t, err)
+	assert.Empty(t, tmpl.Readme)
+	assert.NotContains(t, tmpl.Readme, "TOP_SECRET")
+
+	// Reading leak.json (symlink escaping repo) must fail
+	_, err = readTemplateFromRepo(repoDir, "leak")
+	assert.Error(t, err)
+
+	// Listing summaries must not include escaping symlink templates
+	list, err := readTemplateSummaries(repoDir)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "srv", list[0].Name)
 }
 
 // BenchmarkRepoTemplateList is listing the templates of a repo with 150 templates (the "create server" page).
