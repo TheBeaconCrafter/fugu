@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -131,6 +132,11 @@ const (
 
 // readLuckPerms reads LuckPerms of a proxy: nil when the proxy has no LuckPerms.
 func readLuckPerms(ctx context.Context, env *Env, proxyID string) *luckPermsInfo {
+	return readLuckPermsWith(ctx, env, proxyID, nil)
+}
+
+// readLuckPermsWith is readLuckPerms with shared database reads and the address book (reads may be nil).
+func readLuckPermsWith(ctx context.Context, env *Env, proxyID string, reads *lpReads) *luckPermsInfo {
 	dir := findPluginDir(ctx, env, proxyID, "luckperms")
 	cfgData, err := env.Files.ReadFile(ctx, proxyID, dir+"/config.yml", MaxTextFile)
 	if err != nil {
@@ -165,11 +171,22 @@ func readLuckPerms(ctx context.Context, env *Env, proxyID string) *luckPermsInfo
 			info.Note = note
 			return info
 		}
-		if err := readLuckPermsSQL(ctx, src, info, env.now()); err != nil {
-			info.Note = fmt.Sprintf("could not read LuckPerms groups from %s: %s", src, err.Error())
+		if reads == nil {
+			reads = newLPReads(nil)
+		}
+		res := reads.sql(ctx, env, proxyID, src)
+		if res.err != nil {
+			info.Note = fmt.Sprintf("could not read LuckPerms groups from %s: %s", src, res.err.Error())
+			if len(res.tried) > 0 {
+				info.Note += " (" + strings.Join(res.tried, "; ") + ")"
+			}
 			return info
 		}
+		res.tables.apply(info, env.now())
 		info.Source = src.String()
+		if res.via != "" {
+			info.Source += " (connected through " + res.via + ")"
+		}
 	default:
 		info.Note = fmt.Sprintf("LuckPerms uses %s storage; Fugu reads groups from yaml or json files and MySQL, MariaDB or PostgreSQL, so which groups have a permission is unknown", info.Storage)
 	}
@@ -250,11 +267,54 @@ func onPanelNode(s *models.Server) bool {
 	return host != "" && isLocalHost(host)
 }
 
+// lpRow is one row of LuckPerms' group_permissions table.
+type lpRow struct {
+	name, perm              string
+	value                   bool
+	server, world, contexts string
+	expiry                  int64
+}
+
+// lpTables is what Fugu reads of a LuckPerms database: every group and every group permission. Contexts are
+// filtered per proxy afterwards (apply), so proxies sharing a database share one read.
+type lpTables struct {
+	groups []string
+	rows   []lpRow
+}
+
+// apply fills info with the groups and the nodes that apply on its proxy.
+func (t *lpTables) apply(info *luckPermsInfo, now time.Time) {
+	groups := make(map[string][]lpNode, len(t.groups))
+	for _, g := range t.groups {
+		groups[strings.ToLower(g)] = []lpNode{}
+	}
+	for _, r := range t.rows {
+		if !lpApplies(info.Server, r.server, r.world, r.contexts, r.expiry, now) {
+			continue
+		}
+		g := strings.ToLower(r.name)
+		groups[g] = append(groups[g], lpNode{Perm: r.perm, Value: r.value})
+	}
+	info.Groups, info.Readable = groups, true
+}
+
 // readLuckPermsSQL reads groups and their nodes from a LuckPerms database (read-only, one short-lived connection).
 func readLuckPermsSQL(ctx context.Context, src lpSQLSource, info *luckPermsInfo, now time.Time) error {
-	db, err := lpOpenSQL(src)
+	t, err := lpFetchSQL(ctx, src)
 	if err != nil {
 		return err
+	}
+	t.apply(info, now)
+	return nil
+}
+
+// lpFetchSQL reads the LuckPerms tables of a database; tests replace it.
+var lpFetchSQL = fetchLuckPermsSQL
+
+func fetchLuckPermsSQL(ctx context.Context, src lpSQLSource) (*lpTables, error) {
+	db, err := lpOpenSQL(src)
+	if err != nil {
+		return nil, err
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
@@ -263,28 +323,28 @@ func readLuckPermsSQL(ctx context.Context, src lpSQLSource, info *luckPermsInfo,
 	ctx, cancel := context.WithTimeout(ctx, lpConnectTimeout+lpQueryTimeout)
 	defer cancel()
 
-	groups := map[string][]lpNode{}
+	t := &lpTables{}
 	rows, err := db.QueryContext(ctx, "SELECT name FROM "+src.Prefix+"groups")
 	if err != nil {
-		return lpSQLError(err)
+		return nil, lpSQLError(err)
 	}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
 			_ = rows.Close()
-			return err
+			return nil, err
 		}
-		groups[strings.ToLower(name)] = []lpNode{}
+		t.groups = append(t.groups, name)
 	}
 	_ = rows.Close()
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
 
 	rows, err = db.QueryContext(ctx, fmt.Sprintf("SELECT name, permission, value, server, world, expiry, contexts FROM %sgroup_permissions ORDER BY id LIMIT %d",
 		src.Prefix, maxLuckPermsRows))
 	if err != nil {
-		return lpSQLError(err)
+		return nil, lpSQLError(err)
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -293,19 +353,124 @@ func readLuckPermsSQL(ctx context.Context, src lpSQLSource, info *luckPermsInfo,
 		var server, world, contexts sql.NullString
 		var expiry sql.NullInt64
 		if err := rows.Scan(&name, &perm, &value, &server, &world, &expiry, &contexts); err != nil {
-			return err
+			return nil, err
 		}
-		if !lpApplies(info.Server, server.String, world.String, contexts.String, expiry.Int64, now) {
-			continue
-		}
-		g := strings.ToLower(name)
-		groups[g] = append(groups[g], lpNode{Perm: perm, Value: lpBool(value)})
+		t.rows = append(t.rows, lpRow{name: name, perm: perm, value: lpBool(value), server: server.String, world: world.String,
+			contexts: contexts.String, expiry: expiry.Int64})
 	}
 	if err := rows.Err(); err != nil {
-		return err
+		return nil, err
 	}
-	info.Groups, info.Readable = groups, true
-	return nil
+	return t, nil
+}
+
+// lpReads shares LuckPerms database reads between the proxies of one access read: proxies whose config points
+// at the same database (same host after normalisation, port, database, table prefix and credentials) read it
+// once. It also picks the host the panel connects to (lpHosts).
+type lpReads struct {
+	book *AddressBook
+	mu   sync.Mutex
+	dbs  map[string]*lpShared
+}
+
+type lpShared struct {
+	once   sync.Once
+	tables *lpTables
+	err    error
+	// via is the host actually used when it is not the configured one; tried lists the failed attempts.
+	via   string
+	tried []string
+}
+
+func newLPReads(book *AddressBook) *lpReads {
+	return &lpReads{book: book, dbs: map[string]*lpShared{}}
+}
+
+// sql reads a proxy's LuckPerms database once per normalised source.
+func (r *lpReads) sql(ctx context.Context, env *Env, proxyID string, src lpSQLSource) *lpShared {
+	hosts, panelHost := lpHosts(ctx, env, proxyID, src, r.book)
+	key := lpSourceKey(src, panelHost)
+	r.mu.Lock()
+	sh := r.dbs[key]
+	if sh == nil {
+		sh = &lpShared{}
+		r.dbs[key] = sh
+	}
+	r.mu.Unlock()
+	sh.once.Do(func() {
+		var errs []string
+		for i, h := range hosts {
+			try := src
+			try.Host = h
+			t, err := lpFetchSQL(ctx, try)
+			if err == nil {
+				sh.tables, sh.err = t, nil
+				if normHost(h) != normHost(src.Host) {
+					sh.via = net.JoinHostPort(h, strconv.Itoa(src.Port))
+				}
+				if i > 0 {
+					sh.tried = errs
+				}
+				return
+			}
+			sh.err = err
+			if i < len(hosts)-1 {
+				why := ""
+				if panelHost && i == 0 {
+					why = " (" + src.Host + " is an address of the panel's own node)"
+				}
+				errs = append(errs, fmt.Sprintf("tried %s%s first: %s", net.JoinHostPort(h, strconv.Itoa(src.Port)), why, err.Error()))
+			}
+		}
+		sh.tried = errs
+	})
+	return sh
+}
+
+// lpSourceKey identifies a database for sharing reads: the configured host is replaced by "panel" when it is the
+// panel's own machine (loopback on the panel's node, or an address of that node), so localhost and the node's
+// public IP count as the same database.
+func lpSourceKey(src lpSQLSource, panelHost bool) string {
+	host := normHost(src.Host)
+	if panelHost || isLocalHost(host) {
+		host = "panel"
+	}
+	return strings.Join([]string{src.Driver, host, strconv.Itoa(src.Port), src.Database, src.Prefix, src.User, src.Password}, "\x00")
+}
+
+// lpHosts lists the hosts to try for a LuckPerms database, best first, and reports whether the configured host is
+// the panel's own machine. An address of the panel's node is tried as 127.0.0.1 first (a server often cannot reach
+// its own public IP); an address of the proxy's node on another node is tried through that node's private and
+// extra addresses first. The configured host always comes last.
+func lpHosts(ctx context.Context, env *Env, proxyID string, src lpSQLSource, book *AddressBook) ([]string, bool) {
+	host := normHost(src.Host)
+	if isLocalHost(host) || book == nil {
+		return []string{src.Host}, isLocalHost(host)
+	}
+	var out []string
+	seen := map[string]bool{host: true}
+	add := func(h string) {
+		n := normHost(h)
+		if n == "" || seen[n] {
+			return
+		}
+		seen[n] = true
+		out = append(out, h)
+	}
+	panel := book.IsPanelHost(ctx, host)
+	if panel {
+		add("127.0.0.1")
+	} else if server, err := env.Servers.Get(ctx, proxyID); err == nil && server != nil {
+		node := NodeIDOf(server)
+		if book.nodesFor(ctx, host)[node] {
+			for _, h := range book.NodeHosts(node) {
+				if !isLocalHost(normHost(h)) {
+					add(h)
+				}
+			}
+		}
+	}
+	return append(out, src.Host), panel
 }
 
 func lpSQLError(err error) error {

@@ -220,13 +220,20 @@ type AddressBook struct {
 	resolved map[string][]string
 	// routes maps (proxy node, target node) to the host the proxy entries use.
 	routes map[[2]uint]string
+	// local holds the panel machine's own interface addresses.
+	local map[string]bool
 }
 
 // NewAddressBook builds a book from nodes, their extra addresses and the local node's interface addresses.
 // Host names are resolved through r (nil: no lookups).
 func NewAddressBook(ctx context.Context, nodes []*models.Node, extra map[uint][]string, local []string, r Resolver) *AddressBook {
 	b := &AddressBook{resolver: r, nodes: map[uint]*bookNode{}, hosts: map[string]map[uint]string{},
-		resolved: map[string][]string{}, routes: map[[2]uint]string{}}
+		resolved: map[string][]string{}, routes: map[[2]uint]string{}, local: map[string]bool{}}
+	for _, a := range local {
+		if h := normHost(a); h != "" && !isLocalHost(h) {
+			b.local[h] = true
+		}
+	}
 	for _, n := range nodes {
 		if n == nil {
 			continue
@@ -557,6 +564,60 @@ func preferredInterface(addrs []string) string {
 		}
 	}
 	return best
+}
+
+// IsPanelHost reports whether a host is the panel's own machine: loopback, one of the panel's interface
+// addresses (directly or through DNS), or an address of the panel's local node (or of a node whose address is
+// loopback).
+func (b *AddressBook) IsPanelHost(ctx context.Context, host string) bool {
+	h := normHost(host)
+	if h == "" {
+		return false
+	}
+	if isLocalHost(h) {
+		return true
+	}
+	ids := b.nodesFor(ctx, h)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.local[h] {
+		return true
+	}
+	for _, ip := range b.resolved[h] {
+		if b.local[ip] {
+			return true
+		}
+	}
+	for id := range ids {
+		bn := b.nodes[id]
+		if bn == nil {
+			continue
+		}
+		first := bn.privateHost
+		if first == "" {
+			first = bn.publicHost
+		}
+		if bn.local || (first != "" && isLocalHost(normHost(first))) {
+			return true
+		}
+	}
+	return false
+}
+
+// NodeHosts lists the addresses the panel may reach a node through besides its public host: its private host and
+// extra addresses, in that order.
+func (b *AddressBook) NodeHosts(nodeID uint) []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	bn := b.nodes[nodeID]
+	if bn == nil {
+		return nil
+	}
+	var out []string
+	if bn.privateHost != "" && normHost(bn.privateHost) != normHost(bn.publicHost) {
+		out = append(out, bn.privateHost)
+	}
+	return append(out, bn.extra...)
 }
 
 // Known lists a node's addresses with their sources, sorted.

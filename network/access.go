@@ -92,8 +92,14 @@ type proxyAccessRead struct {
 	lp       *luckPermsInfo
 }
 
-// readProxiesAccess reads servers.yml and LuckPerms of proxies in parallel (database reads may wait for timeouts).
-func readProxiesAccess(ctx context.Context, env *Env, proxies []ProxyView, withGuard bool) []proxyAccessRead {
+// readProxiesAccessWith reads servers.yml and LuckPerms of proxies in parallel (database reads may wait for
+// timeouts). With the inventory's address book, LuckPerms databases on the panel's own node are reached through
+// 127.0.0.1; proxies sharing a database read it once.
+func readProxiesAccessWith(ctx context.Context, env *Env, proxies []ProxyView, withGuard bool, book *AddressBook) []proxyAccessRead {
+	if book == nil {
+		book = LoadAddressBook(ctx, env, nil)
+	}
+	reads := newLPReads(book)
 	out := make([]proxyAccessRead, len(proxies))
 	var wg sync.WaitGroup
 	for i := range proxies {
@@ -114,7 +120,7 @@ func readProxiesAccess(ctx context.Context, env *Env, proxies []ProxyView, withG
 					r.guard, r.guardErr = parseGuard(data)
 				}
 			}
-			r.lp = readLuckPerms(ctx, env, p.ServerID)
+			r.lp = readLuckPermsWith(ctx, env, p.ServerID, reads)
 		}(i)
 	}
 	wg.Wait()
@@ -159,7 +165,7 @@ func GetAccess(ctx context.Context, env *Env) (*AccessView, error) {
 		at := snap.BuiltAt
 		view.InventoryAt = &at
 	}
-	reads := readProxiesAccess(ctx, env, inv.Proxies, true)
+	reads := readProxiesAccessWith(ctx, env, inv.Proxies, true, addressBookFor(ctx, env, inv))
 	guards := map[string]*BeaconLabsGuard{}
 	var guardOrder []string
 	entries := map[string]*AccessEntry{}
@@ -371,7 +377,7 @@ func planAccess(ctx context.Context, env *Env, inv *Inventory, entries []AccessE
 	if len(guardProxies) == 0 {
 		warnings = append(warnings, "no proxy has BeaconLabsVelocity: the server guard is not changed")
 	}
-	reads := readProxiesAccess(ctx, env, guardProxies, true)
+	reads := readProxiesAccessWith(ctx, env, guardProxies, true, addressBookFor(ctx, env, inv))
 	var guards []*BeaconLabsGuard
 	for i, r := range reads {
 		if r.guardErr != nil {
@@ -452,7 +458,7 @@ func planLuckPerms(ctx context.Context, env *Env, inv *Inventory, entries []Acce
 	if err != nil {
 		return nil, nil, err
 	}
-	reads := readProxiesAccess(ctx, env, cands, false)
+	reads := readProxiesAccessWith(ctx, env, cands, false, addressBookFor(ctx, env, inv))
 	best := bestLuckPerms(cands, reads, true)
 	if best < 0 {
 		return nil, []string{"no proxy has LuckPerms: groups are not changed"}, nil
