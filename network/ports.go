@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/pufferpanel/pufferpanel/v3/config"
-	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/spf13/cast"
 )
 
@@ -61,7 +60,7 @@ func usedPorts(ctx context.Context, env *Env, inv *Inventory, nodeID uint) (map[
 	}
 	used := map[int]bool{}
 	for _, s := range all {
-		if serverNode(s) != nodeID {
+		if NodeIDOf(s) != nodeID {
 			continue
 		}
 		if s.Port > 0 {
@@ -102,16 +101,6 @@ func usedPorts(ctx context.Context, env *Env, inv *Inventory, nodeID uint) (map[
 	}
 	reservedMu.Unlock()
 	return used, nil
-}
-
-func serverNode(s *models.Server) uint {
-	if s.NodeID != 0 {
-		return s.NodeID
-	}
-	if s.RawNodeID != nil {
-		return *s.RawNodeID
-	}
-	return 0
 }
 
 // FreePorts lists up to count free ports of the range on a node.

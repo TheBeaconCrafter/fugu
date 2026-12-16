@@ -16,7 +16,7 @@ import (
 
 func spunUp(t *testing.T, f *fakeNet, mod func(r *network.SpinUpRequest)) string {
 	t.Helper()
-	v := runJob(t, f, "spinup", spinReq(mod))
+	v := runNetJob(t, f, "spinup", spinReq(mod))
 	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
 	return f.Servers.Created[len(f.Servers.Created)-1].Name
 }
@@ -46,7 +46,7 @@ func TestTeardown(t *testing.T) {
 	assert.Contains(t, st.Commands, "Proxy EU: serverguard reload")
 	assert.Empty(t, plan.Warnings)
 
-	v := runJob(t, f, "teardown", teardownReq(false, "mg-1"))
+	v := runNetJob(t, f, "teardown", teardownReq(false, "mg-1"))
 	require.Equal(t, network.StatusSuccess, v.Status, v.Steps[0].Message+"\n"+v.Steps[0].Log)
 	toml, _ := f.Files.Get("proxyna1", "velocity.toml")
 	assert.Equal(t, origToml, toml, "entry, try and forced hosts removed, rest byte-identical")
@@ -104,7 +104,7 @@ func TestPower(t *testing.T) {
 	assert.False(t, plan.Steps[0].Skip)
 	assert.True(t, plan.Steps[1].Skip, "the proxy already runs")
 
-	v := runJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "start", Wait: ptr(true)}))
+	v := runNetJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "start", Wait: ptr(true)}))
 	require.Equal(t, network.StatusSuccess, v.Status)
 	assert.Contains(t, v.Steps[0].Log, "answering")
 
@@ -115,14 +115,14 @@ func TestPower(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 		once.Do(func() { f.Servers.SetRunning("lobby001", true, 0) })
 	}()
-	v = runJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby", "proxyeu1"}},
+	v = runNetJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby", "proxyeu1"}},
 		Action: "restart", WhenEmpty: true, Sequential: true, DelaySeconds: 0}))
 	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
-	assert.Contains(t, v.Steps[0].Log, "player(s) online, waiting")
+	assert.Contains(t, v.Steps[0].Log, "waiting until the server is empty")
 	assert.Contains(t, f.Servers.PowerLog, "lobby001:restart")
 	assert.Contains(t, f.Servers.PowerLog, "proxyeu1:restart")
 
-	v = runJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "stop"}))
+	v = runNetJob(t, f, "power", body(network.PowerRequest{Selector: network.Selector{Servers: []string{"lobby"}}, Action: "stop"}))
 	require.Equal(t, network.StatusSuccess, v.Status)
 	running, _ := f.Servers.Running(context.Background(), "lobby001")
 	assert.False(t, running)
@@ -210,7 +210,7 @@ func TestConsoleCommandErrors(t *testing.T) {
 	f := newFakeNet(t)
 	f.Servers.OnCommand = nil
 	// no reply to the runtime register command: the step fails after the reply timeout
-	v := runJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Proxies = []string{"eu"} }))
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Proxies = []string{"eu"} }))
 	last := v.Steps[len(v.Steps)-1]
 	assert.Equal(t, network.StatusFailed, last.Status)
 	assert.Contains(t, last.Message, "no reply")

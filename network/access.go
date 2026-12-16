@@ -75,7 +75,7 @@ func GetAccess(ctx context.Context, env *Env) (*AccessView, error) {
 		return nil, err
 	}
 	view := &AccessView{Proxies: []AccessProxy{}, Entries: []AccessEntry{}}
-	guards := map[string]*guardConfig{}
+	guards := map[string]*BeaconLabsGuard{}
 	var guardOrder []string
 	var lp *luckPermsInfo
 	entries := map[string]*AccessEntry{}
@@ -97,7 +97,7 @@ func GetAccess(ctx context.Context, env *Env) (*AccessView, error) {
 			e.Proxies = append(e.Proxies, p.ServerID)
 		}
 		if ap.BeaconLabs {
-			ap.GuardFile = guardPath(ctx, env, p.ServerID)
+			ap.GuardFile = guardPath()
 			data, err := env.Files.ReadFile(ctx, p.ServerID, ap.GuardFile, MaxTextFile)
 			if err != nil && !IsNotFound(err) {
 				ap.Error = err.Error()
@@ -144,7 +144,7 @@ func GetAccess(ctx context.Context, env *Env) (*AccessView, error) {
 	for _, e := range entries {
 		e.Rule, e.Effective = AccessDefault, "allowed"
 		for i, id := range guardOrder {
-			rule, perm := guards[id].rule(e.Name)
+			rule, perm := guardRule(guards[id], e.Name)
 			if i == 0 {
 				e.Rule, e.Permission = rule, perm
 				switch {
@@ -164,7 +164,7 @@ func GetAccess(ctx context.Context, env *Env) (*AccessView, error) {
 		}
 		if e.Rules != nil {
 			for _, id := range guardOrder {
-				e.Rules[id], _ = guards[id].rule(e.Name)
+				e.Rules[id], _ = guardRule(guards[id], e.Name)
 			}
 		}
 		if e.Permission != "" && lp != nil && lp.Readable {
@@ -265,7 +265,7 @@ func planAccess(ctx context.Context, env *Env, inv *Inventory, entries []AccessE
 			warnings = append(warnings, fmt.Sprintf("%s has no BeaconLabsVelocity, skipped", p.Name))
 			continue
 		}
-		gpath := guardPath(ctx, env, p.ServerID)
+		gpath := guardPath()
 		data, err := env.Files.ReadFile(ctx, p.ServerID, gpath, MaxTextFile)
 		create := false
 		if IsNotFound(err) {
@@ -422,8 +422,8 @@ func (accessApply) UndoStep(ctx context.Context, env *Env, run *StepRun, undo js
 	return undoKindStep(ctx, env, run, undo)
 }
 
-// fileUndo restores a file (or deletes it when it did not exist), then optionally runs a command.
-type fileUndo struct {
+// guardUndo restores a file (or deletes it when it did not exist), then optionally runs a command.
+type guardUndo struct {
 	Path    string `json:"path"`
 	Before  string `json:"before"`
 	Existed bool   `json:"existed"`
@@ -458,7 +458,7 @@ func runGuardStep(ctx context.Context, env *Env, run *StepRun, spec guardStep) (
 		}
 		run.Logf("wrote %s (%d change(s))", spec.Path, len(spec.Patches))
 	}
-	undo := fileUndo{Path: spec.Path, Before: before, Existed: existed}
+	undo := guardUndo{Path: spec.Path, Before: before, Existed: existed}
 	if spec.Reload {
 		undo.Command = "serverguard reload"
 		if err := runLogged(ctx, env, run, id, "serverguard reload", "", ""); err != nil {
@@ -468,7 +468,7 @@ func runGuardStep(ctx context.Context, env *Env, run *StepRun, spec guardStep) (
 	return undo, nil
 }
 
-func undoFile(ctx context.Context, env *Env, run *StepRun, u fileUndo) error {
+func undoFile(ctx context.Context, env *Env, run *StepRun, u guardUndo) error {
 	id := run.Step.ServerID
 	unlock := lockFile(id, u.Path)
 	if u.Existed {

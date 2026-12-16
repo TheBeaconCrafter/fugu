@@ -119,7 +119,10 @@ func (f *fakeNet) build(ctx context.Context, env *network.Env) (*network.Invento
 		p.Running, _ = env.Servers.Running(ctx, id)
 		p.Servers = nil
 		if data, err := env.Files.ReadFile(ctx, id, "velocity.toml", 1<<20); err == nil {
-			cfg := network.ParseVelocityConfig(data)
+			cfg, err := network.ParseVelocityConfig(data)
+			if err != nil {
+				return nil, err
+			}
 			p.ForwardingMode = cfg.ForwardingMode
 			p.Try = cfg.Try
 			for _, s := range cfg.Servers {

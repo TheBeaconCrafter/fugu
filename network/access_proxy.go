@@ -1,17 +1,13 @@
 package network
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"path"
 	"sort"
 	"strings"
 
-	"github.com/pufferpanel/pufferpanel/v3/models"
 	"go.yaml.in/yaml/v3"
-	"gorm.io/gorm"
 )
 
 // Proxy file helpers: BeaconLabsVelocity's server guard (servers.yml), LuckPerms file storage, velocity.toml
@@ -19,9 +15,9 @@ import (
 
 const velocityToml = "velocity.toml"
 
-// pluginDir finds plugins/<name> on a server without case (Velocity uses the lowercase plugin id, people often
+// findPluginDir finds plugins/<name> on a server without case (Velocity uses the lowercase plugin id, people often
 // write the display name). It returns plugins/<id> when nothing matches.
-func pluginDir(ctx context.Context, env *Env, serverID, id string) string {
+func findPluginDir(ctx context.Context, env *Env, serverID, id string) string {
 	entries, err := env.Files.List(ctx, serverID, "plugins")
 	if err == nil {
 		exact := ""
@@ -43,35 +39,14 @@ func pluginDir(ctx context.Context, env *Env, serverID, id string) string {
 	return "plugins/" + id
 }
 
-func guardPath(ctx context.Context, env *Env, proxyID string) string {
-	return pluginDir(ctx, env, proxyID, "beaconlabsvelocity") + "/servers.yml"
+func guardPath() string { return BeaconLabsGuardFile }
+
+// parseGuard reads servers.yml (an empty file is the plugin's defaults).
+func parseGuard(data []byte) (*BeaconLabsGuard, error) {
+	return ParseBeaconLabsGuard(data)
 }
 
-// guardConfig is BeaconLabsVelocity's servers.yml.
-type guardConfig struct {
-	DefaultAction string            `yaml:"default-action"`
-	AlwaysAllowed []string          `yaml:"always-allowed"`
-	Permissions   map[string]string `yaml:"permissions"`
-}
-
-func parseGuard(data []byte) (*guardConfig, error) {
-	g := &guardConfig{}
-	if len(bytes.TrimSpace(data)) > 0 {
-		if err := yaml.Unmarshal(data, g); err != nil {
-			return nil, fmt.Errorf("servers.yml: %w", err)
-		}
-	}
-	if g.Permissions == nil {
-		g.Permissions = map[string]string{}
-	}
-	g.DefaultAction = strings.ToUpper(g.DefaultAction)
-	if g.DefaultAction == "" {
-		g.DefaultAction = "ALLOW"
-	}
-	return g, nil
-}
-
-func (g *guardConfig) always(name string) bool {
+func guardAlways(g *BeaconLabsGuard, name string) bool {
 	for _, a := range g.AlwaysAllowed {
 		if strings.EqualFold(a, name) {
 			return true
@@ -80,9 +55,9 @@ func (g *guardConfig) always(name string) bool {
 	return false
 }
 
-// rule returns always-allowed, permission or default for a server name, and the permission node.
-func (g *guardConfig) rule(name string) (string, string) {
-	if g.always(name) {
+// guardRule returns always-allowed, permission or default for a server name, and the permission node.
+func guardRule(g *BeaconLabsGuard, name string) (string, string) {
+	if guardAlways(g, name) {
 		return AccessAlways, ""
 	}
 	if p, ok := g.Permissions[name]; ok {
@@ -100,9 +75,9 @@ func escapeKey(k string) string {
 }
 
 // guardPatches returns the servers.yml patches that give name a mode (open, permission or default).
-func guardPatches(g *guardConfig, name, mode, permission string) []Patch {
+func guardPatches(g *BeaconLabsGuard, name, mode, permission string) []Patch {
 	var out []Patch
-	isAlways := g.always(name)
+	isAlways := guardAlways(g, name)
 	cur, hasPerm := g.Permissions[name]
 	switch mode {
 	case AccessModeOpen:
@@ -143,7 +118,7 @@ type luckPermsInfo struct {
 const maxLuckPermsGroups = 300
 
 func readLuckPerms(ctx context.Context, env *Env, proxyID string) *luckPermsInfo {
-	dir := pluginDir(ctx, env, proxyID, "luckperms")
+	dir := findPluginDir(ctx, env, proxyID, "luckperms")
 	cfgData, err := env.Files.ReadFile(ctx, proxyID, dir+"/config.yml", MaxTextFile)
 	if err != nil {
 		if IsNotFound(err) {
@@ -251,27 +226,22 @@ func (l *luckPermsInfo) groupsWith(perm string) []string {
 }
 
 // readVelocity reads a proxy's velocity.toml (nil when missing).
-func readVelocity(ctx context.Context, env *Env, proxyID string) ([]byte, *VelocityConfig, error) {
+func readVelocity(ctx context.Context, env *Env, proxyID string) ([]byte, *ProxyConfig, error) {
 	data, err := env.Files.ReadFile(ctx, proxyID, velocityToml, MaxTextFile)
 	if err != nil {
 		return nil, nil, err
 	}
-	return data, ParseVelocityConfig(data), nil
+	cfg, err := ParseVelocityConfig(data)
+	return data, cfg, err
 }
 
-// selectorGroups loads the stored group specs for Selector.Resolve.
-func selectorGroups(db *gorm.DB) (map[string]GroupSpec, error) {
-	var rows []models.NetworkGroup
-	if err := db.Find(&rows).Error; err != nil {
-		return nil, err
+// groupSpecsOf returns the stored groups for Selector.Resolve (from the inventory, else the database).
+func groupSpecsOf(env *Env, inv *Inventory) (map[string]GroupSpec, error) {
+	if inv != nil && inv.GroupSpecs != nil {
+		return inv.GroupSpecs, nil
 	}
-	out := make(map[string]GroupSpec, len(rows))
-	for _, r := range rows {
-		var spec GroupSpec
-		_ = json.Unmarshal([]byte(r.RawSpec), &spec)
-		out[r.Name] = spec
-	}
-	return out, nil
+	_, specs, err := LoadGroupSpecs(env)
+	return specs, err
 }
 
 // pickProxies returns the proxies named by refs (server id, name or proxy name), or all proxies passing keep

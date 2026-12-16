@@ -69,7 +69,7 @@ func (power) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan, er
 	if err != nil {
 		return nil, err
 	}
-	groups, err := selectorGroups(env.DB)
+	groups, err := groupSpecsOf(env, inv)
 	if err != nil {
 		return nil, err
 	}
@@ -124,13 +124,13 @@ func (power) UndoStep(context.Context, *Env, *StepRun, json.RawMessage) error {
 func runPowerStep(ctx context.Context, env *Env, run *StepRun, s powerStep) (any, error) {
 	id := run.Step.ServerID
 	if s.WhenEmpty {
-		if err := waitEmpty(ctx, env, id, time.Duration(s.WhenEmptyMinutes)*time.Minute, run.Logf); err != nil {
+		if err := waitEmpty(ctx, env, run, id, time.Duration(s.WhenEmptyMinutes)*time.Minute); err != nil {
 			return nil, err
 		}
 	}
 	var err error
 	if s.Action == "stop" {
-		err = stopServer(ctx, env, id, run.Logf)
+		err = stopIfRunning(ctx, env, run, id)
 	} else {
 		err = env.Servers.Power(ctx, id, s.Action)
 	}

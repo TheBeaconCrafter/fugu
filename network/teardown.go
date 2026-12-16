@@ -49,7 +49,7 @@ func (teardown) Plan(ctx context.Context, env *Env, raw json.RawMessage) (*Plan,
 	if err != nil {
 		return nil, err
 	}
-	groups, err := selectorGroups(env.DB)
+	groups, err := groupSpecsOf(env, inv)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +130,7 @@ func planTeardownServer(ctx context.Context, env *Env, inv *Inventory, m *Member
 			}
 		}
 		if p.BeaconLabs != nil {
-			gpath := guardPath(ctx, env, p.ServerID)
+			gpath := guardPath()
 			data, err := env.Files.ReadFile(ctx, p.ServerID, gpath, MaxTextFile)
 			if err == nil {
 				if g, err := parseGuard(data); err == nil {
@@ -153,7 +153,7 @@ func planTeardownServer(ctx context.Context, env *Env, inv *Inventory, m *Member
 		}
 	}
 	step.Changes = append(step.Changes,
-		Change{Kind: "power", Summary: "stop (kill after " + stopTimeout.String() + ")"},
+		Change{Kind: "power", Summary: "stop (kill after " + StopTimeout.String() + ")"},
 		Change{Kind: "server", Summary: "delete the server and its files"})
 	step.Notes = append(step.Notes, "LuckPerms permissions are kept (other servers may use them)")
 	step.Data = kindData(kindTeardown, spec)
@@ -176,7 +176,7 @@ func runTeardownStep(ctx context.Context, env *Env, run *StepRun, s teardownStep
 		}
 		if p.Guard {
 			pr := &StepRun{JobID: run.JobID, Step: PlanStep{ServerID: p.ProxyID}, Logf: run.Logf}
-			gpath := guardPath(ctx, env, p.ProxyID)
+			gpath := guardPath()
 			data, err := env.Files.ReadFile(ctx, p.ProxyID, gpath, MaxTextFile)
 			if err != nil {
 				if IsNotFound(err) {
@@ -198,7 +198,7 @@ func runTeardownStep(ctx context.Context, env *Env, run *StepRun, s teardownStep
 			}
 		}
 	}
-	if err := stopServer(ctx, env, s.ServerID, run.Logf); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {
+	if err := stopIfRunning(ctx, env, run, s.ServerID); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {
 		return nil, fmt.Errorf("stopping: %w", err)
 	}
 	if err := env.Servers.Delete(ctx, s.ServerID); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {

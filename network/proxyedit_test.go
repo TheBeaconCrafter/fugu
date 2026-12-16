@@ -10,7 +10,35 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func velocityToml(t *testing.T) []byte {
+// velView is the inventory's velocity.toml reader with a lookup by name.
+type velView struct{ *network.ProxyConfig }
+
+func (v velView) Server(name string) (string, bool) {
+	for _, s := range v.Servers {
+		if s.Name == name {
+			return s.Address, true
+		}
+	}
+	return "", false
+}
+
+// addrs maps server names to addresses.
+func (v velView) addrs() map[string]string {
+	out := map[string]string{}
+	for _, s := range v.Servers {
+		out[s.Name] = s.Address
+	}
+	return out
+}
+
+func parseVel(t *testing.T, data []byte) velView {
+	t.Helper()
+	cfg, err := network.ParseVelocityConfig(data)
+	require.NoError(t, err, string(data))
+	return velView{cfg}
+}
+
+func velocityFixture(t *testing.T) []byte {
 	t.Helper()
 	data, err := os.ReadFile("testdata/velocity.toml")
 	require.NoError(t, err)
@@ -32,16 +60,12 @@ func lineDiff(a, b []byte) (removed, added []string) {
 	return al[p : len(al)-s], bl[p : len(bl)-s]
 }
 
-func TestParseVelocityConfig(t *testing.T) {
-	cfg := network.ParseVelocityConfig(velocityToml(t))
+func TestParseVelocityConfigFixture(t *testing.T) {
+	cfg := parseVel(t, velocityFixture(t))
 	assert.Equal(t, "modern", cfg.ForwardingMode)
 	assert.Equal(t, "forwarding.secret", cfg.ForwardingSecretFile)
 	assert.Equal(t, "0.0.0.0:25565", cfg.Bind)
-	assert.Equal(t, []network.VelocityServer{
-		{Name: "lobby", Address: "127.0.0.1:25566"},
-		{Name: "survival", Address: "127.0.0.1:25567"},
-		{Name: "minigames", Address: "10.0.0.3:25568"},
-	}, cfg.Servers)
+	assert.Equal(t, map[string]string{"lobby": "127.0.0.1:25566", "survival": "127.0.0.1:25567", "minigames": "10.0.0.3:25568"}, cfg.addrs())
 	assert.Equal(t, []string{"lobby"}, cfg.Try)
 	assert.Equal(t, map[string][]string{
 		"lobby.example.com":    {"lobby"},
@@ -53,7 +77,7 @@ func TestParseVelocityConfig(t *testing.T) {
 }
 
 func TestVelocitySetServer(t *testing.T) {
-	orig := velocityToml(t)
+	orig := velocityFixture(t)
 
 	out, changed := network.VelocitySetServer(orig, "minigame-1", "127.0.0.1:25600")
 	require.True(t, changed)
@@ -108,11 +132,11 @@ func TestVelocitySetServerQuotedStyleAndEmptySection(t *testing.T) {
 	out, changed = network.VelocitySetServer(in, "lobby", "127.0.0.1:1")
 	require.True(t, changed)
 	assert.Equal(t, "bind = \"0.0.0.0:25565\"\n\n[servers]\nlobby = \"127.0.0.1:1\"\n", string(out))
-	assert.Equal(t, "127.0.0.1:1", network.ParseVelocityConfig(out).Servers[0].Address)
+	assert.Equal(t, "127.0.0.1:1", parseVel(t, out).Servers[0].Address)
 }
 
 func TestVelocityCRLF(t *testing.T) {
-	orig := []byte(strings.ReplaceAll(string(velocityToml(t)), "\n", "\r\n"))
+	orig := []byte(strings.ReplaceAll(string(velocityFixture(t)), "\n", "\r\n"))
 	out, notes := network.VelocityRegister(orig, "mg", "127.0.0.1:25600", true, []string{"mg.example.com", "lobby.example.com"})
 	assert.Len(t, notes, 4)
 	assert.NotContains(t, strings.ReplaceAll(string(out), "\r\n", ""), "\n", "every line keeps CRLF")
@@ -122,13 +146,13 @@ func TestVelocityCRLF(t *testing.T) {
 }
 
 func TestVelocityTry(t *testing.T) {
-	orig := velocityToml(t)
+	orig := velocityFixture(t)
 	out, changed := network.VelocityAddTry(orig, "limbo")
 	require.True(t, changed)
 	removed, added := lineDiff(orig, out)
 	assert.Equal(t, []string{"  \"lobby\"\n"}, removed)
 	assert.Equal(t, []string{"  \"lobby\",\n", "  \"limbo\"\n"}, added)
-	assert.Equal(t, []string{"lobby", "limbo"}, network.ParseVelocityConfig(out).Try)
+	assert.Equal(t, []string{"lobby", "limbo"}, parseVel(t, out).Try)
 
 	_, changed = network.VelocityAddTry(out, "limbo")
 	assert.False(t, changed)
@@ -146,7 +170,7 @@ func TestVelocityTry(t *testing.T) {
 	empty, changed := network.VelocityRemoveTry(orig, "lobby")
 	require.True(t, changed)
 	assert.Contains(t, string(empty), "try = [\n]\n")
-	assert.Empty(t, network.ParseVelocityConfig(empty).Try)
+	assert.Empty(t, parseVel(t, empty).Try)
 	re, changed := network.VelocityAddTry(empty, "lobby")
 	require.True(t, changed)
 	assert.Equal(t, string(orig), string(re))
@@ -187,17 +211,17 @@ func TestVelocityTryLayouts(t *testing.T) {
 }
 
 func TestVelocityForcedHosts(t *testing.T) {
-	orig := velocityToml(t)
+	orig := velocityFixture(t)
 	out, changed := network.VelocityAddForcedHost(orig, "mg.example.com", "mg")
 	require.True(t, changed)
 	removed, added := lineDiff(orig, out)
 	assert.Empty(t, removed)
 	assert.Equal(t, []string{"\"mg.example.com\" = [\n", "  \"mg\"\n", "]\n"}, added)
-	assert.Equal(t, []string{"mg"}, network.ParseVelocityConfig(out).ForcedHosts["mg.example.com"])
+	assert.Equal(t, []string{"mg"}, parseVel(t, out).ForcedHosts["mg.example.com"])
 
 	out2, changed := network.VelocityAddForcedHost(out, "lobby.example.com", "mg")
 	require.True(t, changed)
-	assert.Equal(t, []string{"lobby", "mg"}, network.ParseVelocityConfig(out2).ForcedHosts["lobby.example.com"])
+	assert.Equal(t, []string{"lobby", "mg"}, parseVel(t, out2).ForcedHosts["lobby.example.com"])
 	_, changed = network.VelocityAddForcedHost(out2, "lobby.example.com", "mg")
 	assert.False(t, changed)
 
@@ -208,7 +232,7 @@ func TestVelocityForcedHosts(t *testing.T) {
 	// removing lobby drops lobby.example.com and shortens survival.example.com
 	nolobby, hosts := network.VelocityRemoveFromForcedHosts(orig, "lobby")
 	assert.ElementsMatch(t, []string{"lobby.example.com", "survival.example.com"}, hosts)
-	cfg := network.ParseVelocityConfig(nolobby)
+	cfg := parseVel(t, nolobby)
 	assert.Equal(t, map[string][]string{"survival.example.com": {"survival"}}, cfg.ForcedHosts)
 	assert.Contains(t, string(nolobby), "[forced-hosts]\n# Configure your forced hosts here.\n\"survival.example.com\" = [\n  \"survival\"\n]\n\n[advanced]")
 
@@ -222,7 +246,7 @@ func TestVelocityForcedHosts(t *testing.T) {
 }
 
 func TestVelocityRegisterRoundTrip(t *testing.T) {
-	orig := velocityToml(t)
+	orig := velocityFixture(t)
 	out, notes := network.VelocityRegister(orig, "mg-1", "10.0.0.3:25600", true, []string{"mg.example.com"})
 	assert.Equal(t, []string{`[servers] mg-1 = "10.0.0.3:25600"`, `try += "mg-1"`, `[forced-hosts] "mg.example.com" += "mg-1"`}, notes)
 	// everything outside [servers] and [forced-hosts] is untouched
@@ -255,11 +279,11 @@ esc = "a\"b"
 "h" = [ "a", # comment ]
   "b" ]
 `)
-	cfg := network.ParseVelocityConfig(in)
-	assert.Equal(t, []network.VelocityServer{{Name: "lit", Address: "127.0.0.1:1"}, {Name: "esc", Address: `a"b`}}, cfg.Servers)
+	cfg := parseVel(t, in)
+	assert.Equal(t, map[string]string{"lit": "127.0.0.1:1", "esc": `a"b`}, cfg.addrs())
 	assert.Equal(t, []string{"a", "b"}, cfg.ForcedHosts["h"])
 	out, hosts := network.VelocityRemoveFromForcedHosts(in, "a")
 	assert.Equal(t, []string{"h"}, hosts)
-	assert.Equal(t, []string{"b"}, network.ParseVelocityConfig(out).ForcedHosts["h"])
+	assert.Equal(t, []string{"b"}, parseVel(t, out).ForcedHosts["h"])
 	assert.True(t, strings.HasPrefix(string(out), "motd = \"\"\"\nmulti\nline [not an array]\n\"\"\"\n[servers]\n"))
 }

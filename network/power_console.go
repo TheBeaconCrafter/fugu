@@ -21,10 +21,6 @@ var (
 	pollInterval = 500 * time.Millisecond
 	// queryTimeout is how long a started server may take until its query answers.
 	queryTimeout = 5 * time.Minute
-	// stopTimeout is how long a stop may take before the server is killed.
-	stopTimeout = 90 * time.Second
-	// emptyPollInterval is how often "when empty" waits ask for the player count.
-	emptyPollInterval = 15 * time.Second
 	// sleep waits, replaceable in tests.
 	sleep = func(ctx context.Context, d time.Duration) error {
 		t := time.NewTimer(d)
@@ -115,8 +111,8 @@ func waitQuery(ctx context.Context, env *Env, serverID string, timeout time.Dura
 	}
 }
 
-// stopServer stops a server and waits until it stopped, killing it after stopTimeout.
-func stopServer(ctx context.Context, env *Env, serverID string, logf func(string, ...any)) error {
+// stopIfRunning stops a running server and waits (the shared stopServer kills it after StopTimeout).
+func stopIfRunning(ctx context.Context, env *Env, run *StepRun, serverID string) error {
 	running, err := env.Servers.Running(ctx, serverID)
 	if err != nil {
 		return err
@@ -124,41 +120,7 @@ func stopServer(ctx context.Context, env *Env, serverID string, logf func(string
 	if !running {
 		return nil
 	}
-	if err = env.Servers.Power(ctx, serverID, "stop"); err != nil {
-		return err
-	}
-	deadline := time.Now().Add(stopTimeout)
-	for {
-		running, err = env.Servers.Running(ctx, serverID)
-		if err == nil && !running {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			logf("still running after %s, killing it", stopTimeout)
-			return env.Servers.Power(ctx, serverID, "kill")
-		}
-		if err := sleep(ctx, pollInterval); err != nil {
-			return err
-		}
-	}
-}
-
-// waitEmpty waits until a server's query reports no players (or it stops answering), at most timeout.
-func waitEmpty(ctx context.Context, env *Env, serverID string, timeout time.Duration, logf func(string, ...any)) error {
-	deadline := time.Now().Add(timeout)
-	for {
-		q, err := env.Servers.Query(ctx, serverID)
-		if err == nil && (!q.Online || q.Players == 0) {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("still %d player(s) online after %s", q.Players, timeout)
-		}
-		logf("%d player(s) online, waiting", q.Players)
-		if err := sleep(ctx, emptyPollInterval); err != nil {
-			return err
-		}
-	}
+	return stopServer(ctx, env, run, serverID)
 }
 
 var (

@@ -1,8 +1,12 @@
 package network_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +28,7 @@ func spinReq(mod func(r *network.SpinUpRequest)) json.RawMessage {
 	return b
 }
 
-func runJob(t *testing.T, f *fakeNet, action string, req json.RawMessage) *network.JobView {
+func runNetJob(t *testing.T, f *fakeNet, action string, req json.RawMessage) *network.JobView {
 	t.Helper()
 	runner := network.NewRunner(f.Env.Env, func() int { return 2 })
 	job, err := runner.Start(context.Background(), action, req, "", 7, "")
@@ -168,7 +172,7 @@ func TestSpinUpRunAndRollback(t *testing.T) {
 	f := newFakeNet(t)
 	origToml, _ := f.Files.Get("proxyna1", "velocity.toml")
 	origGuard, _ := f.Files.Get("proxyna1", "plugins/beaconlabsvelocity/servers.yml")
-	v := runJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) {
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) {
 		r.Display = "Minigame 1"
 		r.Access = &network.SpinUpAccess{Mode: "permission", Groups: []string{"staff"}}
 		r.Groups = []string{"minigames"}
@@ -207,7 +211,7 @@ func TestSpinUpRunAndRollback(t *testing.T) {
 
 	for _, p := range []string{"proxyna1", "proxyeu1"} {
 		toml, _ := f.Files.Get(p, "velocity.toml")
-		cfg := network.ParseVelocityConfig([]byte(toml))
+		cfg := parseVel(t, []byte(toml))
 		addr, ok := cfg.Server("mg-1")
 		assert.True(t, ok)
 		if p == "proxyna1" {
@@ -265,7 +269,7 @@ func TestSpinUpWithoutRuntimeRegister(t *testing.T) {
 	assert.Len(t, plan.Warnings, 2)
 	assert.Empty(t, plan.Steps[4].Commands)
 
-	v := runJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.RestartProxies = "restart"; r.Proxies = []string{"na"} }))
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.RestartProxies = "restart"; r.Proxies = []string{"na"} }))
 	require.Equal(t, network.StatusSuccess, v.Status)
 	assert.Contains(t, f.Servers.PowerLog, "proxyna1:restart")
 	assert.NotContains(t, f.Servers.PowerLog, "proxyeu1:restart")
@@ -281,7 +285,7 @@ func TestSpinUpRegisterError(t *testing.T) {
 			f.Servers.AppendConsole(id, "[12:00:00 WARN]: BeaconLabs servers: error: a server named mg-1 already exists")
 		}
 	}
-	v := runJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Proxies = []string{"na"} }))
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Proxies = []string{"na"} }))
 	assert.Equal(t, network.StatusPartial, v.Status)
 	last := v.Steps[len(v.Steps)-1]
 	assert.Equal(t, network.StatusFailed, last.Status)
@@ -290,7 +294,7 @@ func TestSpinUpRegisterError(t *testing.T) {
 
 func TestSpinUpStandalone(t *testing.T) {
 	f := newFakeNet(t)
-	v := runJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Register = new(bool) }))
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) { r.Register = new(bool) }))
 	// register false: no proxy steps, no forwarding
 	for _, s := range v.Steps {
 		assert.NotContains(t, s.Name, "register")
@@ -309,4 +313,37 @@ func TestDefaultJava(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, plan.Steps[0].Changes[0].Summary, java+",", version)
 	}
+}
+
+func TestSpinUpPluginFromURL(t *testing.T) {
+	f := newFakeNet(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, _ := zw.Create("plugin.yml")
+	_, _ = w.Write([]byte("name: Foo\nversion: 1.0\nmain: foo.Foo\n"))
+	require.NoError(t, zw.Close())
+	jar := buf.Bytes()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(jar) }))
+	t.Cleanup(srv.Close)
+	store := &network.ArtifactStore{DB: f.DB, Dir: t.TempDir(), MaxBytes: 1 << 20, Client: srv.Client()}
+	prev := network.ArtifactsFor
+	network.ArtifactsFor = func(*network.Env) *network.ArtifactStore { return store }
+	t.Cleanup(func() { network.ArtifactsFor = prev })
+
+	v := runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) {
+		r.Register = new(bool)
+		r.Spec.Plugins = []network.SpinUpPlugin{{URL: srv.URL + "/dl/Foo-1.0.jar"}}
+	}))
+	require.Equal(t, network.StatusSuccess, v.Status, v.Steps)
+	got, ok := f.Files.Get("new00001", "plugins/Foo-1.0.jar")
+	require.True(t, ok)
+	assert.Equal(t, string(jar), got)
+
+	// a wrong checksum fails the step
+	v = runNetJob(t, f, "spinup", spinReq(func(r *network.SpinUpRequest) {
+		r.Name = "mg-2"
+		r.Register = new(bool)
+		r.Spec.Plugins = []network.SpinUpPlugin{{URL: srv.URL + "/dl/Bar.jar", SHA256: strings.Repeat("a", 64)}}
+	}))
+	assert.Equal(t, network.StatusPartial, v.Status)
 }

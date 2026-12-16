@@ -65,9 +65,11 @@ func TestNetworkProxyAPI(t *testing.T) {
 		}
 		data, _ := e.Files.ReadFile(ctx, "netprox1", "velocity.toml", 1<<20)
 		p := network.ProxyView{ServerID: "netprox1", Name: "proxy", Software: network.SoftwareVelocity, Running: true}
-		for _, s := range network.ParseVelocityConfig(data).Servers {
-			p.Servers = append(p.Servers, network.ProxyServerEntry{Name: s.Name, Address: s.Address})
+		cfg, err := network.ParseVelocityConfig(data)
+		if err != nil {
+			return nil, err
 		}
+		p.Servers = cfg.Servers
 		inv.Proxies = []network.ProxyView{p}
 		return inv, nil
 	}

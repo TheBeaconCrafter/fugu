@@ -3,8 +3,6 @@ package network
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -122,13 +120,6 @@ type SpinUpRequest struct {
 // Seam: the blueprint part (blueprint.go, LoadBlueprint) wires this at merge.
 var LoadSpinUpBlueprint = func(db *gorm.DB, id uint) (*SpinUpSpec, error) {
 	return nil, Invalid("blueprints are not available yet; give an inline spec")
-}
-
-// OpenArtifact opens a jar of the panel artifact cache by sha256.
-//
-// Seam: the inventory part (artifacts) wires this at merge.
-var OpenArtifact = func(ctx context.Context, sha string) (io.ReadCloser, int64, error) {
-	return nil, 0, Invalid("the artifact cache is not available yet; give the plugin's url")
 }
 
 // pluginClient downloads plugin URLs.
@@ -330,6 +321,9 @@ func resolveSpinUp(ctx context.Context, env *Env, inv *Inventory, req SpinUpRequ
 	for _, p := range r.spec.Plugins {
 		if p.URL == "" && p.SHA256 == "" {
 			return nil, nil, Invalid("a plugin needs a url or a sha256")
+		}
+		if p.URL != "" && !strings.HasPrefix(p.URL, "https://") && !strings.HasPrefix(p.URL, "http://") {
+			return nil, nil, Invalid("plugin url must be http(s)")
 		}
 		if p.File != "" && (strings.Contains(p.File, "/") || !strings.HasSuffix(p.File, ".jar")) {
 			return nil, nil, Invalid("plugin file %q must be a .jar name without folders", p.File)
@@ -875,7 +869,7 @@ func runCreateStep(ctx context.Context, env *Env, run *StepRun, s createStep) (a
 		return nil, err
 	}
 	for _, sv := range all {
-		if serverNode(sv) == s.NodeID && int(sv.Port) == s.Port {
+		if NodeIDOf(sv) == s.NodeID && int(sv.Port) == s.Port {
 			return nil, fmt.Errorf("port %d was taken by %s since the plan was made", s.Port, sv.Name)
 		}
 	}
@@ -911,7 +905,7 @@ func runCreateStep(ctx context.Context, env *Env, run *StepRun, s createStep) (a
 }
 
 func undoCreateStep(ctx context.Context, env *Env, run *StepRun, u createUndo) error {
-	if err := stopServer(ctx, env, u.ServerID, run.Logf); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {
+	if err := stopIfRunning(ctx, env, run, u.ServerID); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {
 		run.Logf("stopping failed: %s", err)
 	}
 	if err := env.Servers.Delete(ctx, u.ServerID); err != nil && !errors.Is(err, pufferpanel.ErrServerNotFound) {
@@ -956,45 +950,41 @@ func pluginSource(p SpinUpPlugin) string {
 	return "artifact " + p.SHA256
 }
 
-func fetchPlugin(ctx context.Context, p SpinUpPlugin) ([]byte, error) {
-	var r io.ReadCloser
-	if p.URL == "" {
-		rc, _, err := OpenArtifact(ctx, p.SHA256)
+// fetchPlugin returns a plugin jar from the panel artifact cache, downloading (and caching) a URL first.
+func fetchPlugin(ctx context.Context, env *Env, p SpinUpPlugin) ([]byte, error) {
+	store := ArtifactsFor(env)
+	sha := p.SHA256
+	if p.URL != "" {
+		a, err := store.Fetch(ctx, p.URL, ArtifactMeta{Source: "url", SourceRef: p.URL, FileName: pluginFileName(p)}, Checksums{SHA256: p.SHA256})
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("downloading %s: %w", p.URL, err)
 		}
-		r = rc
-	} else {
-		if !strings.HasPrefix(p.URL, "https://") && !strings.HasPrefix(p.URL, "http://") {
-			return nil, Invalid("plugin url must be http(s)")
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.URL, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", pufferpanel.Display)
-		res, err := pluginClient.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		if res.StatusCode != http.StatusOK {
-			_ = res.Body.Close()
-			return nil, fmt.Errorf("downloading %s: HTTP %d", p.URL, res.StatusCode)
-		}
-		r = res.Body
+		sha = a.SHA256
 	}
-	defer r.Close()
-	data, err := io.ReadAll(io.LimitReader(r, 256<<20))
+	f, _, err := store.Open(sha)
+	if err != nil {
+		return nil, fmt.Errorf("artifact %s: %w", sha, err)
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, 256<<20))
+}
+
+// downloadJar downloads a server jar (Purpur, Fabric) without caching: "latest" URLs change.
+func downloadJar(ctx context.Context, rawURL string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}
-	if p.SHA256 != "" {
-		sum := sha256.Sum256(data)
-		if !strings.EqualFold(hex.EncodeToString(sum[:]), p.SHA256) {
-			return nil, fmt.Errorf("checksum mismatch for %s", pluginFileName(p))
-		}
+	req.Header.Set("User-Agent", pufferpanel.Display)
+	res, err := pluginClient.Do(req)
+	if err != nil {
+		return nil, err
 	}
-	return data, nil
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("downloading %s: HTTP %d", rawURL, res.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(res.Body, 256<<20))
 }
 
 func runFilesStep(ctx context.Context, env *Env, run *StepRun, s filesStep) (any, error) {
@@ -1003,7 +993,7 @@ func runFilesStep(ctx context.Context, env *Env, run *StepRun, s filesStep) (any
 		return nil, err
 	}
 	if s.JarURL != "" {
-		data, err := fetchPlugin(ctx, SpinUpPlugin{URL: s.JarURL})
+		data, err := downloadJar(ctx, s.JarURL)
 		if err != nil {
 			return nil, err
 		}
@@ -1013,7 +1003,7 @@ func runFilesStep(ctx context.Context, env *Env, run *StepRun, s filesStep) (any
 		run.Logf("wrote server.jar (%d bytes) from %s", len(data), s.JarURL)
 	}
 	for _, p := range s.Plugins {
-		data, err := fetchPlugin(ctx, p)
+		data, err := fetchPlugin(ctx, env, p)
 		if err != nil {
 			return nil, err
 		}
@@ -1059,23 +1049,22 @@ func forwardingSecret(ctx context.Context, env *Env, proxyID string) (string, er
 	if err != nil {
 		return "", err
 	}
-	if cfg.ForwardingSecretFile != "" {
-		p, err := CleanPath(cfg.ForwardingSecretFile)
-		if err != nil {
-			return "", fmt.Errorf("forwarding-secret-file %q is outside the proxy folder", cfg.ForwardingSecretFile)
-		}
-		data, err := env.Files.ReadFile(ctx, proxyID, p, 64*1024)
-		if err != nil {
-			return "", fmt.Errorf("reading %s: %w", p, err)
-		}
-		if s := strings.TrimSpace(string(data)); s != "" {
-			return s, nil
-		}
+	file := cfg.ForwardingSecretFile
+	if file == "" {
+		file = "forwarding.secret"
 	}
-	if cfg.ForwardingSecret != "" {
-		return cfg.ForwardingSecret, nil
+	p, err := CleanPath(file)
+	if err != nil {
+		return "", fmt.Errorf("forwarding-secret-file %q is outside the proxy folder", file)
 	}
-	return "", errors.New("the proxy has no forwarding secret")
+	data, err := env.Files.ReadFile(ctx, proxyID, p, 64*1024)
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", p, err)
+	}
+	if s := strings.TrimSpace(string(data)); s != "" {
+		return s, nil
+	}
+	return "", errors.New("the proxy's forwarding secret is empty")
 }
 
 // writeYAMLKeys sets nested keys in a YAML file: patched with PatchFile when it exists, written fresh otherwise
@@ -1257,7 +1246,7 @@ func runRegisterStep(ctx context.Context, env *Env, run *StepRun, s registerStep
 	switch s.Restart {
 	case "restart", "when-empty":
 		if s.Restart == "when-empty" {
-			if err := waitEmpty(ctx, env, proxy, time.Hour, run.Logf); err != nil {
+			if err := waitEmpty(ctx, env, run, proxy, time.Hour); err != nil {
 				return undo, err
 			}
 		}
