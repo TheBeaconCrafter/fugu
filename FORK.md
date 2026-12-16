@@ -57,6 +57,8 @@ add a note saying so.
 
 ### Frontend / UI
 
+- The Minecraft network screen adds original software pictograms, grouped server inventory, proxy capacity and backend lists, and a collapsible job tray.
+
 - _Pending:_ modern UI refresh inspired by Pelican Panel.
 - File manager uploads (buttons and drag and drop) ask before replacing files
   that already exist (overwrite all, pick files, skip existing, cancel);

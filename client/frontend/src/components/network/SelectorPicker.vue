@@ -1,4 +1,6 @@
 <script setup>
+import Multiselect from '@vueform/multiselect'
+import SoftwareIcon from './SoftwareIcon.vue'
 import Btn from '@/components/ui/Btn.vue'
 import { ref, computed, inject, watch } from 'vue'
 import { resolve } from '@/utils/network'
@@ -43,14 +45,19 @@ watch(
       <label>{{ l('pattern') }}<input v-model="match.name" placeholder="lobby*" /></label>
       <label v-for="k in ['software', 'role', 'node']" :key="k"
         >{{ l(k)
-        }}<select v-model="match[k]" multiple>
-          <option v-for="v in new Set(rows.map((r) => r[k === 'node' ? 'nodeName' : k]))" :key="v">{{ v }}</option>
-        </select></label
-      >
+        }}<Multiselect
+          v-model="match[k]"
+          mode="tags"
+          :options="new Set(rows.map((r) => r[k === 'node' ? 'nodeName' : k]))"
+      /></label>
     </div>
     <div class="grid">
       <label v-for="r in rows" :key="r.serverId"
-        ><input v-model="servers" type="checkbox" :value="r.serverId" />{{ r.name }}</label
+        ><input v-model="servers" type="checkbox" :value="r.serverId" /><SoftwareIcon
+          :software="r.software"
+          :size="16"
+        />
+        {{ r.name }}</label
       >
     </div>
   </details>

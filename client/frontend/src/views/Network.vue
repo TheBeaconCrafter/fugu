@@ -27,6 +27,10 @@ const overview = ref(),
   job = ref(),
   review = ref(),
   busy = ref(false)
+const dismissed = ref(false)
+watch(() => jobs.value.filter(active).map(j => j.id), (next, previous) => {
+  if (next.some(id => !previous.includes(id))) dismissed.value = false
+})
 const name = (id) => rows.value.find((r) => r.serverId === id)?.name || id
 function fail(e) {
   error.value =
@@ -76,7 +80,8 @@ async function plan(action, data, changed = false) {
   const request = JSON.parse(JSON.stringify(data))
   busy.value = true
   await run(async () => {
-    const result = action === 'declarative' ? await net.planDeclarative(request.yaml) : await net.plan(action, request)
+    const result =
+      action === 'declarative' ? await net.planDeclarative(request.yaml) : await net.plan(action, request)
     review.value = {
       action,
       request,
@@ -125,23 +130,48 @@ async function confirm() {
     busy.value = false
   }
 }
-provide('network', { api, net, l, rows, name, overview, run, fail, edit, has, plan, preview, openJob, busy, refresh })
+provide('network', {
+  api,
+  net,
+  l,
+  rows,
+  name,
+  overview,
+  run,
+  fail,
+  edit,
+  has,
+  plan,
+  preview,
+  openJob,
+  busy,
+  refresh
+})
 </script>
 <template>
   <div class="page network">
-    <h1 v-if="page !== 'beaconlabs'" class="page-title">{{ l(page) }}</h1>
+    <div v-if="page !== 'beaconlabs'" class="page-header">
+      <div class="page-heading">
+        <h1 class="page-title">{{ l(page) }}</h1>
+      </div>
+      <details v-if="jobs.some(active) && !dismissed" class="tray">
+        <summary>{{ l('jobs') }} · {{ jobs.filter(active).length }}</summary>
+        <div class="box">
+          <button v-for="j in jobs.filter(active)" :key="j.id" class="link" @click="openJob(j.id)">
+            {{ j.summary || j.action }} <progress :value="j.done" :max="j.total || 1" /> {{ j.done }} /
+            {{ j.total }}
+          </button>
+          <button class="link" @click="dismissed = true">{{ l('dismiss') }}</button>
+        </div>
+      </details>
+    </div>
     <p v-if="!featureFlags.network" class="box">{{ l('disabled') }}</p>
     <template v-else>
       <p v-if="error" role="status" class="box">
         {{ error }} <Btn @click="refresh">{{ l('retry') }}</Btn>
       </p>
-      <div v-if="jobs.some(active)" class="bar box">
-        <button v-for="j in jobs.filter(active)" :key="j.id" class="link" @click="openJob(j.id)">
-          {{ j.summary || j.action }} <progress :value="j.done" :max="j.total || 1" /> {{ j.done }} / {{ j.total }}
-        </button>
-      </div>
       <BeaconLabs v-if="page === 'beaconlabs'" />
-      <div v-else-if="page === 'jobs'" class="box scroll">
+      <div v-else-if="page === 'jobs'" class="box scroll job-list">
         <table>
           <thead>
             <tr>
@@ -153,9 +183,11 @@ provide('network', { api, net, l, rows, name, overview, run, fail, edit, has, pl
               <td>
                 <button class="link" @click="openJob(j.id)">#{{ j.id }} · {{ j.summary || j.action }}</button>
               </td>
-              <td>{{ j.status }}</td>
+              <td>
+                <span class="chip">{{ j.status }}</span>
+              </td>
               <td>{{ new Date(j.createdAt).toLocaleString() }}</td>
-              <td class="num">{{ j.done }} / {{ j.total }}</td>
+              <td class="num"><progress :max="j.total || 1" :value="j.done" /> {{ j.done }} / {{ j.total }}</td>
             </tr>
           </tbody>
         </table>
@@ -175,7 +207,13 @@ provide('network', { api, net, l, rows, name, overview, run, fail, edit, has, pl
       />
       <p v-else-if="!error">{{ l('loading') }}</p>
       <JobProgress v-if="job" :id="job" :key="job" @close="job = null" />
-      <PlanReview v-if="review" :key="review.plan.hash" :review="review" @close="review = null" @confirm="confirm" />
+      <PlanReview
+        v-if="review"
+        :key="review.plan.hash"
+        :review="review"
+        @close="review = null"
+        @confirm="confirm"
+      />
     </template>
   </div>
 </template>

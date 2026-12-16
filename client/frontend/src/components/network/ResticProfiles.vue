@@ -1,4 +1,5 @@
 <script setup>
+import Dropdown from '@/components/ui/Dropdown.vue'
 import { inject, ref, onMounted, onUnmounted } from 'vue'
 import { poll, active, split } from '@/utils/network'
 import Btn from '@/components/ui/Btn.vue'
@@ -85,7 +86,8 @@ function start(p) {
   <section class="box">
     <div class="bar">
       <h2>{{ l('profiles') }}</h2>
-      <Btn @click="open()">{{ l('newProfile') }}</Btn><Btn @click="dialog.showModal()">{{ l('script') }}</Btn>
+      <Btn @click="open()">{{ l('newProfile') }}</Btn
+      ><Btn @click="dialog.showModal()">{{ l('script') }}</Btn>
     </div>
     <p>{{ l('requires') }}</p>
     <div v-for="p in profiles" :key="p.id" class="step bar">
@@ -97,13 +99,19 @@ function start(p) {
       <div class="bar">
         <label
           >{{ l('node')
-          }}<select v-model="draft.nodeId" @change="capabilities">
-            <option v-for="[id, node] in new Map(rows.map((r) => [r.nodeId, r.nodeName]))" :key="id" :value="id">
-              {{ node }}
-            </option>
-          </select></label
+          }}<Dropdown
+            v-model="draft.nodeId"
+            :options="[
+              ...[...new Map(rows.map((r) => [r.nodeId, r.nodeName]))].map(([id, node]) => ({
+                value: id,
+                label: node
+              }))
+            ]"
+            @change="capabilities"
+        /></label>
+        <span v-if="caps"
+          >restic {{ caps.restic ? caps.version : '×' }} · rclone {{ caps.rclone ? '✓' : '×' }}</span
         >
-        <span v-if="caps">restic {{ caps.restic ? caps.version : '×' }} · rclone {{ caps.rclone ? '✓' : '×' }}</span>
         <label v-for="k in ['name', 'repository', 'host', 'password']" :key="k"
           >{{ l(k) }}<input v-model="draft[k]" :type="k === 'password' ? 'password' : 'text'" autocomplete="off"
         /></label>
@@ -111,7 +119,9 @@ function start(p) {
           >{{ l(k) }}<input :value="draft[k]?.join(', ')" @change="draft[k] = split($event.target.value)"
         /></label>
         <label>{{ l('rclone') }}<textarea v-model="draft.rcloneConfig" autocomplete="off" /></label>
-        <Btn :disabled="!draft.name || !draft.repository || draft.nodeId == null" @click="save">{{ l('review') }}</Btn>
+        <Btn :disabled="!draft.name || !draft.repository || draft.nodeId == null" @click="save">{{
+          l('review')
+        }}</Btn>
       </div>
     </div>
     <details>
@@ -122,11 +132,13 @@ function start(p) {
     </details>
     <pre v-if="current">
 #{{ current.id }} {{ current.status }}
-{{ current.log || current.error }}</pre>
+{{ current.log || current.error }}</pre
+    >
     <dialog ref="dialog" class="box" @close="script = ''">
       <label>{{ l('script') }}<textarea v-model="script" rows="12" /></label>
       <div class="bar">
-        <Btn @click="dialog.close()">{{ l('close') }}</Btn><Btn @click="parse">{{ l('preview') }}</Btn>
+        <Btn @click="dialog.close()">{{ l('close') }}</Btn
+        ><Btn @click="parse">{{ l('preview') }}</Btn>
       </div>
     </dialog>
   </section>

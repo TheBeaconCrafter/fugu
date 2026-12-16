@@ -1,4 +1,5 @@
 <script setup>
+import SoftwareIcon from './SoftwareIcon.vue'
 import { inject, onMounted, ref } from 'vue'
 import { split, diff } from '@/utils/network'
 import Ace from '@/components/ui/Ace.vue'
@@ -54,7 +55,7 @@ function update() {
 <template>
   <dialog ref="dialog" class="box drawer" @cancel="$emit('close')">
     <div class="bar">
-      <h2>{{ member.name }}</h2>
+      <h2><SoftwareIcon :software="member.software" :version="member.version" /> {{ member.name }}</h2>
       <Btn @click="$emit('close')">{{ l('close') }}</Btn>
     </div>
     <p>{{ member.software }} {{ member.version }} · {{ member.confidence }} · {{ member.jar }}</p>
@@ -67,7 +68,8 @@ function update() {
     <fieldset :disabled="!edit">
       <label v-for="k in ['role', 'proxyName', 'notes']" :key="k">{{ l(k) }}<input v-model="form[k]" /></label>
       <label
-        >{{ l('groups') }}<input :value="form.groups?.join(', ')" @change="form.groups = split($event.target.value)"
+        >{{ l('groups')
+        }}<input :value="form.groups?.join(', ')" @change="form.groups = split($event.target.value)"
       /></label>
       <Btn v-if="edit" @click="update">{{ l('review') }}</Btn>
     </fieldset>

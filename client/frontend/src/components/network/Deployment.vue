@@ -1,7 +1,10 @@
 <script setup>
+import Toggle from '@/components/ui/Toggle.vue'
+import Dropdown from '@/components/ui/Dropdown.vue'
+import SoftwareIcon from './SoftwareIcon.vue'
 import { computed, ref, inject, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { valid, split, spinRequest } from '@/utils/network'
+import { pluginRow, valid, split, spinRequest } from '@/utils/network'
 import Btn from '@/components/ui/Btn.vue'
 import SelectorPicker from './SelectorPicker.vue'
 const { page } = defineProps({ page: { type: String, required: true } })
@@ -39,9 +42,7 @@ function select(id, servers) {
   ids.value = servers
   picker.value++
 }
-function drift(p) {
-  return new Set(Object.values(p.servers).map((v) => v.version)).size > 1
-}
+
 onMounted(() => {
   if (spin)
     run(async () => {
@@ -49,7 +50,7 @@ onMounted(() => {
     })
   if (plugin)
     run(async () => {
-      plugins.value = (await net.getPlugins()).plugins
+      plugins.value = (await net.getPlugins()).plugins.map(pluginRow)
     })
 })
 watch(
@@ -130,44 +131,54 @@ function submit() {
 </script>
 <template>
   <template v-if="spin">
-    <div class="box bar">
+    <div class="box bar fields">
       <label
         >{{ l('blueprints')
-        }}<select v-model="form.blueprintId">
-          <option :value="undefined">{{ l('custom') }}</option>
-          <option v-for="b in blueprints" :key="b.id" :value="b.id">{{ b.name }}</option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="form.blueprintId"
+          :options="[
+            { value: '', label: l('custom') },
+            ...blueprints.map((b) => ({ value: b.id, label: b.name }))
+          ]"
+      /></label>
       <label
         >{{ l('name') }}<input v-model="form.name" placeholder="survival-2" pattern="[a-z0-9_-]+" required
       /></label>
       <label
         >{{ l('node')
-        }}<select v-model="form.nodeId">
-          <option :value="undefined">{{ l('auto') }}</option>
-          <option v-for="[id, node] in new Map(rows.map((r) => [r.nodeId, r.nodeName]))" :key="id" :value="id">
-            {{ node }}
-          </option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="form.nodeId"
+          :options="[
+            { value: '', label: l('auto') },
+            ...[...new Map(rows.map((r) => [r.nodeId, r.nodeName]))].map(([id, node]) => ({
+              value: id,
+              label: node
+            }))
+          ]"
+      /></label>
       <label
-        >{{ l('port') }}<input v-model.number="form.port" type="number" min="1" max="65535" :placeholder="l('auto')"
+        >{{ l('port')
+        }}<input v-model.number="form.port" type="number" min="1" max="65535" :placeholder="l('auto')"
       /></label>
     </div>
   </template>
-  <div v-else-if="plugin" class="box scroll">
+  <div v-else-if="plugin" class="box scroll matrix">
     <table>
       <thead>
         <tr>
           <th>{{ l('plugins') }}</th>
-          <th v-for="r in rows" :key="r.serverId">{{ r.name }}</th>
+          <th v-for="r in rows" :key="r.serverId">
+            <SoftwareIcon :software="r.software" :version="r.version" /> {{ r.name }}
+          </th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="p in plugins" :key="p.id">
           <th>
-            <button class="link" :disabled="!edit" @click="select(p.id, Object.keys(p.servers))">{{ p.name }}</button>
-            <small v-if="drift(p)" class="chip">{{ l('drift') }}</small>
+            <button class="link" :disabled="!edit" @click="select(p.id, Object.keys(p.servers))">
+              {{ p.name }}
+            </button>
+            <small v-if="p.drift" class="chip">{{ l('drift') }}</small>
           </th>
           <td v-for="r in rows" :key="r.serverId">
             <button
@@ -188,7 +199,8 @@ function submit() {
                 }
               "
             >
-              {{ p.servers[r.serverId].version }}</button><span v-else>—</span>
+              {{ p.servers[r.serverId].version }}</button
+            ><span v-else>—</span>
           </td>
         </tr>
       </tbody>
@@ -210,7 +222,7 @@ function submit() {
           }
         "
       >
-        {{ type }} · {{ members.length }}
+        <SoftwareIcon :software="type" :size="28" /> {{ type }} · {{ members.length }}
       </button>
       <small v-if="new Set(members.map((m) => m.version)).size > 1" class="chip">{{ l('drift') }}</small>
       <details v-for="(group, v) in Object.groupBy(members, (m) => m.version)" :key="v">
@@ -224,18 +236,20 @@ function submit() {
     <div v-if="plugin" class="bar box">
       <label
         >{{ l('action')
-        }}<select v-model="operation">
-          <option v-for="a in ['plugin-upgrade', 'plugin-install', 'plugin-remove']" :key="a" :value="a">
-            {{ l(a) }}
-          </option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="operation"
+          :options="['plugin-upgrade', 'plugin-install', 'plugin-remove'].map((a) => ({ value: a, label: l(a) }))"
+      /></label>
       <label>{{ l('pluginId') }}<input v-model="pluginId" /></label>
       <template v-if="operation !== 'plugin-remove'">
         <label
           >{{ l('catalog')
-          }}<select
+          }}<Dropdown
             v-model="source"
+            :options="[
+              { value: 'modrinth', label: 'modrinth' },
+              { value: 'hangar', label: 'hangar' }
+            ]"
             @change="
               () => {
                 results = []
@@ -244,54 +258,68 @@ function submit() {
                 form.version = ''
               }
             "
-          >
-            <option>modrinth</option>
-            <option>hangar</option>
-          </select></label
+        /></label>
+        <input v-model="query" type="search" :aria-label="l('search')" @keyup.enter="search" /><Btn
+          @click="search"
+          >{{ l('search') }}</Btn
         >
-        <input v-model="query" type="search" :aria-label="l('search')" @keyup.enter="search" /><Btn @click="search">{{
-          l('search')
-        }}</Btn>
         <button v-for="r in results" :key="r.id" class="link" :aria-pressed="r.id === project" @click="choose(r)">
           {{ r.name || r.title }}
         </button>
       </template>
     </div>
-    <div v-if="!form.blueprintId && operation !== 'plugin-remove'" class="box bar">
+    <div v-if="!form.blueprintId && operation !== 'plugin-remove'" class="box bar fields">
       <label v-if="!plugin"
-        >{{ l('software') }}<input v-model.lazy="form.software" list="types" /><datalist id="types">
-          <option
-            v-for="v in new Set([
-              ...Object.keys(types),
+        >{{ l('software')
+        }}<Dropdown
+          v-model="form.software"
+          :options="
+            [
               'paper',
-              'purpur',
-              'fabric',
               'velocity',
+              'bungeecord',
+              'waterfall',
+              'purpur',
+              'folia',
+              'spigot',
               'vanilla',
+              'fabric',
+              'forge',
+              'neoforge',
               'nanolimbo'
-            ])"
-            :key="v"
+            ].map((value) => ({ value, label: value }))
+          "
+        >
+          <template #singlelabel="{ value }"
+            ><span class="multiselect-single-label"
+              ><SoftwareIcon :software="value.value" /> {{ value.label }}</span
+            ></template
           >
-            {{ v }}
-          </option>
-        </datalist></label
+          <template #option="{ option }"
+            ><SoftwareIcon :software="option.value" /> {{ option.label }}</template
+          ></Dropdown
+        ></label
       >
       <label
         >{{ l('version')
-        }}<select v-model="form.version" :disabled="!!artifact">
-          <option value="">—</option>
-          <option v-for="v in versions" :key="v.id || v.version || v" :value="v.id || v.version || v">
-            {{ v.version || v.name || v }}
-          </option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="form.version"
+          :disabled="!!artifact"
+          :options="[
+            { value: '', label: '—' },
+            ...versions.map((v) => ({ value: v.id || v.version || v, label: v.version || v.name || v }))
+          ]"
+      /></label>
       <label v-if="!plugin"
         >{{ l('build')
-        }}<select v-model="form.build" :disabled="!!artifact">
-          <option value="">{{ l('auto') }}</option>
-          <option v-for="v in builds" :key="v.build || v.id || v">{{ v.build || v.id || v }}</option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="form.build"
+          :disabled="!!artifact"
+          :options="[
+            { value: '', label: l('auto') },
+            ...builds.map((v) => ({ value: v.build || v.id || v, label: v.build || v.id || v }))
+          ]"
+      /></label>
       <label v-if="!spin"
         >{{ l('upload') }}<input type="file" accept=".jar" @change="upload($event.target.files[0])"
       /></label>
@@ -304,23 +332,26 @@ function submit() {
       </button>
     </div>
     <template v-if="spin">
-      <div class="box bar">
-        <strong>{{ l('proxies') }}</strong><label v-for="p in overview.proxies" :key="p.serverId"
-          ><input v-model="form.proxies" type="checkbox" :value="p.serverId" />{{ p.name }}</label
+      <div class="box bar fields">
+        <strong>{{ l('proxies') }}</strong
+        ><label v-for="p in overview.proxies" :key="p.serverId"
+          ><input v-model="form.proxies" type="checkbox" :value="p.serverId" /><SoftwareIcon :software="p.software" :version="p.version" :size="16"/>{{ p.name }}</label
         >
         <label
           >{{ l('access')
-          }}<select v-model="form.access.mode">
-            <option value="default">{{ l('default') }}</option>
-            <option value="open">{{ l('open') }}</option>
-            <option value="permission">{{ l('permission') }}</option>
-          </select></label
-        >
+          }}<Dropdown
+            v-model="form.access.mode"
+            :options="[
+              { value: 'default', label: l('default') },
+              { value: 'open', label: l('open') },
+              { value: 'permission', label: l('permission') }
+            ]"
+        /></label>
         <label>{{ l('luck') }}<input @change="form.access.groups = split($event.target.value)" /></label>
         <label>{{ l('groups') }}<input @change="form.groups = split($event.target.value)" /></label>
       </div>
-      <div class="box bar">
-        <label><input v-model="temporary" type="checkbox" />{{ l('temporary') }}</label>
+      <div class="box bar fields">
+        <Toggle v-model="temporary" :label="l('temporary')" />
         <template v-if="temporary"
           ><label v-for="k in ['durationMinutes', 'teardownWhenEmptyMinutes']" :key="k"
             >{{ l(k) }}<input v-model.number="form[k]" type="number" min="1" /></label
@@ -331,10 +362,10 @@ function submit() {
     <div class="bar">
       <label v-if="!spin"
         >{{ l('policy')
-        }}<select v-model="policy">
-          <option v-for="v in ['none', 'restart', 'when-empty']" :key="v" :value="v">{{ l(v) }}</option>
-        </select></label
-      >
+        }}<Dropdown
+          v-model="policy"
+          :options="['none', 'restart', 'when-empty'].map((v) => ({ value: v, label: l(v) }))"
+      /></label>
       <Btn
         color="primary"
         :disabled="

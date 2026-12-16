@@ -321,3 +321,242 @@
     }
   }
 }
+.network {
+  .software-mark {
+    vertical-align: middle;
+    flex: none;
+    margin-right: 5px;
+  }
+  .dropdown-wrapper {
+    min-width: 135px;
+    max-width: 100%;
+    flex: 1 1 145px;
+  }
+  .bar > label:has(.dropdown-wrapper) {
+    flex: 1 1 160px;
+  }
+  .bar > label .dropdown-wrapper {
+    width: 100%;
+  }
+  .multiselect {
+    min-width: 0;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  button.chip,
+  .chips .chip {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 5px 7px;
+    margin: 0;
+  }
+  button.chip {
+    cursor: pointer;
+  }
+  button.chip:hover {
+    border-color: var(--accent);
+  }
+
+  .bulk {
+    position: sticky;
+    top: 8px;
+    z-index: 4;
+    border-color: var(--accent);
+  }
+  .tray {
+    margin-left: auto;
+    position: relative;
+  }
+  .tray summary {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 7px 12px;
+    border-radius: var(--radius-md);
+  }
+  .tray .box {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    width: min(320px, 82vw);
+    z-index: 6;
+  }
+  .tray button {
+    display: block;
+  }
+  .metric span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .proxies article {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .proxies article .bar {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .proxies article small:last-child {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .step.bar {
+    gap: 8px;
+  }
+  .box > .step:first-child {
+    border: 0;
+    padding-top: 0;
+  }
+  .box > .step:last-child {
+    padding-bottom: 0;
+  }
+  .inventory th {
+    background: var(--surface);
+  }
+  .inventory th button {
+    color: var(--fg-subtle);
+  }
+  input[type='checkbox'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    border: 1px solid var(--fg-subtle);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  input[type='checkbox']:checked {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  input[type='checkbox']:checked::before {
+    content: '';
+    width: 4px;
+    height: 8px;
+    border: solid var(--surface);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}
+.network {
+  .software-mark *,
+  .step > svg * {
+    color: inherit;
+  }
+  .capacity {
+    display: block;
+    width: 100%;
+    height: 5px;
+    accent-color: var(--accent);
+    margin-top: 6px;
+  }
+  .fields > label:not(:has([type='checkbox'])) {
+    display: grid;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 180px;
+    gap: 6px;
+  }
+  .fields > label input:not([type='checkbox']) {
+    width: 100%;
+    min-height: 38px;
+  }
+  .fields > label .dropdown-wrapper {
+    min-width: 0;
+    margin: 0;
+  }
+  .fields {
+    align-items: flex-start;
+  }
+  .fields > .button {
+    align-self: end;
+  }
+  .filters {
+    align-items: end;
+  }
+  .filters .dropdown-wrapper {
+    margin: 0;
+  }
+  .filters input {
+    min-height: 38px;
+  }
+  .job-list progress {
+    width: 75px;
+    height: 6px;
+    vertical-align: middle;
+    margin-right: 8px;
+    accent-color: var(--accent);
+  }
+  .job-list th:last-child {
+    text-align: right;
+  }
+  .inventory .mixed {
+    color: var(--text);
+    text-decoration: underline dotted var(--warning) 2px;
+    text-underline-offset: 4px;
+  }
+  .matrix th:first-child {
+    left: 0;
+    background: var(--surface);
+  }
+  .matrix .chip {
+    display: block;
+    width: fit-content;
+    color: var(--fg-subtle);
+  }
+  .proxies summary {
+    font-weight: 500;
+    color: var(--fg-subtle);
+  }
+  .proxies .link,
+  .multiselect-single-label,
+  .inventory td:has(.software-mark) {
+    text-transform: capitalize;
+  }
+  .chips .truncate {
+    max-width: 155px;
+  }
+  @media (max-width: 750px) {
+    .job-list thead {
+      display: none;
+    }
+    .job-list tbody,
+    .job-list table {
+      display: block;
+    }
+    .job-list tr {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .job-list td {
+      white-space: normal;
+      padding: 0;
+      border: none;
+    }
+    .job-list td:nth-child(2) {
+      text-align: right;
+    }
+    .fields > label:not(:has([type='checkbox'])) {
+      flex-basis: 135px;
+    }
+    .fields .multiselect-single-label {
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .matrix th:first-child {
+      min-width: 136px;
+      max-width: 150px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+}

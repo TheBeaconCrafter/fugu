@@ -1,4 +1,6 @@
 <script setup>
+import Dropdown from '@/components/ui/Dropdown.vue'
+import SoftwareIcon from './SoftwareIcon.vue'
 import { inject, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { diff, split, appendPatch } from '@/utils/network'
@@ -77,7 +79,9 @@ function open(item) {
     text.value = JSON.stringify(
       data.spec ||
         Object.fromEntries(
-          Object.entries(data).filter(([k]) => !['id', 'name', 'description', 'createdAt', 'updatedAt'].includes(k))
+          Object.entries(data).filter(
+            ([k]) => !['id', 'name', 'description', 'createdAt', 'updatedAt'].includes(k)
+          )
         ),
       null,
       2
@@ -151,7 +155,9 @@ function render(id) {
             }
           "
       /></label>
-      <Btn v-if="edit" color="primary" :disabled="!yaml" @click="plan('declarative', { yaml })">{{ l('review') }}</Btn>
+      <Btn v-if="edit" color="primary" :disabled="!yaml" @click="plan('declarative', { yaml })">{{
+        l('review')
+      }}</Btn>
     </div>
     <Ace v-model="yaml" class="editor" file="fugu-network.yaml" :read-only="!edit" />
   </template>
@@ -192,21 +198,30 @@ function render(id) {
       <Btn v-if="edit" color="primary" @click="open()">{{ l(blueprint ? 'newBlueprint' : 'newConfig') }}</Btn>
       <label v-if="!blueprint"
         >{{ l('files')
-        }}<select v-model="member">
-          <option :value="undefined">—</option>
-          <option v-for="r in rows" :key="r.serverId" :value="r">{{ r.name }}</option>
-        </select></label
-      >
+        }}<Dropdown
+          :model-value="member?.serverId"
+          :options="[{ value: '', label: '—' }, ...rows.map((r) => ({ value: r.serverId, label: r.name }))]"
+          @change="member = rows.find((r) => r.serverId === $event)"
+      /></label>
     </div>
     <MemberDrawer v-if="member" :member="member" @close="member = null" />
     <div class="grid proxies">
       <article v-for="b in items" :key="b.id" class="box">
-        <button class="link" @click="open(b)">{{ b.display || b.name }}</button>
+        <button class="link" @click="open(b)">
+          <SoftwareIcon v-if="blueprint" :software="b.spec?.software?.type" :version="b.spec?.software?.version" />
+          {{ b.display || b.name }}
+        </button>
         <p>{{ b.description }}</p>
         <div v-if="!blueprint" class="bar">
-          <Btn @click="render(b.id)">{{ l('preview') }}</Btn><Btn
+          <Btn @click="render(b.id)">{{ l('preview') }}</Btn
+          ><Btn
             v-if="edit"
-            @click="plan('config-apply', { configSet: String(b.id), selector: ids.length ? { servers: ids } : undefined })"
+            @click="
+              plan('config-apply', {
+                configSet: String(b.id),
+                selector: ids.length ? { servers: ids } : undefined
+              })
+            "
             >{{ l('review') }}</Btn
           >
         </div>
@@ -252,13 +267,18 @@ function render(id) {
     </div>
     <dialog ref="dialog" class="box">
       <h2>{{ l('import') }}</h2>
-      <select :aria-label="l('servers')" :value="copy.server" @change="source($event.target.value)">
-        <option value="">—</option>
-        <option v-for="r in rows" :key="r.serverId" :value="r.serverId">{{ r.name }}</option>
-      </select>
+      <Dropdown
+        :aria-label="l('servers')"
+        :model-value="copy.server"
+        :options="[{ value: '', label: '—' }, ...rows.map((r) => ({ value: r.serverId, label: r.name }))]"
+        @change="source"
+      />
       <h3>{{ l('files') }}</h3>
       <details
-        v-for="(entries, folder) in Object.groupBy(files, (f) => f.path.slice(0, f.path.lastIndexOf('/') + 1) || '/')"
+        v-for="(entries, folder) in Object.groupBy(
+          files,
+          (f) => f.path.slice(0, f.path.lastIndexOf('/') + 1) || '/'
+        )"
         :key="folder"
         open
       >
@@ -272,9 +292,8 @@ function render(id) {
         ><input v-model="copy.plugins" type="checkbox" :value="p.id" />{{ p.name }}</label
       >
       <div class="bar">
-        <Btn @click="dialog.close()">{{ l('close') }}</Btn><Btn :disabled="!copy.server" @click="importFiles">{{
-          l('review')
-        }}</Btn>
+        <Btn @click="dialog.close()">{{ l('close') }}</Btn
+        ><Btn :disabled="!copy.server" @click="importFiles">{{ l('review') }}</Btn>
       </div>
     </dialog>
   </template>
