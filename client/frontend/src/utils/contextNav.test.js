@@ -46,6 +46,14 @@ describe('serverSections', () => {
       .toEqual(['console', 'files', 'stats', 'backups', 'settings', 'users', 'sftp', 'admin'])
   })
 
+  it('shows the software section only for eligible servers', () => {
+    expect(serverSections(() => true, { software: true }).map(s => s.id))
+      .toEqual(['console', 'files', 'stats', 'backups', 'software', 'settings', 'users', 'sftp', 'admin'])
+    expect(serverSections(scopes(['server.software.view']), { software: true }).map(s => s.id)).toEqual(['software'])
+    expect(serverSections(scopes(['server.console']), { software: true }).map(s => s.id)).toEqual(['console'])
+    expect(serverSections(scopes(['server.software.view']), null)).toEqual([])
+  })
+
   it('never shows the disabled tasks section', () => {
     expect(serverSections(() => true).find(s => s.id === 'tasks')).toBeUndefined()
   })

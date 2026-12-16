@@ -283,6 +283,58 @@ export class ServerApi {
     return `/api/servers/${id}/backup/download/${backupId}`
   }
 
+  // Fugu: the server Software tab (docs/features/server-software.md)
+  // -> { eligible, reason, software, version, addons }
+  async getSoftwareStatus(id) {
+    const res = await this._api.get(`/api/servers/${id}/software/status`)
+    return res.data
+  }
+
+  async getSoftware(id, search = true) {
+    const res = await this._api.get(`/api/servers/${id}/software`, search ? undefined : { search: false })
+    return res.data
+  }
+
+  // -> { results: [{ name, description, author, downloads, iconUrl, plugin, source, installed }], warnings }
+  async searchSoftwarePlugins(id, q) {
+    const res = await this._api.get(`/api/servers/${id}/software/search`, { q })
+    return res.data
+  }
+
+  // request: { kind: software|plugins|install|remove, version, build, newMinecraft, plugins, all, allowMajor,
+  // plugin, source, backup, restart: now|next } -> plan { hash, items, skipped, nothing, warnings, notes, ... }
+  async planSoftware(id, request) {
+    const res = await this._api.post(`/api/servers/${id}/software/plan`, request)
+    return res.data
+  }
+
+  // request as planSoftware with the reviewed planHash -> job
+  async applySoftware(id, request) {
+    const res = await this._api.post(`/api/servers/${id}/software/apply`, request)
+    return res.data
+  }
+
+  async getSoftwareJobs(id, limit = 10) {
+    const res = await this._api.get(`/api/servers/${id}/software/jobs`, { limit })
+    return res.data
+  }
+
+  async getSoftwareJob(id, jobId) {
+    const res = await this._api.get(`/api/servers/${id}/software/jobs/${jobId}`)
+    return res.data
+  }
+
+  async rollbackSoftwareJob(id, jobId) {
+    const res = await this._api.post(`/api/servers/${id}/software/jobs/${jobId}/rollback`)
+    return res.data
+  }
+
+  // "looks good": deletes the rollback files -> { job, servers }
+  async finalizeSoftwareJob(id, jobId) {
+    const res = await this._api.post(`/api/servers/${id}/software/jobs/${jobId}/finalize`)
+    return res.data
+  }
+
   // Fugu: scheduled backups (docs/features/backups.md)
   async getBackupPolicy(id) {
     const res = await this._api.get(`/api/servers/${id}/backups/policy`)
@@ -718,6 +770,42 @@ class Server {
 
    getBackupUrl(backupId){
     return this._api.server.getBackupUrl(this.id, backupId)
+  }
+
+  async getSoftwareStatus() {
+    return await this._api.server.getSoftwareStatus(this.id)
+  }
+
+  async getSoftware(search = true) {
+    return await this._api.server.getSoftware(this.id, search)
+  }
+
+  async searchSoftwarePlugins(q) {
+    return await this._api.server.searchSoftwarePlugins(this.id, q)
+  }
+
+  async planSoftware(request) {
+    return await this._api.server.planSoftware(this.id, request)
+  }
+
+  async applySoftware(request) {
+    return await this._api.server.applySoftware(this.id, request)
+  }
+
+  async getSoftwareJobs(limit = 10) {
+    return await this._api.server.getSoftwareJobs(this.id, limit)
+  }
+
+  async getSoftwareJob(jobId) {
+    return await this._api.server.getSoftwareJob(this.id, jobId)
+  }
+
+  async rollbackSoftwareJob(jobId) {
+    return await this._api.server.rollbackSoftwareJob(this.id, jobId)
+  }
+
+  async finalizeSoftwareJob(jobId) {
+    return await this._api.server.finalizeSoftwareJob(this.id, jobId)
   }
 
   async getBackupPolicy() {

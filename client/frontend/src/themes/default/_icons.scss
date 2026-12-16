@@ -6895,7 +6895,10 @@ $fugu-page-icons: (
   "user-lock": lock-outline,
   "reset-2fa": shield-refresh-outline,
   "time-range": clock-outline,
-  "sessions": devices
+  "sessions": devices,
+  // server Software tab (components/server/Software.vue)
+  "software": package-up,
+  "undo": undo
 );
 
 @each $name, $icon in $fugu-page-icons {

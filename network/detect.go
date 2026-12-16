@@ -359,6 +359,7 @@ type cachedDetection struct {
 // plugins call it.
 func InvalidateDetection(serverIDs ...string) {
 	InvalidateInventory()
+	invalidateStatus(serverIDs...)
 	detectMu.Lock()
 	defer detectMu.Unlock()
 	if len(serverIDs) == 0 {

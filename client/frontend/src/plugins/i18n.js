@@ -35,7 +35,7 @@ export default async () => {
 }
 
 const rtl = ['ar_SA', 'he_IL']
-const files = ['common', 'env', 'errors', 'files', 'hotkeys', 'nodes', 'oauth', 'operators', 'scopes', 'servers', 'settings', 'templates', 'users','backup','automations','backups', 'beaconlabs', 'status', 'network']
+const files = ['common', 'env', 'errors', 'files', 'hotkeys', 'nodes', 'oauth', 'operators', 'scopes', 'servers', 'settings', 'templates', 'users','backup','automations','backups', 'beaconlabs', 'status', 'network', 'software']
 // Fugu: the files are fetched in parallel (they were awaited one after the
 // other, one round trip each before the first page could render)
 export async function loadMessages(locale, load = (l, f) => import(`../lang/${l}/${f}.json`)) {

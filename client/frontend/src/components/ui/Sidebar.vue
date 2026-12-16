@@ -46,7 +46,7 @@ const tipDismissed = ref(false)
 
 const server = computed(() => shellServer && shellServer.server)
 const serverName = computed(() => pageTitle.value || (server.value && server.value.name) || '')
-const serverNav = computed(() => server.value ? serverSections(s => server.value.hasScope(s)) : [])
+const serverNav = computed(() => server.value ? serverSections(s => server.value.hasScope(s), { software: !!shellServer.software }) : [])
 const accountNav = computed(() => groupAccountSections(accountSections(s => api.auth.hasScope(s))))
 const accountFlat = computed(() => accountNav.value.flatMap(g => g.sections))
 const activeId = computed(() => {

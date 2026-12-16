@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -145,6 +146,44 @@ func createPluginMappings(db *gorm.DB) error {
 		return nil
 	}
 	return m.CreateTable(&models.NetworkPluginMapping{})
+}
+
+// grantServerSoftwareScopes gives server.software.view and server.software.edit to the users who manage a
+// server: per-server permission rows holding server.users.edit and server.files.edit (what owners get when a
+// server is created). Sub-users without those keep what they have; they are granted in the server Users tab.
+// Only scopes are added, so upstream PufferPanel reads the rows as before (it ignores unknown scopes).
+func grantServerSoftwareScopes(db *gorm.DB) error {
+	type row struct {
+		ID     uint
+		Scopes string
+	}
+	var rows []row
+	if err := db.Table("permissions").Select("id", "scopes").
+		Where("server_identifier IS NOT NULL AND user_id IS NOT NULL").Find(&rows).Error; err != nil {
+		return err
+	}
+	for _, r := range rows {
+		have := map[string]bool{}
+		for _, s := range strings.Split(r.Scopes, ",") {
+			have[strings.TrimSpace(s)] = true
+		}
+		if !have["server.users.edit"] || !have["server.files.edit"] {
+			continue
+		}
+		raw := r.Scopes
+		for _, s := range []string{"server.software.view", "server.software.edit"} {
+			if !have[s] {
+				raw += "," + s
+			}
+		}
+		if raw == r.Scopes || len(raw) > 1000 {
+			continue
+		}
+		if err := db.Exec("UPDATE permissions SET scopes = ? WHERE id = ?", raw, r.ID).Error; err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Models returns the models whose tables Upgrade creates, in declaration order.
@@ -717,6 +756,11 @@ var migrations = [][]*gormigrate.Migration{
 			Rollback: func(db *gorm.DB) error {
 				return db.Migrator().DropTable(&models.NetworkPluginMapping{})
 			},
+		},
+		{
+			// Fugu 0.2.x: the server Software tab scopes for existing server owners (docs/features/server-software.md)
+			ID:      "fugu-software-20261218-owner-scopes",
+			Migrate: grantServerSoftwareScopes,
 		},
 	},
 }

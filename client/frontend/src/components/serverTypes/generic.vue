@@ -13,6 +13,7 @@ import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 import { notificationFor } from '@/utils/preferences'
 import { canEditIdentity } from '@/utils/identity'
+import { showSoftwareTab } from '@/utils/serverSoftware'
 
 // every tab is its own chunk and is only mounted once it was opened, so e.g.
 // chart.js (statistics) is not downloaded until the tab is visited
@@ -26,6 +27,7 @@ const Users = lazy(() => import('../server/Users.vue'))
 const Tasks = lazy(() => import('../server/Tasks.vue'))
 const Sftp = lazy(() => import('../server/Sftp.vue'))
 const Backup = lazy(() => import('../server/Backup.vue'))
+const Software = lazy(() => import('../server/Software.vue'))
 const Admin = lazy(() => import('../server/Admin.vue'))
 
 const { t } = useI18n()
@@ -41,6 +43,8 @@ const status = ref(null)
 // console keeps its scrollback and the file manager its folder
 const visited = reactive(new Set())
 let httpCount = 2
+// Fugu: the Software tab is shown once the status call says this is a supported Minecraft server
+const hasSoftware = ref(false)
 
 const props = defineProps({
   server: { type: Object, required: true }
@@ -73,8 +77,20 @@ function onStatus(s) {
   if (shellServer && shellServer.server === props.server) shellServer.status = s
 }
 
+async function loadSoftwareStatus() {
+  if (!props.server.hasScope('server.software.view') || !props.server.getSoftwareStatus) return
+  try {
+    const st = await props.server.getSoftwareStatus()
+    hasSoftware.value = showSoftwareTab(st, s => props.server.hasScope(s))
+  } catch {
+    hasSoftware.value = false
+  }
+  if (shellServer && shellServer.server === props.server) shellServer.software = hasSoftware.value
+}
+
 let task = null
 onMounted(() => {
+  loadSoftwareStatus()
   if (route.query.created && props.server.hasScope('server.install')) {
     events.emit(
       'confirm',
@@ -159,6 +175,15 @@ onUnmounted(() => {
         hotkey="t 7"
       >
         <backup v-if="visited.has('backups')" :server="server" />
+      </tab>
+      <tab
+        v-if="hasSoftware"
+        id="software"
+        :title="t('software.Software')"
+        icon="software"
+        hotkey="t p"
+      >
+        <software v-if="visited.has('software')" :server="server" />
       </tab>
       <tab
         v-if="server.hasScope('server.data.view') || server.hasScope('server.flags.view') || canEditIdentity(server)"

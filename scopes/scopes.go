@@ -66,6 +66,10 @@ var (
 	// Fugu: edit the backup schedule/retention of a server (docs/features/backups.md)
 	ScopeServerBackupSchedule = registerServerScope("server.backup.schedule")
 
+	// Fugu: the server Software tab, software and plugin updates of one server (docs/features/server-software.md)
+	ScopeServerSoftwareView = registerServerScope("server.software.view")
+	ScopeServerSoftwareEdit = registerServerScope("server.software.edit")
+
 	ScopeSettingsEdit = registerNonServerScope("settings.edit")
 
 	ScopeTemplatesView       = registerNonServerScope("templates.view")

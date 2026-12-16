@@ -328,6 +328,9 @@ type PluginUpdateRequest struct {
 	// with none (default) running Paper servers get the jar in their update folder and running proxies stay
 	// pending.
 	RestartOptions
+	// Backup runs a server backup (like "back up now") before the plugins are replaced; the step fails without
+	// touching the server when the backup fails.
+	Backup bool `json:"backup,omitempty"`
 }
 
 type pluginUpdateAction struct{}
@@ -361,7 +364,7 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 			return nil, err
 		}
 	} else {
-		if inv, err = BuildInventory(ctx, env); err != nil {
+		if inv, err = inventoryFor(ctx, env); err != nil {
 			return nil, err
 		}
 		for _, m := range inv.Members {
@@ -449,6 +452,9 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 			continue
 		}
 		step.Data = map[string]any{"items": items}
+		if req.Backup && updates > 0 {
+			step.Changes = append([]Change{{Kind: "backup", Summary: "back up the server first (" + backupWhere(env, id) + ")"}}, step.Changes...)
+		}
 		if updates == 0 {
 			step.Skip = true
 			if len(step.Notes) == 0 {
@@ -491,6 +497,12 @@ func (pluginUpdateAction) RunStep(ctx context.Context, env *Env, run *StepRun) (
 			return nil, err
 		}
 		running = false
+	}
+	if req.Backup {
+		if err := runServerBackup(ctx, env, run, id); err != nil {
+			_ = startAfterReplace(ctx, env, run, id, wasRunning, policy)
+			return nil, fmt.Errorf("backup before the update: %w; the server was not changed", err)
+		}
 	}
 	failed := applyUpdateItems(ctx, env, run, id, items, running, &undo)
 	if err := startAfterReplace(ctx, env, run, id, wasRunning, policy); err != nil {

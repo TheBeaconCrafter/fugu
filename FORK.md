@@ -308,6 +308,31 @@ add a note saying so.
   major version without `allowMajor` and never pick a release that lists
   other Minecraft versions.
 
+### Server Software tab
+
+- New **Software** tab on server pages for supported Minecraft servers (Paper,
+  Spigot, Purpur, Folia, Velocity, BungeeCord, Waterfall, Fabric, Forge,
+  NeoForge): update the server software within its Minecraft version, change to
+  a newer Minecraft version, and update, install (registry, Modrinth, Hangar)
+  or remove plugins and mods. Every change is confirmed in plain words with an
+  optional backup and a restart choice, and can be kept ("Looks good") or undone.
+  See `docs/features/server-software.md`.
+- New per-server routes under `/api/servers/:serverId/software` that reuse the
+  network engine (`network/server_software.go`, `network/server_scope.go`,
+  `web/api/server_software.go`) with the selector forced to that one server.
+  They work with `panel.network.enable` off and never touch other servers.
+- New server scopes `server.software.view` and `server.software.edit`: part of
+  the owner defaults for new servers; the additive migration
+  `fugu-software-20261218-owner-scopes` grants them to existing owners (rows that
+  hold `server.users.edit` and `server.files.edit`). Sub-users get them only
+  when granted in the server's Users tab. Applies, rollbacks and finalizes are
+  audited as `server.software.apply|rollback|finalize`.
+- The plugin install/update/remove actions accept an optional `backup` flag
+  (also usable from the network screen).
+- `Tabs.vue` picks up tabs that appear after mounting (and opens one named by
+  the location hash once it appears); this also fixes a `toLowercase` typo for
+  tabs without an id.
+
 ### Restic backups and network backups
 
 - Restic profiles per node (`restic/`, `restic/panel/`, `web/api/restic.go`):
