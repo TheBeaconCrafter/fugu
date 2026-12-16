@@ -78,4 +78,23 @@ export class AutomationApi {
     await this._api.post(`/api/automations/runs/${encodeURIComponent(runId)}/cancel`)
     return true
   }
+
+  // Exports automations as YAML text (kind AutomationList). Without ids every visible automation is exported.
+  async exportYaml(ids = []) {
+    const params = ids && ids.length ? { ids: ids.join(',') } : {}
+    const res = await this._api.get('/api/automations/export', params, {}, { responseType: 'text', transformResponse: [d => d] })
+    return res.data
+  }
+
+  // Imports YAML as exportYaml writes it: automations are matched by name and updated, or created.
+  // Returns { dryRun, items: [{ name, action: 'create'|'update'|'unchanged', id?, notes? }] }.
+  // A validation error (400) is thrown as the raw axios error without the global error handler, so the caller can
+  // show it next to the file.
+  async importYaml(yaml, dryRun = false) {
+    const onError = e => {
+      if (e && e.response && e.response.status === 400) throw e
+    }
+    const res = await this._api.post('/api/automations/import', { yaml, dryRun }, {}, {}, { onError })
+    return res.data
+  }
 }
