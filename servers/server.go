@@ -750,7 +750,7 @@ func (p *Server) StartBackupWithOptions(opts BackupOptions) (string, error) {
 				p.RunningEnvironment.DisplayToConsole(true, "Backup failed")
 			}
 		}()
-		sourceFiles := []string{filepath.Join(p.GetFileServer().Prefix())}
+		sourceFiles := []string{"."}
 
 		err = files.Compress(p.GetFileServer(), backupFS, file, sourceFiles)
 		if err != nil {
