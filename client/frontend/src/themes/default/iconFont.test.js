@@ -1,9 +1,10 @@
 import fs from 'fs'
 import path from 'path'
+import { fileURLToPath } from 'url'
 import { describe, it, expect } from 'vitest'
 import { compileTheme, iconCodepoints, fontFaceScss, SUBSET_FONT, FULL_FONT } from '../../../scripts/iconFont.mjs'
 
-const frontend = path.resolve(__dirname, '../../..')
+const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 describe('icon font subset', () => {
   const css = compileTheme()
