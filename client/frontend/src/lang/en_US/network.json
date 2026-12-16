@@ -351,5 +351,16 @@
   "advanced": "Advanced",
   "lifetimeMinutes": "{n} minute | {n} minutes",
   "lifetimeHours": "{n} hour | {n} hours",
-  "lifetimeDays": "{n} day | {n} days"
+  "lifetimeDays": "{n} day | {n} days",
+  "lpUnreadable": "Cannot read LuckPerms groups",
+  "proxyError": "Error",
+  "perProxy": "Differs per proxy",
+  "openShort": "Open",
+  "openHint": "Anyone can join.",
+  "defaultHint": "Follows the proxy’s default.",
+  "inheritedCount": "+{n} inherited",
+  "undo": "Undo",
+  "changeCount": "1 change | {count} changes",
+  "resetAll": "Reset",
+  "reviewChanges": "Review changes"
 }
