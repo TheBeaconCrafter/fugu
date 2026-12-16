@@ -1,0 +1,1 @@
+{"versions":[{"version":{"id":"1.21.4","support":{"status":"SUPPORTED"},"java":{"version":{"minimum":21}}},"builds":[232,231]},{"version":{"id":"1.21.5-pre1","support":{"status":"SUPPORTED"}},"builds":[1]},{"version":{"id":"1.20.6","support":{"status":"UNSUPPORTED"}},"builds":[151]}]}
