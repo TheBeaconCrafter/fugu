@@ -102,6 +102,8 @@ type NetworkMemberUpdate struct {
 	Notes     *string `json:"notes,omitempty"`
 	// Groups replaces the groups that list the server explicitly (dynamic group matches are unaffected).
 	Groups *[]string `json:"groups,omitempty"`
+	// BlueprintID links the server to a blueprint (its plugin auto-update then applies); 0 unlinks it.
+	BlueprintID *uint `json:"blueprintId,omitempty"`
 }
 
 var (
@@ -142,7 +144,7 @@ func (u *NetworkMemberUpdate) validate() error {
 }
 
 // @Summary Update a network member
-// @Description Fugu addition. Sets role, proxy name, software, notes and explicit group membership.
+// @Description Fugu addition. Sets role, proxy name, software, notes, explicit group membership and the blueprint.
 // @Success 200 {object} network.MemberDetail
 // @Param serverId path string true "Server ID"
 // @Param body body NetworkMemberUpdate true "Changes"
@@ -220,9 +222,29 @@ func netPutMember(c *gin.Context) {
 		if req.Notes != nil {
 			row.Notes = *req.Notes
 		}
+		updates := map[string]any{"role": row.Role, "proxy_name": row.ProxyName, "software": row.Software, "notes": row.Notes}
+		if req.BlueprintID != nil {
+			if *req.BlueprintID == 0 {
+				row.BlueprintID = nil
+			} else {
+				var n int64
+				if err := tx.Model(&models.NetworkBlueprint{}).Where("id = ?", *req.BlueprintID).Count(&n).Error; err != nil {
+					return err
+				}
+				if n == 0 {
+					return network.Invalid("blueprint %d does not exist", *req.BlueprintID)
+				}
+				bp := *req.BlueprintID
+				row.BlueprintID = &bp
+			}
+			if row.BlueprintID == nil {
+				updates["blueprint_id"] = gorm.Expr("NULL")
+			} else {
+				updates["blueprint_id"] = *row.BlueprintID
+			}
+		}
 		if exists {
-			return tx.Model(&models.NetworkMember{}).Where("server_id = ?", id).
-				Updates(map[string]any{"role": row.Role, "proxy_name": row.ProxyName, "software": row.Software, "notes": row.Notes}).Error
+			return tx.Model(&models.NetworkMember{}).Where("server_id = ?", id).Updates(updates).Error
 		}
 		return tx.Create(&row).Error
 	})

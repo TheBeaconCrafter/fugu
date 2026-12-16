@@ -253,6 +253,19 @@ add a note saying so.
   DNS, private addresses learned from entries), never by port alone. Spin-up
   registers on every proxy with the address that proxy already uses for the
   node. New routes `GET /api/network/nodes`, `PUT /api/network/nodes/:id/addresses`.
+- Servers can be excluded from the network screen (`network_members.excluded`,
+  additive migration; `GET/POST /api/network/excluded`,
+  `DELETE /api/network/excluded/:serverId`).
+- Blueprints can track the newest compatible release of their catalog plugins
+  (`spec.autoUpdate`, `plugins[].autoUpdate`); the network ticker runs the new
+  `plugin-autoupdate` action every `panel.network.pluginAutoUpdateHours`
+  (new config key, default 24) using Paper's update folder, and
+  `GET /api/network/autoupdate` reports pending and held updates.
+- Built-in blueprint templates (`GET /api/network/blueprint-templates`,
+  `POST /api/network/blueprint-templates/:id`), starting with a Paper backend
+  behind Velocity. Spin-up templates may now reference network secrets; plans
+  and jobs store a placeholder and the value is filled in when files are
+  written.
 
 ### Restic backups and network backups
 

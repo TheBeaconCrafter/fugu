@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"gorm.io/gorm"
 )
 
 // BlueprintSpinUpSpec turns a stored blueprint (blueprint.go) into a spin-up spec:
@@ -164,9 +168,62 @@ func pluginJarName(p BlueprintPlugin) string {
 	return ""
 }
 
+// secretPlaceholder stands for a secret in rendered spin-up content. Plans and jobs keep the placeholder; the
+// files step puts the secret's value in when it writes the file (resolveSecretPlaceholders).
+func secretPlaceholder(name string) string { return "${fugu-secret:" + name + "}" }
+
+var reSecretPlaceholder = regexp.MustCompile(`\$\{fugu-secret:([A-Za-z0-9_.-]+)\}`)
+
+// resolveSecretText replaces the secret placeholders of a text with the secrets' values.
+func resolveSecretText(db *gorm.DB, s string) (string, error) {
+	var firstErr error
+	out := reSecretPlaceholder.ReplaceAllStringFunc(s, func(m string) string {
+		name := reSecretPlaceholder.FindStringSubmatch(m)[1]
+		v, err := GetSecret(db, name)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("secret %q: %w", name, err)
+			}
+			return m
+		}
+		return v
+	})
+	return out, firstErr
+}
+
+// resolveSecretPlaceholders replaces the placeholders in a patch value (strings, lists and maps).
+func resolveSecretPlaceholders(db *gorm.DB, v any) (any, error) {
+	switch x := v.(type) {
+	case string:
+		return resolveSecretText(db, x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			r, err := resolveSecretPlaceholders(db, e)
+			if err != nil {
+				return nil, err
+			}
+			out[i] = r
+		}
+		return out, nil
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			r, err := resolveSecretPlaceholders(db, e)
+			if err != nil {
+				return nil, err
+			}
+			out[k] = r
+		}
+		return out, nil
+	}
+	return v, nil
+}
+
 // renderSpinUpTemplates renders template files and patch values of a resolved spin-up with the new server's
-// data. Secrets are refused: the rendered content is kept in the plan and the job.
-func renderSpinUpTemplates(r *spinUpResolved) error {
+// data. Secrets must exist but are not rendered: the content is kept in the plan and the job, so they become
+// placeholders that the files step resolves when it writes the files.
+func renderSpinUpTemplates(r *spinUpResolved, db *gorm.DB) error {
 	needs := false
 	for _, f := range r.spec.Files {
 		needs = needs || f.Template
@@ -196,7 +253,16 @@ func renderSpinUpTemplates(r *spinUpResolved) error {
 		data.Vars[k] = v
 	}
 	rd := NewRenderer(data, func(n string) (string, error) {
-		return "", fmt.Errorf("spin-up templates cannot use secrets (the rendered file is kept in the plan); patch it in with a config set instead")
+		if db == nil {
+			return "", fmt.Errorf("spin-up templates cannot use secrets here")
+		}
+		if _, err := GetSecret(db, n); err != nil {
+			if errors.Is(err, ErrSecretNotFound) {
+				return "", fmt.Errorf("secret %q is not set (PUT /api/network/secrets/%s)", n, n)
+			}
+			return "", err
+		}
+		return secretPlaceholder(n), nil
 	})
 	for i, f := range r.spec.Files {
 		if !f.Template {

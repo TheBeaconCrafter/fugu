@@ -145,6 +145,8 @@ type declState struct {
 	members    map[string]models.NetworkMember
 	blueprints map[string]declBlueprintState
 	configSets map[string]models.NetworkConfigSet
+	// excluded are the servers excluded from the network screen: the file neither exports nor changes them.
+	excluded map[string]bool
 }
 
 type declBlueprintState struct {
@@ -154,7 +156,7 @@ type declBlueprintState struct {
 
 func loadDeclState(db *gorm.DB) (*declState, error) {
 	s := &declState{groups: map[string]models.NetworkGroup{}, members: map[string]models.NetworkMember{},
-		blueprints: map[string]declBlueprintState{}, configSets: map[string]models.NetworkConfigSet{}}
+		blueprints: map[string]declBlueprintState{}, configSets: map[string]models.NetworkConfigSet{}, excluded: map[string]bool{}}
 	var groups []models.NetworkGroup
 	if err := db.Find(&groups).Error; err != nil {
 		return nil, err
@@ -167,6 +169,10 @@ func loadDeclState(db *gorm.DB) (*declState, error) {
 		return nil, err
 	}
 	for _, m := range members {
+		if m.Excluded {
+			s.excluded[m.ServerID] = true
+			continue
+		}
 		s.members[m.ServerID] = m
 	}
 	var bps []models.NetworkBlueprint
@@ -218,6 +224,9 @@ func ExportDeclarative(ctx context.Context, env *Env) ([]byte, error) {
 		spec := groupSpecOf(g)
 		groups[name] = DeclarativeGroup{Display: g.Display, Description: g.Description, Color: g.Color, Match: emptyMatchNil(spec.Match), Vars: emptyMapNil(spec.Vars)}
 		for _, id := range spec.Servers {
+			if st.excluded[id] {
+				continue
+			}
 			memberGroups[id] = append(memberGroups[id], name)
 		}
 	}
@@ -369,6 +378,14 @@ func buildDesired(env *Env, inv *Inventory, f *DeclarativeFile, cur *declState) 
 			for _, ref := range g.Servers {
 				set[resolve(ref)] = true
 			}
+			// excluded servers keep their explicit group memberships (the file does not see them)
+			if c, ok := cur.groups[name]; ok {
+				for _, id := range groupSpecOf(c).Servers {
+					if cur.excluded[id] {
+						set[id] = true
+					}
+				}
+			}
 			members[name] = set
 		}
 		if f.Servers != nil {
@@ -411,6 +428,10 @@ func buildDesired(env *Env, inv *Inventory, f *DeclarativeFile, cur *declState) 
 				return nil, nil, Invalid("servers.%s: unknown role %q", key, s.Role)
 			}
 			id := resolve(s.Server)
+			if cur.excluded[id] {
+				warnings = append(warnings, fmt.Sprintf("servers.%s: %s is excluded from the network screen and is ignored", key, id))
+				continue
+			}
 			if _, dup := d.members[id]; dup {
 				return nil, nil, Invalid("servers.%s: server %s is listed twice", key, id)
 			}

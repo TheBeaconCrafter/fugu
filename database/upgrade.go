@@ -95,6 +95,20 @@ func createNodeAddresses(db *gorm.DB) error {
 	return m.CreateTable(&models.NetworkNodeAddress{})
 }
 
+// addNetworkMemberColumns adds the network member columns that databases created before them lack.
+func addNetworkMemberColumns(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, f := range models.NetworkMemberColumns {
+		if m.HasColumn(&models.NetworkMember{}, f) {
+			continue
+		}
+		if err := m.AddColumn(&models.NetworkMember{}, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Models returns the models whose tables Upgrade creates, in declaration order.
 func Models() []interface{} {
 	result := append([]interface{}{}, dbObjects...)
@@ -636,6 +650,11 @@ var migrations = [][]*gormigrate.Migration{
 			Rollback: func(db *gorm.DB) error {
 				return db.Migrator().DropTable(&models.NetworkNodeAddress{})
 			},
+		},
+		{
+			// Fugu 0.2.x: servers excluded from the network screen (network_members.excluded)
+			ID:      "fugu-network-20261216-member-excluded",
+			Migrate: addNetworkMemberColumns,
 		},
 	},
 }

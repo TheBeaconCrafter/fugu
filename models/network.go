@@ -27,11 +27,18 @@ type NetworkMember struct {
 	// CreatedByNetwork marks servers the network created; only those are torn down automatically.
 	CreatedByNetwork bool `gorm:"column:created_by_network;not null;default:false" json:"createdByNetwork"`
 
+	// Excluded hides the server from the network screen: inventory, warnings, groups, selectors and actions
+	// (added by fugu-network-20261216-member-excluded).
+	Excluded bool `gorm:"column:excluded;not null;default:false" json:"excluded"`
+
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 func (NetworkMember) TableName() string { return "network_members" }
+
+// NetworkMemberColumns are the fields added after the network tables were created, in order.
+var NetworkMemberColumns = []string{"Excluded"}
 
 // NetworkGroup is a named set of servers: explicit server ids and/or a dynamic match (JSON in Spec).
 type NetworkGroup struct {

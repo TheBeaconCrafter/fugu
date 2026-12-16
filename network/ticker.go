@@ -16,10 +16,17 @@ import (
 // job for members the network created that are past TemporaryUntil, or that had no players for
 // TeardownWhenEmptyMinutes while running. Empty-since times are kept in memory, so a panel restart starts
 // counting again.
+//
+// It also runs the plugin auto-update (autoupdate.go) every AutoUpdateEvery, in the background so a slow catalog
+// does not hold up teardowns.
 type Ticker struct {
 	Runner   *Runner
 	Enabled  func() bool
 	Interval time.Duration
+	// AutoUpdateEvery is the time between automatic plugin updates (0: off); default panel.network.pluginAutoUpdateHours.
+	AutoUpdateEvery func() time.Duration
+	// AutoUpdateTimeout bounds one automatic plugin update check (catalog calls and downloads).
+	AutoUpdateTimeout time.Duration
 
 	mu         sync.Mutex
 	emptySince map[string]time.Time
@@ -27,11 +34,15 @@ type Ticker struct {
 	pending map[string]uint
 	stop    chan struct{}
 	done    chan struct{}
+
+	autoUpdating bool
+	autoWG       sync.WaitGroup
 }
 
 // NewTicker creates a ticker over a runner.
 func NewTicker(r *Runner, enabled func() bool) *Ticker {
-	return &Ticker{Runner: r, Enabled: enabled, Interval: time.Minute, emptySince: map[string]time.Time{}, pending: map[string]uint{}}
+	return &Ticker{Runner: r, Enabled: enabled, Interval: time.Minute, emptySince: map[string]time.Time{}, pending: map[string]uint{},
+		AutoUpdateEvery: AutoUpdateInterval, AutoUpdateTimeout: 30 * time.Minute}
 }
 
 // Start runs Tick every Interval until Stop.
@@ -44,8 +55,11 @@ func (t *Ticker) Start() {
 	t.stop, t.done = make(chan struct{}), make(chan struct{})
 	stop, done := t.stop, t.done
 	t.mu.Unlock()
+	base, cancelBase := context.WithCancel(context.Background())
 	go func() {
 		defer close(done)
+		defer t.autoWG.Wait()
+		defer cancelBase()
 		tk := time.NewTicker(t.Interval)
 		defer tk.Stop()
 		for {
@@ -53,11 +67,12 @@ func (t *Ticker) Start() {
 			case <-stop:
 				return
 			case <-tk.C:
-				ctx, cancel := context.WithTimeout(context.Background(), t.Interval)
+				ctx, cancel := context.WithTimeout(base, t.Interval)
 				if _, err := t.Tick(ctx); err != nil {
 					t.Runner.Env.logf("network ticker: %s", err)
 				}
 				cancel()
+				t.startAutoUpdate(base)
 			}
 		}
 	}()
@@ -83,7 +98,7 @@ func (t *Ticker) Tick(ctx context.Context) (uint, error) {
 	}
 	env := t.Runner.Env
 	var rows []models.NetworkMember
-	if err := env.DB.Where("created_by_network = ? AND (temporary_until IS NOT NULL OR teardown_when_empty_minutes > 0)", true).Find(&rows).Error; err != nil {
+	if err := env.DB.Where("created_by_network = ? AND excluded = ? AND (temporary_until IS NOT NULL OR teardown_when_empty_minutes > 0)", true, false).Find(&rows).Error; err != nil {
 		return 0, err
 	}
 	now := env.now()
@@ -164,6 +179,59 @@ func (t *Ticker) Tick(ctx context.Context) (uint, error) {
 		return first, nil
 	}
 	return job, err
+}
+
+// AutoUpdateDue reports whether the automatic plugin update should run now.
+func (t *Ticker) AutoUpdateDue() bool {
+	if t.Enabled != nil && !t.Enabled() {
+		return false
+	}
+	every := time.Duration(0)
+	if t.AutoUpdateEvery != nil {
+		every = t.AutoUpdateEvery()
+	}
+	if every <= 0 {
+		return false
+	}
+	last := t.Runner.LastAutoUpdateCheck()
+	return last.IsZero() || t.Runner.Env.now().Sub(last) >= every
+}
+
+// AutoUpdateTick runs the automatic plugin update when it is due and returns the job it started (0: none).
+func (t *Ticker) AutoUpdateTick(ctx context.Context) (uint, error) {
+	if !t.AutoUpdateDue() {
+		return 0, nil
+	}
+	return RunAutoUpdate(ctx, t.Runner)
+}
+
+// startAutoUpdate runs AutoUpdateTick in the background unless one is running.
+func (t *Ticker) startAutoUpdate(base context.Context) {
+	t.mu.Lock()
+	if t.autoUpdating || !t.AutoUpdateDue() {
+		t.mu.Unlock()
+		return
+	}
+	t.autoUpdating = true
+	t.autoWG.Add(1)
+	t.mu.Unlock()
+	go func() {
+		defer t.autoWG.Done()
+		defer func() {
+			t.mu.Lock()
+			t.autoUpdating = false
+			t.mu.Unlock()
+		}()
+		timeout := t.AutoUpdateTimeout
+		if timeout <= 0 {
+			timeout = 30 * time.Minute
+		}
+		ctx, cancel := context.WithTimeout(base, timeout)
+		defer cancel()
+		if _, err := RunAutoUpdate(ctx, t.Runner); err != nil {
+			t.Runner.Env.logf("network: automatic plugin update: %s", err)
+		}
+	}()
 }
 
 func (t *Ticker) startTeardown(ctx context.Context, due, reasons []string) (uint, error) {

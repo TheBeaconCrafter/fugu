@@ -48,6 +48,7 @@ Everything is additive (AGENTS.md section 3):
 | `panel.network.artifactCacheMB` | `2048` | Panel disk cache for downloaded jars (also the upload limit). |
 | `panel.network.artifactsFolder` | `"network-artifacts"` | Folder of the jar cache; relative paths resolve against `daemon.data.root`. |
 | `panel.network.jobConcurrency` | `4` | Servers a job works on at the same time. |
+| `panel.network.pluginAutoUpdateHours` | `24` | Hours between automatic plugin updates of blueprint servers (0: off; 0 to 8760). See "Plugin auto-update". |
 
 Turn it on in **Settings → Integrations → Minecraft network** ("Show the
 Network screen"), or set the key in `config.json` / `FUGU_PANEL_NETWORK_ENABLE`.
@@ -202,13 +203,51 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
 - `POST /members/refresh` is **synchronous**: it drops the cached detections
   and jar descriptors (of `servers`, or all) and answers the fresh overview.
 
+### Excluded servers
+
+An admin can hide servers from the network screen, for example a BungeeCord
+proxy that is not part of the network. The flag is stored in
+`network_members.excluded` (boolean, default `false`, added by the migration
+`fugu-network-20261216-member-excluded`).
+
+An excluded server is **not detected** and appears nowhere in the inventory:
+not in `proxies`, `members`, `externals`, `warnings`, group `members`,
+selector matches, the plugin matrix (`GET /plugins`), `GET /access`,
+`GET /declarative` or any plan. `GET /members/:id` answers 404 for it and a
+selector that names it explicitly fails like an unknown server (`400
+unknown servers or groups`). The teardown ticker and the plugin auto-update
+skip it. An excluded proxy's server list is not read, so it creates no
+`not-on-proxy`, `proxy-error` or `version-drift` warnings and its servers
+count as on no proxy. The ports of excluded servers stay taken for spin-up
+(free ports read every server of the node).
+
+When a visible proxy lists an excluded server, the entry stays in that
+proxy's `servers` with `serverId` set and `"excluded": true`; it is neither a
+member nor an external server. Member settings (role, proxy name, notes,
+blueprint, explicit group lists) are kept while a server is excluded and
+come back when it is included again. The declarative file neither exports
+nor changes excluded servers: their explicit group memberships survive an
+apply, and a `servers:` entry naming one is ignored with a warning.
+
+API:
+
+- `GET /excluded` (`network.view`) → `ExcludedServer[]`, sorted by name:
+  `[{ serverId, name, nodeId, nodeName, type, notes?, missing? }]`
+  (`missing: true` when the server no longer exists).
+- `POST /excluded` (`network.edit`) `{ "servers": ["b3eebddf", "Bungee"] }`
+  (ids, slugs, proxy names or names) → `200` with the updated list. An empty
+  list → `400 ErrFieldRequired`; an unknown reference → `404
+  ErrServerNotFound` and nothing changes.
+- `DELETE /excluded/:serverId` (`network.edit`) → `200` with the updated list
+  (including a server that is not excluded is a no-op; unknown server → 404).
+
 ### Inventory API shapes
 
 - `GET /` → `Overview` `{ enabled, proxies[], members[], groups[],
   externals[], warnings[], jobs[] }` (active jobs only).
 - `GET /members/:id` (id, slug, proxy name or name) → `{ member, detection,
   proxyEntries: [{ proxyServerId, proxyName, entry, access }], proxy? }`.
-- `PUT /members/:id` `{ role?, proxyName?, software?, notes?, groups? }`:
+- `PUT /members/:id` `{ role?, proxyName?, software?, notes?, groups?, blueprintId? }`:
   omitted fields stay, `""` goes back to detection; `groups` replaces the
   explicit memberships (dynamic matches unaffected). Role and software must be
   known values, proxyName `[A-Za-z0-9_.-]{1,100}`, groups must exist (400).
@@ -814,6 +853,174 @@ into the artifact cache (`source: artifact`). If the cache refuses a jar,
 the blueprint gets a `copy` reference pinned by sha256 instead, with a
 warning. The answer is `{ files, plugins, warnings, blueprint }`.
 
+**Secrets in blueprint templates.** Blueprint file contents and config patch
+values may use `{{ secret "name" }}`. Spin-up checks at plan time that the
+secret exists (otherwise the plan fails with
+`secret "name" is not set (PUT /api/network/secrets/name)`), but the plan and
+the job only store the placeholder `${fugu-secret:name}`. The job step that
+writes files and patches replaces the placeholder with the real value just
+before writing, so secret values never show up in plans, job logs or job
+records.
+
+### Built-in blueprint templates
+
+Fugu ships ready-made blueprints that can be copied into the database. They
+are embedded in the binary (`network/blueprint_templates/*.json`) and never
+change stored blueprints.
+
+`GET /api/network/blueprint-templates` (`network.view`) →
+
+```jsonc
+[
+  {
+    "id": "paper-velocity-backend",          // stable template id
+    "name": "paper-backend",                  // default blueprint name
+    "display": "Paper backend behind Velocity",
+    "description": "…",
+    "secrets": ["velocity-forwarding-secret"], // network secrets the template references; set them first
+    "notes": ["…"],                           // optional hints for the UI
+    "spec": { /* BlueprintSpec, same shape as a blueprint's spec */ },
+    "files": [ /* optional, same shape as blueprint files */ ]
+  }
+]
+```
+
+`POST /api/network/blueprint-templates/:id` (`network.edit`), body optional:
+`{ "name"?: "…", "display"?: "…" }` (defaults: the template's name and
+display). Creates a normal blueprint and answers `201` with the
+`BlueprintView` (the same shape `GET /blueprints/:id` returns). An unknown
+template id is `404` `ErrNetworkBlueprintTemplateNotFound`; a name that is
+already taken or invalid is `400`. The template's secrets do not have to exist
+to create the blueprint, only to spin up servers from it.
+
+`paper-velocity-backend` is a Paper server for a Velocity network with modern
+forwarding: latest stable Paper, `role backend`, `autoUpdate` on for its
+catalog plugins (LuckPerms and PlaceholderAPI from Modrinth, TAB-Bridge from
+GitHub `NEZNAMY/TAB-Bridge`), `server.properties` with `online-mode=false`,
+`prevent-proxy-connections=false`, `enable-status=true` and view/simulation
+distance 10, `config/paper-global.yml` `proxies.velocity` enabled with
+`online-mode: true` and `secret: {{ secret "velocity-forwarding-secret" }}`,
+`spigot.yml` `settings.bungeecord: false` and `bukkit.yml`
+`settings.update-folder: update` (so auto-updates can be staged while the
+server runs). Set the secret to the proxy's `forwarding.secret` content with
+`PUT /api/network/secrets/velocity-forwarding-secret` before spinning up.
+
+### Plugin auto-update
+
+Blueprints can keep the catalog plugins of their servers on the newest
+compatible release. Two spec fields opt in (both additive, absent in older
+blueprints):
+
+```json
+{
+  "spec": {
+    "autoUpdate": { "enabled": true, "plugins": true },
+    "plugins": [
+      { "source": "modrinth", "id": "luckperms" },
+      { "source": "hangar", "id": "PlaceholderAPI", "autoUpdate": true },
+      { "source": "modrinth", "id": "worldedit", "version": "7.3.10" },
+      { "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Bukkit\\.jar$", "autoUpdate": false }
+    ]
+  }
+}
+```
+
+- `spec.autoUpdate.enabled` (bool): the blueprint's servers are updated at
+  all. Without it nothing is tracked.
+- `spec.autoUpdate.plugins` (bool): default for plugins without their own
+  `autoUpdate`. Plugins with a pinned `version` (not empty or `latest`) are
+  never tracked by default.
+- `plugins[].autoUpdate` (bool, optional): per plugin. `true` needs a catalog
+  source (`modrinth`, `hangar`, `github`) and an empty or `latest` version,
+  otherwise saving the blueprint answers `400`.
+
+Servers count as "from the blueprint" when their member row has
+`blueprintId` (spin-up records it; `PUT /members/:id { "blueprintId": 3 }`
+links an existing server, `0` unlinks it; an unknown id → 400). Excluded
+servers are skipped.
+
+**Action `plugin-autoupdate`.** Request `{ selector?, blueprint? }` (both
+optional: every server of every blueprint with `autoUpdate.enabled`;
+`blueprint` is an id or name). An empty selection → 400. One plan step per
+server; `step.data` is `{ blueprint, items: AutoUpdateItem[] }`:
+
+```json
+{ "plugin": "LuckPerms", "source": "modrinth", "id": "luckperms", "pluginId": "luckperms",
+  "status": "update", "from": "5.4.100", "to": "5.4.145", "mode": "update-folder",
+  "file": "plugins/LuckPerms-5.4.100.jar", "target": "plugins/update/LuckPerms-5.4.100.jar",
+  "updateFolder": "plugins/update", "artifact": "<sha256>", "message": "6.0.0 is a major update; update with plugin-upgrade" }
+```
+
+`status` is one of:
+
+| status | meaning |
+| --- | --- |
+| `update` | the job applies it (`mode` `update-folder` or `replace`) |
+| `staged` | the same jar is already in the update folder; applied at the next restart |
+| `pending` | newer release, but the server runs and has no update folder (proxies, mod loaders); applied by a run while it is stopped |
+| `held` | the only newer release is a new major version, or the versions cannot be compared; update by hand with `plugin-upgrade` |
+| `current` | up to date |
+| `not-installed` | the server no longer has the plugin; it is not installed again |
+| `none` | no release for the server's platform and Minecraft version (or the version is unknown) |
+| `error` | catalog or download failure (also listed in `plan.warnings`) |
+
+How a candidate is chosen: catalog versions for the server's platform and
+Minecraft version (detected `member.version`; proxies are not filtered by game
+version), release channel only (`release`/`stable`/empty), and versions whose
+`gameVersions` do not list the server's Minecraft version are skipped. The
+newest one tells which plugin descriptor id to look for on the server. The
+update is the newest release of the **installed major version** (first
+version number, from the jar descriptors); a newer major is only reported in
+`message` (`held` when nothing in the installed major is newer). Never a
+downgrade.
+
+How it is applied (the server is never started, stopped or restarted):
+
+- Paper, Purpur, Folia, Spigot with the jar directly in `plugins/`: while
+  running, the new jar is written to the update folder under the installed
+  jar's file name (`plugins/<bukkit.yml settings.update-folder, default
+  update>/<file>`), which the server swaps in on its next start. A copy of
+  the current jar goes to `.fugu/previous/<time>/`. While stopped, the jar is
+  replaced (`plugins/<Name>-<version>.jar`, the old one moved to
+  `.fugu/previous/<time>/`).
+- Velocity, BungeeCord, Waterfall and mod loaders: only while stopped
+  (replace); while running the item is `pending`. If a server started between
+  plan and run, Paper falls back to the update folder and the others are left
+  pending (logged).
+- Rollback (`POST /jobs/:id/rollback`) deletes the staged jar and restores
+  the previous jar, also after a restart already applied the update.
+
+**Ticker.** Every `panel.network.pluginAutoUpdateHours` (counted from the
+last `plugin-autoupdate` job or the last check of this panel process) the
+ticker plans `plugin-autoupdate` in the background (30 min timeout). It
+starts a job (created by user `0`) only when an item is `update`, `pending`,
+`held` or `error`, with a summary such as `automatic plugin update: 3
+update(s) on 2 server(s), 1 pending until stopped, 1 held (major version)`
+or `automatic plugin update: nothing to update, 1 pending until stopped`.
+A manual run is `POST /plan` + `POST /jobs` with `action:
+"plugin-autoupdate"`.
+
+**Status.** `GET /autoupdate` (`network.view`) → `AutoUpdateStatus`:
+
+```json
+{
+  "intervalHours": 24,
+  "lastCheck": "2026-12-16T12:00:00Z",
+  "nextCheck": "2026-12-17T12:00:00Z",
+  "lastJob": { "id": 42, "action": "plugin-autoupdate", "status": "success", "summary": "...", "total": 7, "done": 7, "failed": 0, "steps": [] },
+  "blueprints": [ { "id": 3, "name": "backend", "display": "", "servers": ["6cbbd27c"],
+                    "plugins": [ { "source": "modrinth", "id": "luckperms", "name": "LuckPerms", "tracked": true } ] } ],
+  "servers": [ { "serverId": "6cbbd27c", "name": "survival", "blueprint": "backend", "status": "success", "items": [ /* AutoUpdateItem */ ] } ],
+  "pending": [ { "serverId": "86a4b2c8", "name": "proxy", "plugin": "LuckPerms", "status": "pending", "from": "5.4.100", "to": "5.4.145", "...": "AutoUpdateItem fields" } ]
+}
+```
+
+`lastCheck`, `nextCheck` (absent when the interval is 0) and `lastJob` are
+optional. `blueprints` lists only blueprints with `autoUpdate.enabled`;
+`servers` and `pending` (items with status `pending`, `staged` or `held`)
+come from the last `plugin-autoupdate` job's plan, `servers[].status` is that
+job step's status.
+
 ## Backups
 
 The network action `backup` runs "back up now" for a selection of members
@@ -1062,7 +1269,10 @@ Read (`network.view`):
 | GET | `/members/:serverId` | member detail with detection, plugins, proxy entries, access |
 | POST | `/members/refresh` | `{ servers?: [] }` re-detect (job) |
 | GET | `/groups` | groups with resolved members |
+| GET | `/excluded` | servers hidden from the network screen (see Excluded servers) |
+| GET | `/autoupdate` | plugin auto-update status (see Plugin auto-update) |
 | GET | `/blueprints`, `/blueprints/:id` | list with file sizes; one blueprint with file contents |
+| GET | `/blueprint-templates` | built-in blueprint templates (see Built-in blueprint templates) |
 | GET | `/configsets`, `/configsets/:id` | `:id` is the id or the name |
 | POST | `/configsets/:id/preview` | `{ servers?, spec? }` → rendered files per server |
 | GET | `/keyfiles/:serverId` | known config files on the server with editor fields (`network.edit`) |
@@ -1083,10 +1293,13 @@ Write (`network.edit`, plans first):
 
 | Method | Path | Body |
 | --- | --- | --- |
-| PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes }` |
+| PUT | `/members/:serverId` | `{ role, proxyName, software, groups, notes, blueprintId }` |
+| POST | `/excluded` | `{ servers: [refs] }` hide servers from the network screen → excluded list |
+| DELETE | `/excluded/:serverId` | include a server again → excluded list |
 | POST/PUT/DELETE | `/groups[/:name]` | |
 | POST/PUT/DELETE | `/blueprints[/:id]` | `{ name, display, description, spec, files? }`; create `201`, delete `204` |
 | POST | `/blueprints/:id/import` | `{ server, files: [paths], plugins: [ids], template? }` copy from a server |
+| POST | `/blueprint-templates/:id` | `{ name?, display? }` create a blueprint from a template → `201` blueprint |
 | POST/PUT/DELETE | `/configsets[/:id]` | `{ name, description, selector, files, vars?, serverVars? }`; create `201`, delete `204` |
 | PUT/DELETE | `/secrets/:name` | `{ value }`; `204` |
 | PUT | `/nodes/:id/addresses` | `{ addresses: [] }` → the node's entry (see Node addresses) |
@@ -1112,7 +1325,7 @@ While `panel.network.enable` is off every route except `/status` answers
 `/declarative/plan` and `/declarative/apply` take `{ yaml, planHash?, skipFiles? }`.
 
 `action` is one of `software-upgrade`, `plugin-install`, `plugin-upgrade`,
-`plugin-remove`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
+`plugin-remove`, `plugin-autoupdate`, `config-apply`, `access-apply`, `backup`, `restic-backup`, `spinup`,
 `teardown`, `power` (start/stop/restart many). Spin-up also has the shortcut
 `POST /servers` (`network.servers.create` + `server.create`); the `spinup`
 and `teardown` actions need those scopes through `/plan` and `/jobs` too

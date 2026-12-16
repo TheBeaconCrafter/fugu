@@ -1,0 +1,54 @@
+{
+  "id": "paper-velocity-backend",
+  "name": "paper-backend",
+  "display": "Paper backend behind Velocity",
+  "description": "Latest stable Paper behind a Velocity proxy with modern forwarding. LuckPerms, PlaceholderAPI and TAB-Bridge are kept up to date.",
+  "secrets": ["velocity-forwarding-secret"],
+  "notes": [
+    "Set the network secret velocity-forwarding-secret to the content of the proxy's forwarding.secret before spinning up a server.",
+    "online-mode is off: only the proxy authenticates players. Keep the backend port closed to the internet.",
+    "TAB-Bridge only does something when the proxy runs TAB."
+  ],
+  "spec": {
+    "software": { "type": "paper", "version": "latest" },
+    "role": "backend",
+    "autoUpdate": { "enabled": true, "plugins": true },
+    "plugins": [
+      { "source": "modrinth", "id": "luckperms", "name": "LuckPerms" },
+      { "source": "modrinth", "id": "placeholderapi", "name": "PlaceholderAPI" },
+      { "source": "github", "id": "NEZNAMY/TAB-Bridge", "asset": "Bukkit\\.jar$", "name": "TAB-Bridge" }
+    ],
+    "config": [
+      {
+        "path": "server.properties",
+        "patches": [
+          { "op": "set", "path": "online-mode", "value": "false" },
+          { "op": "set", "path": "prevent-proxy-connections", "value": "false" },
+          { "op": "set", "path": "enable-status", "value": "true" },
+          { "op": "set", "path": "view-distance", "value": "10" },
+          { "op": "set", "path": "simulation-distance", "value": "10" }
+        ]
+      },
+      {
+        "path": "config/paper-global.yml",
+        "patches": [
+          { "op": "set", "path": "proxies.velocity.enabled", "value": true },
+          { "op": "set", "path": "proxies.velocity.online-mode", "value": true },
+          { "op": "set", "path": "proxies.velocity.secret", "value": "{{ secret \"velocity-forwarding-secret\" }}" }
+        ]
+      },
+      {
+        "path": "spigot.yml",
+        "patches": [ { "op": "set", "path": "settings.bungeecord", "value": false } ]
+      },
+      {
+        "path": "bukkit.yml",
+        "patches": [ { "op": "set", "path": "settings.update-folder", "value": "update" } ]
+      }
+    ],
+    "proxy": {},
+    "access": {},
+    "temporary": {}
+  },
+  "files": []
+}

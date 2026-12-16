@@ -46,8 +46,8 @@ type SpinUpPlugin struct {
 type SpinUpFile struct {
 	Path    string `json:"path" yaml:"path"`
 	Content string `json:"content" yaml:"content"`
-	// Template renders Content with the new server's template data first (see template.go; secret is refused
-	// because plans and jobs keep the rendered content).
+	// Template renders Content with the new server's template data first (see template.go). Secrets stay
+	// placeholders in plans and jobs and are put in when the file is written.
 	Template bool `json:"template,omitempty" yaml:"template,omitempty"`
 }
 
@@ -461,7 +461,7 @@ func resolveSpinUp(ctx context.Context, env *Env, inv *Inventory, req SpinUpRequ
 			return nil, nil, Invalid("invalid group name %q", g)
 		}
 	}
-	if err := renderSpinUpTemplates(r); err != nil {
+	if err := renderSpinUpTemplates(r, env.DB); err != nil {
 		return nil, nil, err
 	}
 	return r, warnings, nil
@@ -1050,6 +1050,11 @@ func runFilesStep(ctx context.Context, env *Env, run *StepRun, s filesStep) (any
 		run.Logf("wrote %s (%d bytes)", target, len(data))
 	}
 	for _, f := range s.Files {
+		content, err := resolveSecretText(env.DB, f.Content)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Path, err)
+		}
+		f.Content = content
 		if err := env.Files.WriteFile(ctx, id, f.Path, strings.NewReader(f.Content), int64(len(f.Content))); err != nil {
 			return nil, err
 		}
@@ -1067,7 +1072,16 @@ func runFilesStep(ctx context.Context, env *Env, run *StepRun, s filesStep) (any
 		if err != nil && !IsNotFound(err) {
 			return nil, err
 		}
-		out, err := PatchFile(format, data, p.Patches)
+		patches := make([]Patch, len(p.Patches))
+		for i, x := range p.Patches {
+			v, err := resolveSecretPlaceholders(env.DB, x.Value)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", p.Path, err)
+			}
+			x.Value = v
+			patches[i] = x
+		}
+		out, err := PatchFile(format, data, patches)
 		if err != nil {
 			return nil, fmt.Errorf("patching %s: %w", p.Path, err)
 		}

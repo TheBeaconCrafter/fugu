@@ -175,7 +175,7 @@ func doRestart(server *servers.Server, timeout time.Duration) error {
 // run lock, so start can still answer ErrServerRunning: keep trying until it
 // starts or the timeout passes.
 //
-//Fugu: upstream started once and lost the restart to that race.
+// Fugu: upstream started once and lost the restart to that race.
 func startWhenStopped(idle, start func() error, timeout, poll time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for {

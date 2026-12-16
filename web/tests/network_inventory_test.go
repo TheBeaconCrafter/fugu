@@ -98,6 +98,8 @@ func TestNetworkInventoryAPI(t *testing.T) {
 			{"POST", "/api/network/members/refresh"}, {"GET", "/api/network/groups"}, {"POST", "/api/network/groups"},
 			{"DELETE", "/api/network/groups/x"}, {"GET", "/api/network/plugins"}, {"GET", "/api/network/catalog/software/paper"},
 			{"GET", "/api/network/artifacts"}, {"POST", "/api/network/artifacts"}, {"DELETE", "/api/network/artifacts/x"},
+			{"GET", "/api/network/excluded"}, {"POST", "/api/network/excluded"}, {"DELETE", "/api/network/excluded/netlob01"},
+			{"GET", "/api/network/autoupdate"},
 		} {
 			res := CallAPI(r.method, r.path, map[string]any{}, user)
 			assert.Equal(t, http.StatusForbidden, res.Code, r.method+" "+r.path)
@@ -121,6 +123,138 @@ func TestNetworkInventoryAPI(t *testing.T) {
 		assert.Equal(t, network.RoleStandalone, ids["netsur01"].Role)
 		assert.NotNil(t, ov.Jobs)
 		assert.NotEmpty(t, ov.Warnings)
+	})
+
+	t.Run("Excluded", func(t *testing.T) {
+		overview := func() network.Overview {
+			res := CallAPI("GET", "/api/network", nil, admin)
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			var ov network.Overview
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &ov))
+			return ov
+		}
+		excluded := func(res *httptest.ResponseRecorder) []network.ExcludedServer {
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			var list []network.ExcludedServer
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
+			return list
+		}
+		assert.Empty(t, excluded(CallAPI("GET", "/api/network/excluded", nil, admin)))
+
+		res := CallAPI("POST", "/api/network/excluded", map[string]any{"servers": []string{}}, admin)
+		assert.Equal(t, http.StatusBadRequest, res.Code)
+		res = CallAPI("POST", "/api/network/excluded", map[string]any{"servers": []string{"netprox1", "nope"}}, admin)
+		assert.Equal(t, http.StatusNotFound, res.Code)
+		assert.Empty(t, excluded(CallAPI("GET", "/api/network/excluded", nil, admin)), "a bad reference changes nothing")
+
+		// by id and by name
+		list := excluded(CallAPI("POST", "/api/network/excluded", map[string]any{"servers": []string{"netprox1", "Survival"}}, admin))
+		require.Len(t, list, 2)
+		assert.Equal(t, "Proxy", list[0].Name)
+		assert.Equal(t, "netsur01", list[1].ServerID)
+		assert.Equal(t, "nc1", list[1].NodeName)
+
+		ov := overview()
+		assert.Empty(t, ov.Proxies)
+		require.Len(t, ov.Members, 1)
+		assert.Equal(t, "netlob01", ov.Members[0].ServerID)
+		for _, w := range ov.Warnings {
+			assert.NotEqual(t, "plugin-drift", w.Kind, "the excluded survival server no longer drifts")
+		}
+		res = CallAPI("GET", "/api/network/members/netsur01", nil, admin)
+		assert.Equal(t, http.StatusNotFound, res.Code)
+		res = CallAPI("GET", "/api/network/plugins", nil, admin)
+		require.Equal(t, http.StatusOK, res.Code)
+		assert.NotContains(t, res.Body.String(), "netsur01")
+
+		list = excluded(CallAPI("DELETE", "/api/network/excluded/netprox1", nil, admin))
+		require.Len(t, list, 1)
+		list = excluded(CallAPI("DELETE", "/api/network/excluded/netsur01", nil, admin))
+		assert.Empty(t, list)
+		res = CallAPI("DELETE", "/api/network/excluded/nope0000", nil, admin)
+		assert.Equal(t, http.StatusNotFound, res.Code)
+		ov = overview()
+		assert.Len(t, ov.Proxies, 1)
+		assert.Len(t, ov.Members, 3)
+	})
+
+	t.Run("AutoUpdate", func(t *testing.T) {
+		res := CallAPI("GET", "/api/network/autoupdate", nil, user)
+		assert.Equal(t, http.StatusForbidden, res.Code)
+		status := func() network.AutoUpdateStatus {
+			res := CallAPI("GET", "/api/network/autoupdate", nil, admin)
+			require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+			var st network.AutoUpdateStatus
+			require.NoError(t, json.Unmarshal(res.Body.Bytes(), &st))
+			return st
+		}
+		st := status()
+		assert.Equal(t, 24, st.IntervalHours)
+		assert.Empty(t, st.Blueprints)
+		assert.NotNil(t, st.Pending)
+
+		res = CallAPI("POST", "/api/network/blueprints", map[string]any{"name": "auto-backend", "spec": map[string]any{
+			"software":   map[string]any{"type": "paper"},
+			"autoUpdate": map[string]any{"enabled": true, "plugins": true},
+			"plugins":    []map[string]any{{"source": "modrinth", "id": "luckperms"}, {"source": "url", "url": "https://x.example/a.jar", "autoUpdate": false}},
+		}}, admin)
+		require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+		var bp network.BlueprintView
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &bp))
+		require.NotNil(t, bp.Spec.AutoUpdate)
+		assert.True(t, bp.Spec.AutoUpdate.Enabled)
+		t.Cleanup(func() { _ = network.DeleteBlueprint(db, bp.ID) })
+
+		res = CallAPI("POST", "/api/network/blueprints", map[string]any{"name": "bad-auto", "spec": map[string]any{
+			"software": map[string]any{"type": "paper"},
+			"plugins":  []map[string]any{{"source": "url", "url": "https://x.example/a.jar", "autoUpdate": true}},
+		}}, admin)
+		assert.Equal(t, http.StatusBadRequest, res.Code, "autoUpdate needs a catalog source")
+
+		res = CallAPI("PUT", "/api/network/members/netlob01", map[string]any{"blueprintId": 99999}, admin)
+		assert.Equal(t, http.StatusBadRequest, res.Code)
+		res = CallAPI("PUT", "/api/network/members/netlob01", map[string]any{"blueprintId": bp.ID}, admin)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		var d network.MemberDetail
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &d))
+		require.NotNil(t, d.Member.BlueprintID)
+		assert.Equal(t, bp.ID, *d.Member.BlueprintID)
+
+		st = status()
+		require.Len(t, st.Blueprints, 1)
+		assert.Equal(t, []string{"netlob01"}, st.Blueprints[0].Servers)
+		assert.True(t, st.Blueprints[0].Plugins[0].Tracked)
+		assert.False(t, st.Blueprints[0].Plugins[1].Tracked)
+
+		res = CallAPI("PUT", "/api/network/members/netlob01", map[string]any{"blueprintId": 0}, admin)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		var cleared network.MemberDetail
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &cleared))
+		assert.Nil(t, cleared.Member.BlueprintID)
+	})
+
+	t.Run("BlueprintTemplates", func(t *testing.T) {
+		res := CallAPI("GET", "/api/network/blueprint-templates", nil, admin)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		var list []network.BlueprintTemplate
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &list))
+		require.NotEmpty(t, list)
+		assert.Equal(t, "paper-velocity-backend", list[0].ID)
+		assert.Equal(t, []string{"velocity-forwarding-secret"}, list[0].Secrets)
+
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", nil, user)
+		assert.Equal(t, http.StatusForbidden, res.Code)
+		res = CallAPI("POST", "/api/network/blueprint-templates/nope", nil, admin)
+		assert.Equal(t, http.StatusNotFound, res.Code)
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", map[string]any{"name": "tmpl-backend"}, admin)
+		require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+		var bp network.BlueprintView
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &bp))
+		t.Cleanup(func() { _ = network.DeleteBlueprint(db, bp.ID) })
+		assert.Equal(t, "tmpl-backend", bp.Name)
+		assert.Equal(t, "paper", bp.Spec.Software.Type)
+		res = CallAPI("POST", "/api/network/blueprint-templates/paper-velocity-backend", map[string]any{"name": "tmpl-backend"}, admin)
+		assert.Equal(t, http.StatusBadRequest, res.Code, "the name is taken")
 	})
 
 	t.Run("Members", func(t *testing.T) {

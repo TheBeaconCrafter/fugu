@@ -75,6 +75,18 @@ type BlueprintPlugin struct {
 	File string `json:"file,omitempty" yaml:"file,omitempty"`
 	// Name is a display name.
 	Name string `json:"name,omitempty" yaml:"name,omitempty"`
+	// AutoUpdate tracks the newest compatible release on servers spun up from the blueprint (catalog sources
+	// only; nil: the blueprint's autoUpdate.plugins default). See autoupdate.go.
+	AutoUpdate *bool `json:"autoUpdate,omitempty" yaml:"autoUpdate,omitempty"`
+}
+
+// BlueprintAutoUpdate keeps the catalog plugins of servers spun up from a blueprint up to date.
+type BlueprintAutoUpdate struct {
+	// Enabled opts the blueprint's servers in: the network ticker runs plugin-autoupdate for them.
+	Enabled bool `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	// Plugins is the default for catalog plugins that do not set autoUpdate themselves (plugins pinned to a
+	// version are never tracked by default).
+	Plugins bool `json:"plugins,omitempty" yaml:"plugins,omitempty"`
 }
 
 // BlueprintProxy says how new servers join the proxies.
@@ -140,6 +152,38 @@ type BlueprintSpec struct {
 	Node string `json:"node,omitempty" yaml:"node,omitempty"`
 	// Vars are template variables of the blueprint's files and config.
 	Vars map[string]string `json:"vars,omitempty" yaml:"vars,omitempty"`
+	// AutoUpdate keeps the catalog plugins of servers spun up from this blueprint up to date (nil: off).
+	AutoUpdate *BlueprintAutoUpdate `json:"autoUpdate,omitempty" yaml:"autoUpdate,omitempty"`
+}
+
+// IsCatalogSource reports whether plugins of a source come from a catalog (modrinth, hangar, github).
+func IsCatalogSource(source string) bool {
+	return source == PluginSourceModrinth || source == PluginSourceHangar || source == PluginSourceGitHub
+}
+
+// Tracks reports whether the blueprint's servers keep a plugin on its newest compatible release.
+func (s *BlueprintSpec) Tracks(p BlueprintPlugin) bool {
+	if !IsCatalogSource(p.Source) {
+		return false
+	}
+	if p.AutoUpdate != nil {
+		return *p.AutoUpdate
+	}
+	return s.AutoUpdate != nil && s.AutoUpdate.Plugins && (p.Version == "" || p.Version == "latest")
+}
+
+// TrackedPlugins returns the plugins the blueprint keeps up to date (none unless autoUpdate.enabled).
+func (s *BlueprintSpec) TrackedPlugins() []BlueprintPlugin {
+	if s.AutoUpdate == nil || !s.AutoUpdate.Enabled {
+		return nil
+	}
+	var out []BlueprintPlugin
+	for _, p := range s.Plugins {
+		if s.Tracks(p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // BlueprintFile is a file the blueprint writes into new servers. Template files are rendered per server first.
@@ -233,6 +277,14 @@ func (s *BlueprintSpec) Validate() error {
 		}
 		if p.SHA256 != "" && !sha256Pattern.MatchString(p.SHA256) {
 			return Invalid("plugin %d: sha256 must be 64 lowercase hex characters", i+1)
+		}
+		if p.AutoUpdate != nil && *p.AutoUpdate {
+			if !IsCatalogSource(p.Source) {
+				return Invalid("plugin %d: autoUpdate needs a catalog source (modrinth, hangar, github)", i+1)
+			}
+			if p.Version != "" && p.Version != "latest" {
+				return Invalid("plugin %d: autoUpdate tracks the newest version; clear version %q or turn autoUpdate off", i+1, p.Version)
+			}
 		}
 	}
 	if len(s.Config) > 0 {

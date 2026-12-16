@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -23,7 +24,8 @@ func netConfigError(c *gin.Context, err error) bool {
 	var perr *pufferpanel.Error
 	if errors.As(err, &perr) {
 		switch perr.Code {
-		case network.ErrConfigSetNotFound.Code, network.ErrBlueprintNotFound.Code, network.ErrSecretNotFound.Code:
+		case network.ErrConfigSetNotFound.Code, network.ErrBlueprintNotFound.Code, network.ErrSecretNotFound.Code,
+			network.ErrBlueprintTemplateNotFound.Code:
 			response.HandleError(c, err, http.StatusNotFound)
 			return true
 		}
@@ -487,4 +489,50 @@ func netApplyDeclarative(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, res)
+}
+
+// @Summary Plugin auto-update status
+// @Description Fugu addition. The interval, the blueprints with autoUpdate, and per server the result of the last
+// @Description plugin-autoupdate job (updates, pending updates of running proxies, held major updates).
+// @Success 200 {object} network.AutoUpdateStatus
+// @Router /api/network/autoupdate [get]
+// @Security OAuth2Application[network.view]
+func netAutoUpdateStatus(c *gin.Context) {
+	st, err := network.AutoUpdateStatusOf(NetworkRunner(middleware.GetDatabase(c)), time.Now())
+	if netError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, st)
+}
+
+// @Summary List built-in blueprint templates
+// @Description Fugu addition. Ready-made blueprints with the network secrets they reference.
+// @Success 200 {object} []network.BlueprintTemplate
+// @Router /api/network/blueprint-templates [get]
+// @Security OAuth2Application[network.view]
+func netListBlueprintTemplates(c *gin.Context) {
+	list, err := network.BlueprintTemplates()
+	if netConfigError(c, err) {
+		return
+	}
+	c.JSON(http.StatusOK, list)
+}
+
+// @Summary Create a blueprint from a template
+// @Description Fugu addition. Empty name and display take the template's. Answers the new blueprint.
+// @Success 201 {object} network.BlueprintView
+// @Param id path string true "Template id"
+// @Param body body network.BlueprintFromTemplateRequest false "Name and display"
+// @Router /api/network/blueprint-templates/{id} [post]
+// @Security OAuth2Application[network.edit]
+func netCreateBlueprintFromTemplate(c *gin.Context) {
+	var req network.BlueprintFromTemplateRequest
+	if c.Request.ContentLength != 0 && !bindNetBody(c, &req, 64*1024) {
+		return
+	}
+	v, err := network.CreateBlueprintFromTemplate(netEnv(c).DB, c.Param("id"), req)
+	if netConfigError(c, err) {
+		return
+	}
+	c.JSON(http.StatusCreated, v)
 }

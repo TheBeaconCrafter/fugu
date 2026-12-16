@@ -32,10 +32,13 @@ type Inventory struct {
 	ProxyConfigs map[string]*ProxyConfig `json:"-"`
 	// GroupSpecs holds the stored groups by name.
 	GroupSpecs map[string]GroupSpec `json:"-"`
-	// Servers holds the server records by id.
+	// Servers holds the server records by id (excluded servers included).
 	Servers map[string]*models.Server `json:"-"`
 	// Addresses knows which hosts reach which node (and what proxies use per node), see nodeaddr.go.
 	Addresses *AddressBook `json:"-"`
+	// Excluded holds the ids of the servers excluded from the network screen. They are not detected and appear
+	// nowhere else in the inventory.
+	Excluded map[string]bool `json:"-"`
 }
 
 // Member returns the member with a server id, proxy name, slug or name (see Selector), or nil.
@@ -294,9 +297,14 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 	}
 	tenv := &Env{DB: env.DB, Files: &timeoutFiles{Files: env.Files, u: u}, Servers: &timeoutServers{Servers: env.Servers, u: u}, Now: env.Now, Logf: env.Logf}
 
+	excluded := map[string]bool{}
 	var results []*serverResult
 	for _, s := range servers {
 		row := memberRows[s.Identifier]
+		if row != nil && row.Excluded {
+			excluded[s.Identifier] = true
+			continue
+		}
 		if row == nil && !IsMinecraftType(s.Type) {
 			continue
 		}
@@ -333,7 +341,7 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 
 	inv := &Inventory{Members: []MemberView{}, Proxies: []ProxyView{}, Groups: []GroupView{}, Externals: []ProxyServerEntry{},
 		Warnings: []Warning{}, Detections: map[string]*Detection{}, Guards: map[string]*BeaconLabsGuard{},
-		ProxyConfigs: map[string]*ProxyConfig{}, GroupSpecs: specs, Servers: map[string]*models.Server{}}
+		ProxyConfigs: map[string]*ProxyConfig{}, GroupSpecs: specs, Servers: map[string]*models.Server{}, Excluded: excluded}
 	for _, s := range servers {
 		inv.Servers[s.Identifier] = s
 	}
@@ -406,6 +414,11 @@ func buildInventory(ctx context.Context, env *Env) (*Inventory, error) {
 			e := &pv.Servers[j]
 			e.ServerID = book.Map(ctx, e.Address, NodeIDOf(r.server), r.server.Identifier, targets)
 			entries = append(entries, AddressEntry{ProxyID: pv.ServerID, ProxyNode: NodeIDOf(r.server), Address: e.Address, ServerID: e.ServerID})
+			if excluded[e.ServerID] {
+				// the entry stays in the proxy's list, but the excluded server is not a member
+				e.Excluded = true
+				continue
+			}
 			if e.ServerID == "" {
 				key := e.Name + "|" + e.Address
 				if !externals[key] {
