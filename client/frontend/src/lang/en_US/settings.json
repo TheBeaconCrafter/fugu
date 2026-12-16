@@ -111,6 +111,12 @@
         "Title": "Profiles",
         "Description": "What users can change about their own profile."
       }
+    },
+    "integrations": {
+      "network": {
+        "Title": "Minecraft network",
+        "Description": "The Network screen runs a proxy network across all nodes: inventory, upgrades, config and blueprints. Users also need the network scopes."
+      }
     }
   },
   "fields": {
@@ -135,7 +141,11 @@
     "servers_allowedTypes": "Allowed server types",
     "backups_maxPerServer": "Backups per server",
     "appearance_allowUserAvatars": "Allow profile pictures",
-    "audit_retentionDays": "Keep entries for (days)"
+    "audit_retentionDays": "Keep entries for (days)",
+    "network_enable": "Show the Network screen",
+    "network_portRange": "Ports for new servers",
+    "network_artifactCacheMB": "Jar cache (MB)",
+    "network_jobConcurrency": "Servers worked on at once"
   },
   "hints": {
     "settings_masterUrl": "Used in links in emails and by nodes.",
@@ -153,7 +163,11 @@
     "email_username": "Leave empty when the server needs no login.",
     "email_password": "",
     "email_key": "",
-    "email_domain": "The sending domain set up with the provider."
+    "email_domain": "The sending domain set up with the provider.",
+    "network_enable": "Adds Network to the sidebar. BeaconLabs then opens from there.",
+    "network_portRange": "New network servers get a free port from this range, like 25600-25799.",
+    "network_artifactCacheMB": "Disk space for downloaded server and plugin jars, also the upload limit.",
+    "network_jobConcurrency": "How many servers an upgrade, config or backup job handles at the same time."
   },
   "options": {
     "security_passwordComplexity": {

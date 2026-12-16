@@ -23,11 +23,18 @@ func netEnv(c *gin.Context) *network.Env {
 }
 
 func netInventory(c *gin.Context) (*network.Inventory, bool) {
-	inv, err := network.BuildInventory(c.Request.Context(), netEnv(c))
+	snap, ok := netSnapshot(c)
+	return snap.Inventory, ok
+}
+
+// netSnapshot is the shared, recent inventory (network.CachedInventory): reading every node on each page
+// load made the network pages slow.
+func netSnapshot(c *gin.Context) (network.InventorySnapshot, bool) {
+	snap, err := network.CachedInventory(c.Request.Context(), netEnv(c))
 	if netError(c, err) {
-		return nil, false
+		return snap, false
 	}
-	return inv, true
+	return snap, true
 }
 
 func bindNetJSON(c *gin.Context, v any) bool {
@@ -46,7 +53,7 @@ func bindNetJSON(c *gin.Context, v any) bool {
 // @Router /api/network [get]
 // @Security OAuth2Application[network.view]
 func netOverview(c *gin.Context) {
-	inv, ok := netInventory(c)
+	snap, ok := netSnapshot(c)
 	if !ok {
 		return
 	}
@@ -54,7 +61,11 @@ func netOverview(c *gin.Context) {
 	if netError(c, err) {
 		return
 	}
-	c.JSON(http.StatusOK, overviewOf(inv, jobs))
+	o := overviewOf(snap.Inventory, jobs)
+	builtAt := snap.BuiltAt.UTC()
+	o.DetectedAt = &builtAt
+	o.Refreshing = snap.Refreshing
+	c.JSON(http.StatusOK, o)
 }
 
 func overviewOf(inv *network.Inventory, jobs []network.JobView) network.Overview {
@@ -218,6 +229,7 @@ func netPutMember(c *gin.Context) {
 	if netError(c, err) {
 		return
 	}
+	network.InvalidateInventory()
 	inv, ok := netInventory(c)
 	if !ok {
 		return
@@ -395,6 +407,7 @@ func saveGroup(c *gin.Context, create bool) {
 			return
 		}
 	}
+	network.InvalidateInventory()
 	var row models.NetworkGroup
 	if netError(c, db.Where("name = ?", req.Name).First(&row).Error) {
 		return
@@ -434,6 +447,7 @@ func netDeleteGroup(c *gin.Context) {
 		netError(c, network.ErrGroupNotFound)
 		return
 	}
+	network.InvalidateInventory()
 	c.Status(http.StatusNoContent)
 }
 
