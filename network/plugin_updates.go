@@ -142,6 +142,11 @@ type updateGroupResult struct {
 	res      PluginResolution
 	versions []CatalogPluginVersion
 	err      error
+	// ident is the plugin the group resolves; search is set when it is looked up in the catalogs (an unknown
+	// plugin among the first MaxUpdateSearches), warnings are that search's.
+	ident    PluginIdent
+	search   bool
+	warnings []string
 }
 
 // candidateOf turns a catalog version into its short form.
@@ -229,7 +234,8 @@ func classifyUpdate(it *PluginUpdateInfo, cands []*CatalogPluginVersion) {
 }
 
 // ListPluginUpdates builds the updates list. Catalog lookups are shared by servers with the same plugin,
-// software and Minecraft version (and cached by the catalog for 10 minutes).
+// software and Minecraft version (and cached by the catalog for 10 minutes); the lookups of different plugins
+// run in parallel (CatalogConcurrency).
 func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts PluginUpdatesOptions) (*PluginUpdates, error) {
 	out := &PluginUpdates{CheckedAt: env.now().UTC(), Items: []PluginUpdateInfo{}, Plugins: []PluginUpdateSummary{}, Warnings: []string{}, Unchecked: []UncheckedServer{}}
 	only := map[string]bool{}
@@ -238,9 +244,11 @@ func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts Plugi
 			only[id] = true
 		}
 	}
+	resolver := newPluginResolver(env.DB)
 	groups := map[updateGroupKey]*updateGroupResult{}
+	var groupOrder []*updateGroupResult
 	searches := 0
-	warned := map[string]bool{}
+	// 1. the items and their groups, resolved without the catalogs (mappings, registry, blueprints)
 	for i := range inv.Members {
 		m := &inv.Members[i]
 		if len(only) > 0 && !only[m.ServerID] {
@@ -273,49 +281,57 @@ func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts Plugi
 					continue
 				}
 				key := updateGroupKey{p.ID, m.Software, mc}
-				g := groups[key]
-				if g == nil {
-					g = &updateGroupResult{}
+				if groups[key] == nil {
+					g := &updateGroupResult{ident: PluginIdent{ID: p.ID, Name: p.Name, Software: m.Software, MC: mc}}
+					g.res, g.err = resolver.resolve(g.ident)
+					if opts.Search && searches < MaxUpdateSearches && g.err == nil && needsSearch(g.res) {
+						searches++
+						g.search = true
+					}
 					groups[key] = g
-					ident := PluginIdent{ID: p.ID, Name: p.Name, Software: m.Software, MC: mc}
-					var warnings []string
-					if opts.Search && searches < MaxUpdateSearches {
-						res, err := ResolvePlugin(env.DB, ident)
-						if err == nil && res.By == ResolvedNone && res.Logical == "" {
-							searches++
-							res, _, warnings, err = ResolvePluginWithSearch(ctx, env, ident)
-						}
-						g.res, g.err = res, err
-					} else {
-						g.res, g.err = ResolvePlugin(env.DB, ident)
-					}
-					for _, w := range warnings {
-						if !warned[w] {
-							warned[w] = true
-							out.Warnings = append(out.Warnings, w)
-						}
-					}
-					if g.err == nil && g.res.Source != nil {
-						q := PluginQueryFor(*g.res.Source, m.Software, mc)
-						g.versions, g.err = CatalogFor(env).PluginVersions(ctx, g.res.Source.Source, g.res.Source.ID, q)
-					}
+					groupOrder = append(groupOrder, g)
 				}
-				it := PluginUpdateInfo{ServerID: m.ServerID, Server: m.Name, Software: m.Software, MC: mc, Plugin: p.ID, Name: p.Name,
-					File: p.File, Installed: p.Version, PluginResolution: g.res, installedSHA256: p.SHA256}
-				switch {
-				case g.err != nil:
-					it.Status, it.Message = UpdateError, g.err.Error()
-				case g.res.Source == nil:
-					it.Status = UpdateUnresolved
-					if it.Message == "" {
-						it.Message = "no known source; pick one with POST /api/network/plugins/resolve and remember it"
-					}
-				default:
-					prerelease := g.res.Source.Prerelease
-					classifyUpdate(&it, compatibleReleases(g.versions, mc, prerelease))
-				}
-				out.Items = append(out.Items, it)
+				out.Items = append(out.Items, PluginUpdateInfo{ServerID: m.ServerID, Server: m.Name, Software: m.Software, MC: mc, Plugin: p.ID,
+					Name: p.Name, File: p.File, Installed: p.Version, installedSHA256: p.SHA256})
 			}
+		}
+	}
+	// 2. the catalog searches and version lists, in parallel
+	forEachParallel(len(groupOrder), CatalogConcurrency, func(i int) {
+		g := groupOrder[i]
+		if g.search {
+			_, g.warnings = searchResolve(ctx, env, g.ident, &g.res)
+		}
+		if g.err == nil && g.res.Source != nil {
+			q := PluginQueryFor(*g.res.Source, g.ident.Software, g.ident.MC)
+			g.versions, g.err = CatalogFor(env).PluginVersions(ctx, g.res.Source.Source, g.res.Source.ID, q)
+		}
+	})
+	warned := map[string]bool{}
+	for _, g := range groupOrder {
+		for _, w := range g.warnings {
+			if !warned[w] {
+				warned[w] = true
+				out.Warnings = append(out.Warnings, w)
+			}
+		}
+	}
+	// 3. the status of every item
+	for i := range out.Items {
+		it := &out.Items[i]
+		g := groups[updateGroupKey{it.Plugin, it.Software, it.MC}]
+		it.PluginResolution = g.res
+		switch {
+		case g.err != nil:
+			it.Status, it.Message = UpdateError, g.err.Error()
+		case g.res.Source == nil:
+			it.Status = UpdateUnresolved
+			if it.Message == "" {
+				it.Message = "no known source; pick one with POST /api/network/plugins/resolve and remember it"
+			}
+		default:
+			prerelease := g.res.Source.Prerelease
+			classifyUpdate(it, compatibleReleases(g.versions, it.MC, prerelease))
 		}
 	}
 	if searches >= MaxUpdateSearches && opts.Search {
@@ -413,7 +429,14 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 		}
 	}
 	policy := req.RestartOptions.policy()
-	plan := &Plan{Steps: []PlanStep{}}
+	// 1. the servers and the plugins to look at
+	type planServer struct {
+		m            *MemberView
+		running      bool
+		updateFolder string
+		plugins      []*PluginInfo
+	}
+	var servers []*planServer
 	matched := false
 	for _, id := range ids {
 		m := inv.Member(id)
@@ -421,14 +444,7 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 		if m == nil || d == nil {
 			continue
 		}
-		step := PlanStep{ServerID: id, Name: m.Name, Changes: []Change{}}
-		running := m.Running != nil && *m.Running
-		updateFolder := ""
-		if isBukkitFamily(m.Software) {
-			updateFolder = bukkitUpdateFolder(ctx, env, id)
-		}
-		items := []AutoUpdateItem{}
-		updates := 0
+		ps := &planServer{m: m, running: m.Running != nil && *m.Running}
 		for _, list := range [][]PluginInfo{d.Plugins, d.Mods} {
 			for j := range list {
 				p := &list[j]
@@ -444,50 +460,94 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 					continue
 				}
 				matched = true
-				ident := PluginIdent{ID: p.ID, Name: p.Name, Software: m.Software, MC: m.Version}
-				var res PluginResolution
-				if req.Search {
-					res, _, _, err = ResolvePluginWithSearch(ctx, env, ident)
-				} else {
-					res, err = ResolvePlugin(env.DB, ident)
-				}
-				if err != nil {
-					return nil, err
-				}
-				if res.Source == nil || confidenceRank(res.Confidence) < confidenceRank(ConfidenceMedium) {
-					msg := firstNonEmpty(res.Message, "no remembered or known source")
-					if res.Source != nil {
-						msg = fmt.Sprintf("only a %s-confidence match (%s %s); remember a mapping first", res.Confidence, res.Source.Source, res.Source.ID)
-					}
-					it := AutoUpdateItem{Plugin: p.Name, PluginID: p.ID, Status: AutoUpdateNone, From: p.Version, File: p.File, Message: msg}
-					items = append(items, it)
-					if len(plugins) > 0 {
-						step.Notes = append(step.Notes, fmt.Sprintf("%s: %s", p.Name, msg))
-					}
-					continue
-				}
-				bp := BlueprintPlugin{Source: res.Source.Source, ID: res.Source.ID, Asset: res.Source.Asset, Prerelease: res.Source.Prerelease, Name: p.Name}
-				it := evaluatePluginUpdate(ctx, env, inv, m, bp, updateOptions{running: running, updateFolder: updateFolder, expectID: p.ID,
-					allowMajor: req.AllowMajor, restart: policy != RestartNone})
-				switch it.Status {
-				case AutoUpdateUpdate:
-					updates++
-					if it.Mode == AutoUpdateModeFolder {
-						step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target,
-							Summary: fmt.Sprintf("%s %s → %s (in %s/, applied at the next restart)", it.Plugin, it.From, it.To, it.UpdateFolder)})
-					} else {
-						step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)},
-							Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
-					}
-				case AutoUpdateError, AutoUpdateMismatch:
-					plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s: %s: %s", m.Name, it.Plugin, it.Message))
-					step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
-				case AutoUpdateCurrent:
-				default:
-					step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
-				}
-				items = append(items, it)
+				ps.plugins = append(ps.plugins, p)
 			}
+		}
+		servers = append(servers, ps)
+	}
+	// 2. every plugin is resolved and evaluated at the same time (bounded); the results keep their order
+	type planEval struct {
+		server int
+		p      *PluginInfo
+		res    PluginResolution
+		err    error
+		item   AutoUpdateItem
+	}
+	var evals []*planEval
+	for i, ps := range servers {
+		for _, p := range ps.plugins {
+			evals = append(evals, &planEval{server: i, p: p})
+		}
+	}
+	forEachParallel(len(servers), CatalogConcurrency, func(i int) {
+		if ps := servers[i]; isBukkitFamily(ps.m.Software) {
+			ps.updateFolder = bukkitUpdateFolder(ctx, env, ps.m.ServerID)
+		}
+	})
+	resolver := newPluginResolver(env.DB)
+	forEachParallel(len(evals), CatalogConcurrency, func(k int) {
+		e := evals[k]
+		ps, p := servers[e.server], e.p
+		ident := PluginIdent{ID: p.ID, Name: p.Name, Software: ps.m.Software, MC: ps.m.Version}
+		if req.Search {
+			e.res, _, _, e.err = resolver.resolveWithSearch(ctx, env, ident)
+		} else {
+			e.res, e.err = resolver.resolve(ident)
+		}
+		if e.err != nil || e.res.Source == nil || confidenceRank(e.res.Confidence) < confidenceRank(ConfidenceMedium) {
+			return
+		}
+		bp := BlueprintPlugin{Source: e.res.Source.Source, ID: e.res.Source.ID, Asset: e.res.Source.Asset, Prerelease: e.res.Source.Prerelease, Name: p.Name}
+		e.item = evaluatePluginUpdate(ctx, env, inv, ps.m, bp, updateOptions{running: ps.running, updateFolder: ps.updateFolder, expectID: p.ID,
+			allowMajor: req.AllowMajor, restart: policy != RestartNone})
+	})
+	for _, e := range evals {
+		if e.err != nil {
+			return nil, e.err
+		}
+	}
+	// 3. the steps
+	plan := &Plan{Steps: []PlanStep{}}
+	next := 0
+	for i, ps := range servers {
+		m, id, running := ps.m, ps.m.ServerID, ps.running
+		step := PlanStep{ServerID: id, Name: m.Name, Changes: []Change{}}
+		items := []AutoUpdateItem{}
+		updates := 0
+		for ; next < len(evals) && evals[next].server == i; next++ {
+			e := evals[next]
+			p, res := e.p, e.res
+			if res.Source == nil || confidenceRank(res.Confidence) < confidenceRank(ConfidenceMedium) {
+				msg := firstNonEmpty(res.Message, "no remembered or known source")
+				if res.Source != nil {
+					msg = fmt.Sprintf("only a %s-confidence match (%s %s); remember a mapping first", res.Confidence, res.Source.Source, res.Source.ID)
+				}
+				it := AutoUpdateItem{Plugin: p.Name, PluginID: p.ID, Status: AutoUpdateNone, From: p.Version, File: p.File, Message: msg}
+				items = append(items, it)
+				if len(plugins) > 0 {
+					step.Notes = append(step.Notes, fmt.Sprintf("%s: %s", p.Name, msg))
+				}
+				continue
+			}
+			it := e.item
+			switch it.Status {
+			case AutoUpdateUpdate:
+				updates++
+				if it.Mode == AutoUpdateModeFolder {
+					step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target,
+						Summary: fmt.Sprintf("%s %s → %s (in %s/, applied at the next restart)", it.Plugin, it.From, it.To, it.UpdateFolder)})
+				} else {
+					step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)},
+						Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
+				}
+			case AutoUpdateError, AutoUpdateMismatch:
+				plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s: %s: %s", m.Name, it.Plugin, it.Message))
+				step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
+			case AutoUpdateCurrent:
+			default:
+				step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
+			}
+			items = append(items, it)
 		}
 		if len(items) == 0 {
 			continue

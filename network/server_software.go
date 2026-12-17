@@ -252,15 +252,19 @@ func SoftwareSwitchOptions(ctx context.Context, env *Env, software, version stri
 	if VersionNumber(version) == "" {
 		return out
 	}
-	for _, to := range switchFamily {
-		if !SoftwareSwitchable(software, to) {
-			continue
+	// the builds of the other software are looked up at the same time
+	builds := make([]*CatalogBuild, len(switchFamily))
+	forEachParallel(len(switchFamily), len(switchFamily), func(i int) {
+		if to := switchFamily[i]; SoftwareSwitchable(software, to) {
+			if b, err := CatalogFor(env).ResolveBuild(ctx, to, version, "latest"); err == nil {
+				builds[i] = b
+			}
 		}
-		b, err := CatalogFor(env).ResolveBuild(ctx, to, version, "latest")
-		if err != nil || b == nil {
-			continue
+	})
+	for i, to := range switchFamily {
+		if b := builds[i]; b != nil {
+			out = append(out, SoftwareSwitchOption{Software: to, Name: SoftwareDisplayName(to), Version: b.Version, Build: b.Build, Channel: b.Channel})
 		}
-		out = append(out, SoftwareSwitchOption{Software: to, Name: SoftwareDisplayName(to), Version: b.Version, Build: b.Build, Channel: b.Channel})
 	}
 	return out
 }
@@ -476,12 +480,22 @@ func BuildServerSoftwareView(ctx context.Context, env *Env, serverID string, sea
 		if d != nil {
 			jarSHA = d.JarSHA256
 		}
+		// the switch options do not depend on the update: both are looked up at the same time
+		var switchTo []SoftwareSwitchOption
+		switchDone := make(chan struct{})
+		go func() {
+			defer close(switchDone)
+			if softwareUpdateReason(m.Software) == "" && VersionNumber(m.Version) != "" {
+				switchTo = SoftwareSwitchOptions(ctx, env, m.Software, m.Version)
+			}
+		}()
 		v.Update = SoftwareUpdateForJar(ctx, env, m.Software, m.Version, v.Build, jarSHA)
+		<-switchDone
 		if v.Build == "" {
 			v.Build = v.Update.InstalledBuild
 		}
 		if v.Update.Supported {
-			v.Update.Switch = SoftwareSwitchOptions(ctx, env, m.Software, m.Version)
+			v.Update.Switch = switchTo
 		}
 	}()
 	updates, err := ListPluginUpdates(ctx, env, inv, PluginUpdatesOptions{Servers: []string{serverID}, Search: search})

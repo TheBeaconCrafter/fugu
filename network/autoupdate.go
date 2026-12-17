@@ -237,9 +237,32 @@ func (autoUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessage)
 	if len(targets) == 0 {
 		return nil, Invalid("no server spun up from a blueprint with autoUpdate matches")
 	}
+	// every tracked plugin of every server is looked up at the same time (bounded): one catalog round trip per
+	// plugin made the plan as slow as all of them in a row
+	folders := make([]string, len(targets))
+	items := make([][]AutoUpdateItem, len(targets))
+	type evaluation struct{ target, plugin int }
+	var evals []evaluation
+	for i, t := range targets {
+		items[i] = make([]AutoUpdateItem, len(t.plugins))
+		for j := range t.plugins {
+			evals = append(evals, evaluation{i, j})
+		}
+	}
+	forEachParallel(len(targets), CatalogConcurrency, func(i int) {
+		if m := targets[i].member; isBukkitFamily(m.Software) {
+			folders[i] = bukkitUpdateFolder(ctx, env, m.ServerID)
+		}
+	})
+	forEachParallel(len(evals), CatalogConcurrency, func(k int) {
+		e := evals[k]
+		t := targets[e.target]
+		running := t.member.Running != nil && *t.member.Running
+		items[e.target][e.plugin] = evaluateAutoUpdate(ctx, env, inv, t.member, t.plugins[e.plugin], running, folders[e.target])
+	})
 	plan := &Plan{Steps: []PlanStep{}}
-	for _, t := range targets {
-		plan.Steps = append(plan.Steps, planAutoUpdate(ctx, env, inv, t, plan))
+	for i, t := range targets {
+		plan.Steps = append(plan.Steps, planAutoUpdate(t, items[i], plan))
 	}
 	return plan, nil
 }
@@ -302,18 +325,12 @@ func majorOf(v string) (int, bool) {
 	return pv.Segments()[0], true
 }
 
-func planAutoUpdate(ctx context.Context, env *Env, inv *Inventory, t autoUpdateTarget, plan *Plan) PlanStep {
+// planAutoUpdate is the step of one server from the evaluated items of its tracked plugins (in their order).
+func planAutoUpdate(t autoUpdateTarget, items []AutoUpdateItem, plan *Plan) PlanStep {
 	m := t.member
 	step := PlanStep{ServerID: m.ServerID, Name: m.Name, Changes: []Change{}}
-	running := m.Running != nil && *m.Running
-	updateFolder := ""
-	if isBukkitFamily(m.Software) {
-		updateFolder = bukkitUpdateFolder(ctx, env, m.ServerID)
-	}
-	items := make([]AutoUpdateItem, 0, len(t.plugins))
 	updates := 0
-	for _, p := range t.plugins {
-		it := evaluateAutoUpdate(ctx, env, inv, m, p, running, updateFolder)
+	for _, it := range items {
 		switch it.Status {
 		case AutoUpdateUpdate:
 			updates++
@@ -331,7 +348,6 @@ func planAutoUpdate(ctx context.Context, env *Env, inv *Inventory, t autoUpdateT
 		default:
 			step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
 		}
-		items = append(items, it)
 	}
 	step.Data = map[string]any{"blueprint": t.blueprint.Name, "items": items}
 	if updates == 0 {
