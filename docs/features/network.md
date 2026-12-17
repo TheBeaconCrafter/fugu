@@ -1238,8 +1238,7 @@ GitHub `NEZNAMY/TAB-Bridge`), `server.properties` with `online-mode=false`,
 distance 10, `config/paper-global.yml` `proxies.velocity` enabled with
 `online-mode: true` and `secret: {{ secret "velocity-forwarding-secret" }}`,
 `spigot.yml` `settings.bungeecord: false` and `bukkit.yml`
-`settings.update-folder: update` (so auto-updates can be staged while the
-server runs). Set the secret to the proxy's `forwarding.secret` content with
+`settings.update-folder: update`. Set the secret to the proxy's `forwarding.secret` content with
 `PUT /api/network/secrets/velocity-forwarding-secret` before spinning up.
 
 Its inputs: `paperVersion` (version, default `latest`), `difficulty`
@@ -1301,7 +1300,7 @@ server; `step.data` is `{ blueprint, items: AutoUpdateItem[] }`:
 ```json
 { "plugin": "LuckPerms", "source": "modrinth", "id": "luckperms", "pluginId": "luckperms",
   "status": "update", "from": "5.4.100", "to": "5.4.145", "mode": "update-folder",
-  "file": "plugins/LuckPerms-5.4.100.jar", "target": "plugins/update/LuckPerms-5.4.100.jar",
+  "file": "plugins/LuckPerms-5.4.100.jar", "target": "plugins/LuckPerms-5.4.145.jar",
   "updateFolder": "plugins/update", "artifact": "<sha256>", "message": "6.0.0 is a major update; update with plugin-upgrade" }
 ```
 
@@ -1309,8 +1308,8 @@ server; `step.data` is `{ blueprint, items: AutoUpdateItem[] }`:
 
 | status | meaning |
 | --- | --- |
-| `update` | the job applies it (`mode` `update-folder` or `replace`) |
-| `staged` | the same jar is already in the update folder; applied at the next restart |
+| `update` | the job applies it (`mode` `update-folder` for a running Paper/Bukkit server, applied at its next restart, or `replace`) |
+| `staged` | no longer produced (older Fugu versions staged jars in the update folder); kept for compatibility |
 | `pending` | newer release, but the server runs and has no update folder (proxies, mod loaders); applied by a run while it is stopped |
 | `held` | the only newer release is a new major version, or the versions cannot be compared; update by hand with `plugin-upgrade` |
 | `current` | up to date |
@@ -1330,19 +1329,20 @@ downgrade.
 
 How it is applied (the server is never started, stopped or restarted):
 
-- Paper, Purpur, Folia, Spigot with the jar directly in `plugins/`: while
-  running, the new jar is written to the update folder under the installed
-  jar's file name (`plugins/<bukkit.yml settings.update-folder, default
-  update>/<file>`), which the server swaps in on its next start. A copy of
-  the current jar goes to `.fugu/previous/<time>/`. While stopped, the jar is
-  replaced (`plugins/<Name>-<version>.jar`, the old one moved to
-  `.fugu/previous/<time>/`).
+- Paper, Purpur, Folia, Spigot with the jar directly in `plugins/`: the jar
+  is replaced (`plugins/<Name>-<version>.jar`, the old one moved to
+  `.fugu/previous/<time>/`), also while the server runs: it keeps the old
+  jar open and loads the new one on its next start (mode `update-folder`).
+  The update folder is not used, because Bukkit only applies a staged jar
+  under the installed jar's file name, which kept the old version in the
+  name. A jar an older Fugu staged there under the installed name is moved
+  to `.fugu/previous/<time>/` too.
 - Velocity, BungeeCord, Waterfall and mod loaders: only while stopped
   (replace); while running the item is `pending`. If a server started between
-  plan and run, Paper falls back to the update folder and the others are left
-  pending (logged).
-- Rollback (`POST /jobs/:id/rollback`) deletes the staged jar and restores
-  the previous jar, also after a restart already applied the update.
+  plan and run, Paper is still updated (applied at its next restart) and the
+  others are left pending (logged).
+- Rollback (`POST /jobs/:id/rollback`) deletes the new jar and restores the
+  previous one.
 
 **Ticker.** Every `panel.network.pluginAutoUpdateHours` (counted from the
 last `plugin-autoupdate` job or the last check of this panel process) the

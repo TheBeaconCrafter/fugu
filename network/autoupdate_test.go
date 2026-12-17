@@ -169,13 +169,13 @@ func TestAutoUpdatePlan(t *testing.T) {
 		return items[0]
 	}
 
-	// running Paper: newest 5.x release for 1.21.4 (not the beta, not the 1.21.5-only build, not 6.0.0) into the update folder
+	// running Paper: newest 5.x release for 1.21.4 (not the beta, not the 1.21.5-only build, not 6.0.0), under its own name
 	it := one("paper001")
 	assert.Equal(t, network.AutoUpdateUpdate, it.Status)
 	assert.Equal(t, network.AutoUpdateModeFolder, it.Mode)
 	assert.Equal(t, "5.4.100", it.From)
 	assert.Equal(t, "5.4.145", it.To)
-	assert.Equal(t, "plugins/updates/LuckPerms-5.4.100.jar", it.Target, "same file name, bukkit.yml update folder")
+	assert.Equal(t, "plugins/LuckPerms-5.4.145.jar", it.Target, "the new version in the file name, not the update folder")
 	assert.Contains(t, it.Message, "6.0.0 is a major update")
 	assert.False(t, planStep(p, "paper001").Skip)
 	assert.Contains(t, planStep(p, "paper001").Changes[0].Summary, "applied at the next restart")
@@ -233,15 +233,17 @@ func TestAutoUpdateRunAndRollback(t *testing.T) {
 	assert.Contains(t, v.Summary, "automatic plugin update: 3 update(s)")
 	assert.Equal(t, network.StatusSuccess, v.Status, "%+v", v.Steps)
 
-	// running Paper: staged in the update folder, the server keeps running with the old jar
-	staged, ok := f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
+	// running Paper: the new jar under its new name, the old one moved away; applied at the next restart
+	updated, ok := f.Files.Get("paper001", "plugins/LuckPerms-5.4.145.jar")
 	require.True(t, ok)
-	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.145")), staged)
-	old, ok := f.Files.Get("paper001", "plugins/LuckPerms-5.4.100.jar")
-	require.True(t, ok)
-	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.100")), old)
+	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.145")), updated)
+	_, ok = f.Files.Get("paper001", "plugins/LuckPerms-5.4.100.jar")
+	assert.False(t, ok, "the old jar is not left next to the new one")
+	_, ok = f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
+	assert.False(t, ok, "nothing is staged under the old name")
 	assert.NotContains(t, f.Servers.PowerLog, "paper001:stop", "never stopped")
-	assert.Len(t, backupsOf(f.Env, "paper001", "plugins/LuckPerms-5.4.100.jar"), 1, "a copy of the current jar for rollback")
+	assert.Len(t, backupsOf(f.Env, "paper001", "plugins/LuckPerms-5.4.100.jar"), 1, "the current jar is kept for rollback")
+	assert.Contains(t, stepFor(v, "paper001").Log, "applied at the next restart")
 
 	// stopped Paper: replaced
 	_, ok = f.Files.Get("paper002", "plugins/LuckPerms-5.4.100.jar")
@@ -255,10 +257,10 @@ func TestAutoUpdateRunAndRollback(t *testing.T) {
 	assert.True(t, ok)
 	assert.Empty(t, f.Servers.PowerLog, "auto-update never changes the power state")
 
-	// the next check sees the staged jar and the replaced ones
+	// the next check sees the replaced jars
 	network.InvalidateDetection()
 	p := plan(t, f.Env, network.ActionPluginAutoUpdate, map[string]any{})
-	assert.Equal(t, network.AutoUpdateStaged, itemsOf(t, planStep(p, "paper001"))[0].Status)
+	assert.Equal(t, network.AutoUpdateHeld, itemsOf(t, planStep(p, "paper001"))[0].Status, "on the newest 5.x")
 	assert.Equal(t, network.AutoUpdateHeld, itemsOf(t, planStep(p, "paper002"))[0].Status, "on the newest 5.x; 6.0.0 is reported")
 	assert.True(t, planStep(p, "paper002").Skip)
 	assert.Equal(t, network.AutoUpdateCurrent, itemsOf(t, planStep(p, "velo0002"))[0].Status)
@@ -284,9 +286,9 @@ func TestAutoUpdateRunAndRollback(t *testing.T) {
 	// rollback restores the previous jars
 	_, err = f.runner.Rollback(ctx, job, nil)
 	require.NoError(t, err)
-	_, ok = f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
-	assert.False(t, ok, "the staged jar is removed")
-	old, _ = f.Files.Get("paper001", "plugins/LuckPerms-5.4.100.jar")
+	_, ok = f.Files.Get("paper001", "plugins/LuckPerms-5.4.145.jar")
+	assert.False(t, ok, "the new jar is removed")
+	old, _ := f.Files.Get("paper001", "plugins/LuckPerms-5.4.100.jar")
 	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.100")), old)
 	_, ok = f.Files.Get("paper002", "plugins/LuckPerms-5.4.100.jar")
 	assert.True(t, ok)
@@ -294,22 +296,50 @@ func TestAutoUpdateRunAndRollback(t *testing.T) {
 	assert.False(t, ok)
 }
 
-func TestAutoUpdateRollbackAfterRestartApplied(t *testing.T) {
+func TestAutoUpdateClearsJarStagedByOlderFugu(t *testing.T) {
 	f := newAutoUpdateFixture(t)
 	ctx := context.Background()
+	// an older Fugu staged a jar under the installed name; once that jar is renamed Bukkit would never apply it
+	f.Files.Put("paper001", "plugins/updates/LuckPerms-5.4.100.jar", string(networktest.BukkitPlugin("LuckPerms", "5.4.120")))
 	raw := json.RawMessage(`{"selector":{"servers":["paper001"]}}`)
 	job, err := f.runner.Start(ctx, network.ActionPluginAutoUpdate, raw, "", 1, "")
 	require.NoError(t, err)
 	f.runner.Wait()
-	// the server restarts and Paper applies the update folder
-	staged, _ := f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
-	require.NoError(t, f.Files.Delete(ctx, "paper001", "plugins/updates/LuckPerms-5.4.100.jar"))
-	f.Files.Put("paper001", "plugins/LuckPerms-5.4.100.jar", staged)
+	_, ok := f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
+	assert.False(t, ok, "the stale staged jar is moved away")
+	_, ok = f.Files.Get("paper001", "plugins/LuckPerms-5.4.145.jar")
+	assert.True(t, ok)
 
 	_, err = f.runner.Rollback(ctx, job.ID, nil)
 	require.NoError(t, err)
+	staged, ok := f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
+	assert.True(t, ok, "rollback puts the staged jar back")
+	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.120")), staged)
 	old, _ := f.Files.Get("paper001", "plugins/LuckPerms-5.4.100.jar")
-	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.100")), old, "the copy taken before the update comes back")
+	assert.Equal(t, string(networktest.BukkitPlugin("LuckPerms", "5.4.100")), old)
+}
+
+func TestAutoUpdatePlanFromOlderFugu(t *testing.T) {
+	f := newAutoUpdateFixture(t)
+	ctx := context.Background()
+	raw := json.RawMessage(`{"selector":{"servers":["paper001"]}}`)
+	p, err := network.PlanFor(ctx, f.Env.Env, network.ActionPluginAutoUpdate, raw)
+	require.NoError(t, err)
+	// a plan saved before the update folder was dropped still targets it
+	items := itemsOf(t, planStep(p, "paper001"))
+	items[0].Target = "plugins/updates/LuckPerms-5.4.100.jar"
+	for i := range p.Steps {
+		if p.Steps[i].ServerID == "paper001" {
+			p.Steps[i].Data["items"] = items
+		}
+	}
+	_, err = f.runner.StartPlan(p, raw, 0, "")
+	require.NoError(t, err)
+	f.runner.Wait()
+	_, ok := f.Files.Get("paper001", "plugins/updates/LuckPerms-5.4.100.jar")
+	assert.False(t, ok, "never written into the update folder")
+	_, ok = f.Files.Get("paper001", "plugins/LuckPerms-5.4.145.jar")
+	assert.True(t, ok, "written next to the installed jar under the new name")
 }
 
 func TestAutoUpdateServerStartedAfterPlan(t *testing.T) {
@@ -325,8 +355,10 @@ func TestAutoUpdateServerStartedAfterPlan(t *testing.T) {
 	f.runner.Wait()
 	v, _ := f.runner.View(job.ID, true)
 	assert.Equal(t, network.StatusSuccess, v.Status)
-	_, ok := f.Files.Get("paper002", "plugins/update/LuckPerms-5.4.100.jar")
-	assert.True(t, ok, "Paper falls back to the update folder")
+	_, ok := f.Files.Get("paper002", "plugins/LuckPerms-5.4.145.jar")
+	assert.True(t, ok, "Paper is still updated, applied at the next restart")
+	_, ok = f.Files.Get("paper002", "plugins/update/LuckPerms-5.4.100.jar")
+	assert.False(t, ok, "not staged under the old name")
 	_, ok = f.Files.Get("velo0002", "plugins/LuckPerms-Velocity-5.4.100.jar")
 	assert.True(t, ok, "the proxy is left alone")
 	assert.Contains(t, stepFor(v, "velo0002").Log, "stays pending")

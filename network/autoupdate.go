@@ -26,9 +26,11 @@ import (
 //     server's Minecraft version are skipped.
 //   - Updates never cross a major version (first version number) and never downgrade: the newest release of the
 //     installed major version is used, and a newer major is only reported ("held" when it is the only newer one).
-//   - Running Paper/Bukkit servers get the new jar in the update folder (bukkit.yml settings.update-folder,
-//     default plugins/update/) under the installed jar's file name, so the server applies it on its next
-//     restart; it is never stopped. Stopped servers get the jar replaced right away.
+//   - Running Paper/Bukkit servers get the new jar under its own file name in plugins/ and the installed jar
+//     moved to the rollback folder; the running server keeps the old jar open (Linux), so the update applies
+//     at its next restart and the server is never stopped. The update folder is not used: Bukkit only applies
+//     a staged jar under the installed jar's name, which left the old version in the file name. Stopped
+//     servers get the jar replaced right away.
 //   - Proxies and mod loaders have no update folder: they are only updated while stopped, otherwise the update
 //     stays "pending".
 //   - Plugins the server no longer has are not installed again.
@@ -47,7 +49,8 @@ const (
 	AutoUpdateUpdate = "update"
 	// AutoUpdatePending waits until the server is stopped (no update folder on proxies and mod loaders).
 	AutoUpdatePending = "pending"
-	// AutoUpdateStaged is already in the update folder and applied at the server's next restart.
+	// AutoUpdateStaged is already in the update folder and applied at the server's next restart. Fugu no
+	// longer stages jars there; the status stays for API compatibility.
 	AutoUpdateStaged = "staged"
 	// AutoUpdateHeld is a newer release across a major version (or versions that cannot be compared).
 	AutoUpdateHeld = "held"
@@ -66,7 +69,8 @@ const (
 
 // Modes of an update.
 const (
-	// AutoUpdateModeFolder writes the jar into the update folder (applied at the next restart).
+	// AutoUpdateModeFolder replaces the jar of a running Paper/Bukkit server (applied at the next restart).
+	// The name stays for API compatibility; the update folder itself is no longer written.
 	AutoUpdateModeFolder = "update-folder"
 	// AutoUpdateModeReplace replaces the jar of a stopped server.
 	AutoUpdateModeReplace = "replace"
@@ -334,13 +338,12 @@ func planAutoUpdate(t autoUpdateTarget, items []AutoUpdateItem, plan *Plan) Plan
 		switch it.Status {
 		case AutoUpdateUpdate:
 			updates++
+			summary := fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)
 			if it.Mode == AutoUpdateModeFolder {
-				step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target,
-					Summary: fmt.Sprintf("%s %s → %s (in %s/, applied at the next restart)", it.Plugin, it.From, it.To, path.Dir(it.Target))})
-			} else {
-				step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)},
-					Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
+				summary += " (applied at the next restart)"
 			}
+			step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: summary},
+				Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
 		case AutoUpdateError:
 			plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s: %s: %s", m.Name, it.Plugin, it.Message))
 			step.Notes = append(step.Notes, fmt.Sprintf("%s: %s", it.Plugin, it.Message))
@@ -522,11 +525,7 @@ func evaluatePluginUpdate(ctx context.Context, env *Env, inv *Inventory, m *Memb
 	case running && o.restart:
 		it.Mode, it.Target = AutoUpdateModeReplace, path.Join(dir, safeJarName(target.Name, target.Version))
 	case running && it.UpdateFolder != "":
-		it.Mode, it.Target = AutoUpdateModeFolder, path.Join(it.UpdateFolder, path.Base(installed.File))
-		if st, err := env.Files.Stat(ctx, m.ServerID, it.Target); err == nil && st.Size == a.Size {
-			it.Status, it.Message = AutoUpdateStaged, fmt.Sprintf("already in %s/, applied at the next restart", it.UpdateFolder)
-			return it
-		}
+		it.Mode, it.Target = AutoUpdateModeFolder, path.Join(dir, safeJarName(target.Name, target.Version))
 	case running:
 		it.Status, it.Message = AutoUpdatePending, fmt.Sprintf("the server is running and %s has no update folder; updated once it is stopped", m.Software)
 		return it
@@ -548,16 +547,6 @@ func autoUpdateItems(step PlanStep) []AutoUpdateItem {
 	var items []AutoUpdateItem
 	_ = json.Unmarshal(raw, &items)
 	return items
-}
-
-// copyServerFile copies a file within a server.
-func copyServerFile(ctx context.Context, env *Env, serverID, from, to string) error {
-	r, size, err := env.Files.Open(ctx, serverID, from)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	return env.Files.WriteFile(ctx, serverID, to, r, size)
 }
 
 func (autoUpdateAction) RunStep(ctx context.Context, env *Env, run *StepRun) (json.RawMessage, error) {
@@ -617,48 +606,43 @@ func applyUpdateItems(ctx context.Context, env *Env, run *StepRun, id string, it
 				run.Logf("%s: the server started since the plan; the update stays pending", it.Plugin)
 				continue
 			}
-			mode, target = AutoUpdateModeFolder, path.Join(it.UpdateFolder, path.Base(it.File))
+			mode = AutoUpdateModeFolder
 		}
-		switch mode {
-		case AutoUpdateModeFolder:
-			// keep a copy of the current jar: the server swaps it on restart, and a rollback restores it
-			keep := backupPath(stamp, it.File)
-			if err := copyServerFile(ctx, env, id, it.File, keep); err != nil {
-				fail("copying %s to %s: %v", it.File, keep, err)
-				continue
-			}
-			if _, err := env.Files.Stat(ctx, id, target); err == nil {
-				prev := backupPath(stamp, target)
-				if err := env.Files.Move(ctx, id, target, prev); err != nil {
-					fail("moving the staged %s away: %v", target, err)
+		if dir := path.Dir(it.File); path.Dir(target) != dir {
+			// a plan made before the update folder was dropped: write next to the installed jar instead
+			target = path.Join(dir, safeJarName(it.Plugin, it.To))
+		}
+		if mode == AutoUpdateModeFolder && it.UpdateFolder != "" {
+			// a jar an older Fugu staged under the installed name would be orphaned once that jar is moved
+			staged := path.Join(it.UpdateFolder, path.Base(it.File))
+			if _, err := env.Files.Stat(ctx, id, staged); err == nil {
+				prev := backupPath(stamp, staged)
+				if err := env.Files.Move(ctx, id, staged, prev); err != nil {
+					fail("moving the staged %s away: %v", staged, err)
 					continue
 				}
-				undo.Moves = append(undo.Moves, fileMove{From: prev, To: target})
+				undo.Moves = append(undo.Moves, fileMove{From: prev, To: staged})
 			}
-			if err := copyArtifact(ctx, env, store, it.Artifact, id, target); err != nil {
-				fail("writing %s: %v", target, err)
-				continue
-			}
-			undo.Moves = append(undo.Moves, fileMove{From: keep, To: it.File})
-			undo.Created = append(undo.Created, target)
-			run.Logf("%s %s → %s: wrote %s (applied at the next restart)", it.Plugin, it.From, it.To, target)
-		default:
-			backup := backupPath(stamp, it.File)
-			if err := env.Files.Move(ctx, id, it.File, backup); err != nil {
-				fail("moving %s to %s: %v", it.File, backup, err)
-				continue
-			}
-			if err := copyArtifact(ctx, env, store, it.Artifact, id, target); err != nil {
-				if merr := env.Files.Move(ctx, id, backup, it.File); merr != nil {
-					run.Logf("restoring %s failed: %v", it.File, merr)
-				}
-				fail("writing %s: %v", target, err)
-				continue
-			}
-			undo.Moves = append(undo.Moves, fileMove{From: backup, To: it.File})
-			undo.Created = append(undo.Created, target)
-			run.Logf("%s %s → %s: replaced %s with %s (previous jar in %s)", it.Plugin, it.From, it.To, it.File, target, backup)
 		}
+		backup := backupPath(stamp, it.File)
+		if err := env.Files.Move(ctx, id, it.File, backup); err != nil {
+			fail("moving %s to %s: %v", it.File, backup, err)
+			continue
+		}
+		if err := copyArtifact(ctx, env, store, it.Artifact, id, target); err != nil {
+			if merr := env.Files.Move(ctx, id, backup, it.File); merr != nil {
+				run.Logf("restoring %s failed: %v", it.File, merr)
+			}
+			fail("writing %s: %v", target, err)
+			continue
+		}
+		undo.Moves = append(undo.Moves, fileMove{From: backup, To: it.File})
+		undo.Created = append(undo.Created, target)
+		when := ""
+		if mode == AutoUpdateModeFolder {
+			when = ", applied at the next restart"
+		}
+		run.Logf("%s %s → %s: replaced %s with %s (previous jar in %s%s)", it.Plugin, it.From, it.To, it.File, target, backup, when)
 		updated++
 	}
 	if updated > 0 {

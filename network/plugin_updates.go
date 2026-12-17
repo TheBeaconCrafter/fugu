@@ -533,13 +533,12 @@ func (pluginUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessag
 			switch it.Status {
 			case AutoUpdateUpdate:
 				updates++
+				summary := fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)
 				if it.Mode == AutoUpdateModeFolder {
-					step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target,
-						Summary: fmt.Sprintf("%s %s → %s (in %s/, applied at the next restart)", it.Plugin, it.From, it.To, it.UpdateFolder)})
-				} else {
-					step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: fmt.Sprintf("%s %s → %s", it.Plugin, it.From, it.To)},
-						Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
+					summary += " (applied at the next restart)"
 				}
+				step.Changes = append(step.Changes, Change{Kind: "plugin", Path: it.Target, Summary: summary},
+					Change{Kind: "file", Path: it.File, Summary: "the current jar is moved to " + PreviousFolder + "/<time>/" + it.File})
 			case AutoUpdateError, AutoUpdateMismatch:
 				plan.Warnings = append(plan.Warnings, fmt.Sprintf("%s: %s: %s", m.Name, it.Plugin, it.Message))
 				step.Notes = append(step.Notes, fmt.Sprintf("%s (%s): %s", it.Plugin, it.Status, it.Message))
