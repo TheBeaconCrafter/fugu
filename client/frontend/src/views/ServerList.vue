@@ -50,7 +50,7 @@ function temporary(server) {
   }
   const title = [t('servers.TemporaryTitle')]
   if (b.expiresAt) title.push(formatDateTime(b.expiresAt, locale.value))
-  if (b.emptyMinutes && b.key !== 'servers.TemporaryWhenEmpty') title.push(t('servers.TemporaryWhenEmpty', params))
+  if (b.emptyMinutes && b.key !== 'servers.TemporaryWhenEmpty') title.push(t('servers.TemporaryOrEmpty', params))
   return { text: t(b.key, params), title: title.join(' · '), soon: b.soon }
 }
 let loadingPage = false

@@ -201,6 +201,7 @@
   },
   "TemporaryEnds": "Temporary · ends {when}",
   "TemporaryWhenEmpty": "Temporary · ends when empty for {time}",
+  "TemporaryOrEmpty": "or sooner when empty for {time}",
   "TemporaryPaused": "Temporary · teardown paused",
   "TemporaryTitle": "Torn down by the Minecraft network screen"
 }
