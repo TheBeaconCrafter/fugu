@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bigVersion, canReview, compactNumber, defaultRestart, installRequest, isMods, planItems, samePlan, softwareErrorKey, updateReason, isProxy, jobError, jobProgress, jobState, jobTitle, nextVersion, pluginState,
-  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, sortPlugins, switchOptions,
+  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, shortVersion, sortPlugins, switchOptions,
   updatablePlugins, updateLabel, versionLabel, withChoices
 } from './serverSoftware'
 
@@ -209,5 +209,14 @@ describe('switchOptions', () => {
   })
   it('names ASP', () => {
     expect(softwareName('asp')).toBe('ASP')
+  })
+})
+
+describe('shortVersion', () => {
+  it('shortens commit hashes only', () => {
+    expect(shortVersion('fbf3b28a711c8f67cbec1b5afd6f304eed563d7e')).toBe('fbf3b28a')
+    expect(shortVersion('5.4.145')).toBe('5.4.145')
+    expect(shortVersion('202612170930')).toBe('202612170930')
+    expect(shortVersion(undefined)).toBe(undefined)
   })
 })

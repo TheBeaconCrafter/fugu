@@ -33,6 +33,11 @@ export function versionLabel(version, build) {
   return build ? `${version} · build ${build}` : version
 }
 
+// A version that is a commit hash (the ASP plugin) is shortened to 8 characters.
+export function shortVersion(v) {
+  return typeof v === 'string' && /^[0-9a-f]{12,40}$/i.test(v) && /[a-f]/i.test(v) ? v.slice(0, 8) : v
+}
+
 // "Paper 1.21.4 · build 123"
 export function softwareLabel(view) {
   if (!view) return ''

@@ -12,7 +12,7 @@ import { formatDateTime, formatRelativeTime } from '@/utils/format'
 import {
   bigVersion, canReview, defaultRestart, installRequest, isJobRunning, isMods, jobError, jobProgress, jobState, jobTitle,
   nextVersion, pluginState, pluginsRequest, removeRequest, reviewJob, softwareErrorKey, softwareName, softwareRequest,
-  sortPlugins, switchOptions, updateLabel, updateReason, versionLabel
+  shortVersion, sortPlugins, switchOptions, updateLabel, updateReason, versionLabel
 } from '@/utils/serverSoftware'
 
 const { t, locale } = useI18n()
@@ -234,13 +234,13 @@ function toggleVersions() {
 function pluginSub(p) {
   switch (pluginState(p)) {
     case 'update':
-      return t('software.confirm.From', { from: p.version || '?', to: nextVersion(p) })
+      return t('software.confirm.From', { from: shortVersion(p.version) || '?', to: nextVersion(p) })
     case 'unknown':
-      return [p.version, t('software.plugins.Unknown')].filter(Boolean).join(' · ')
+      return [shortVersion(p.version), t('software.plugins.Unknown')].filter(Boolean).join(' · ')
     case 'error':
       return t('software.plugins.Broken')
     default:
-      return p.version
+      return shortVersion(p.version)
   }
 }
 
@@ -407,7 +407,7 @@ onUnmounted(() => {
               <div class="item-text">
                 <span class="item-title truncate" v-text="p.name" />
                 <span class="item-sub text-subtle software-plugin-version">
-                  <template v-if="pluginState(p) === 'update'">{{ p.version || '?' }} <span class="software-arrow" aria-hidden="true">→</span><span class="sr-only">to</span> <span class="software-plugin-new">{{ nextVersion(p) }}</span></template>
+                  <template v-if="pluginState(p) === 'update'">{{ shortVersion(p.version) || '?' }} <span class="software-arrow" aria-hidden="true">→</span><span class="sr-only">to</span> <span class="software-plugin-new">{{ nextVersion(p) }}</span></template>
                   <template v-else>{{ pluginSub(p) }}</template>
                 </span>
                 <span v-if="pluginState(p) === 'held'" class="software-plugin-held" v-text="t('software.plugins.Held', { version: bigVersion(p) })" />
