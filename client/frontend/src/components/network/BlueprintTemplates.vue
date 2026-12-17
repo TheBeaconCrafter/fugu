@@ -2,7 +2,7 @@
 // "New from template": built-in blueprint templates (GET/POST /blueprint-templates)
 import { computed, inject, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { missingSecrets } from '@/utils/networkAutoUpdate'
+import { missingSecrets, pluginAutoUpdate } from '@/utils/networkAutoUpdate'
 import { inputDefault } from '@/utils/networkBlueprintInputs'
 import { sourceLabel } from '@/utils/networkPluginUpdates'
 import Btn from '@/components/ui/Btn.vue'
@@ -135,7 +135,7 @@ const create = () =>
             <li v-for="(p, n) in pluginsOf(chosen)" :key="n">
               <span class="nw-ellipsis">{{ pluginName(p) }}</span>
               <span class="nw-meta nw-ellipsis" :title="p.asset">{{ pluginText(p) }}<template v-if="p.asset"> · {{ p.asset }}</template></span>
-              <span v-if="p.autoUpdate" class="nw-badge ok">{{ l('autoUpdateShort') }}</span>
+              <span v-if="chosen.spec?.autoUpdate?.enabled && pluginAutoUpdate(chosen.spec, p).tracked" class="nw-badge ok">{{ l('autoUpdateShort') }}</span>
               <span v-else />
             </li>
           </ul>
