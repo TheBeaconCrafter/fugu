@@ -412,6 +412,8 @@ type catalogHTTP struct {
 	cache  map[string]cachedBody
 	// limited is the time until which a host is rate limited.
 	limited map[string]time.Time
+	// flights are the upstream requests running now, by URL.
+	flights map[string]*catalogFlight
 	now     func() time.Time
 }
 
@@ -427,7 +429,11 @@ const maxCatalogBody = 16 << 20
 var ErrCatalogRateLimited = pufferpanel.CreateError("the download source rate limits requests", "ErrNetworkCatalogRateLimited")
 
 func newCatalogHTTP() *catalogHTTP {
-	return &catalogHTTP{client: &http.Client{Timeout: 20 * time.Second}, ttl: 10 * time.Minute, cache: map[string]cachedBody{},
+	// lookups run in parallel (CatalogConcurrency): keep enough idle connections per host that they are reused
+	// instead of a new TLS handshake for every request
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = 16
+	return &catalogHTTP{client: &http.Client{Timeout: 20 * time.Second, Transport: transport}, ttl: 10 * time.Minute, cache: map[string]cachedBody{},
 		limited: map[string]time.Time{}, now: time.Now}
 }
 
@@ -443,10 +449,66 @@ func (h *catalogHTTP) decode(data []byte, out any) error {
 }
 
 // getWith is get with extra request headers (such as Authorization); they are not part of the cache key.
+// Concurrent requests for the same URL share one upstream request.
 func (h *catalogHTTP) getWith(ctx context.Context, rawURL string, headers map[string]string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	data, err := h.fetchShared(ctx, rawURL, headers)
 	if err != nil {
 		return err
+	}
+	return h.decode(data, out)
+}
+
+// catalogFlight is an upstream request other callers of the same URL wait for.
+type catalogFlight struct {
+	done chan struct{}
+	data []byte
+	err  error
+	// canceled is set when the request ended because its caller's context did: waiters with a live context
+	// ask again instead of taking that error.
+	canceled bool
+}
+
+func (h *catalogHTTP) fetchShared(ctx context.Context, rawURL string, headers map[string]string) ([]byte, error) {
+	for {
+		h.mu.Lock()
+		if c, ok := h.cache[rawURL]; ok && h.now().Sub(c.at) <= h.ttl {
+			h.mu.Unlock()
+			return c.data, nil
+		}
+		if f, ok := h.flights[rawURL]; ok {
+			h.mu.Unlock()
+			select {
+			case <-f.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			if f.canceled && ctx.Err() == nil {
+				continue
+			}
+			return f.data, f.err
+		}
+		f := &catalogFlight{done: make(chan struct{})}
+		if h.flights == nil {
+			h.flights = map[string]*catalogFlight{}
+		}
+		h.flights[rawURL] = f
+		h.mu.Unlock()
+
+		f.data, f.err = h.fetch(ctx, rawURL, headers)
+		f.canceled = f.err != nil && ctx.Err() != nil
+		h.mu.Lock()
+		delete(h.flights, rawURL)
+		h.mu.Unlock()
+		close(f.done)
+		return f.data, f.err
+	}
+}
+
+// fetch returns the body of a catalog URL: cached while fresh, else asked upstream (revalidated with its ETag).
+func (h *catalogHTTP) fetch(ctx context.Context, rawURL string, headers map[string]string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
 	}
 	host := req.URL.Host
 	h.mu.Lock()
@@ -455,13 +517,13 @@ func (h *catalogHTTP) getWith(ctx context.Context, rawURL string, headers map[st
 	h.mu.Unlock()
 	now := h.now()
 	if ok && now.Sub(c.at) <= h.ttl {
-		return h.decode(c.data, out)
+		return c.data, nil
 	}
 	if now.Before(until) {
 		if ok {
-			return h.decode(c.data, out)
+			return c.data, nil
 		}
-		return rateLimitedError(host, until)
+		return nil, rateLimitedError(host, until)
 	}
 	req.Header.Set("User-Agent", CatalogUserAgent())
 	req.Header.Set("Accept", "application/json")
@@ -473,36 +535,35 @@ func (h *catalogHTTP) getWith(ctx context.Context, rawURL string, headers map[st
 	}
 	res, err := h.client.Do(req)
 	if err != nil {
-		return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
+		return nil, pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
 	}
 	defer res.Body.Close()
 	if ok && res.StatusCode == http.StatusNotModified {
 		c.at = now
 		h.store(rawURL, c)
-		return h.decode(c.data, out)
+		return c.data, nil
 	}
 	if reset, limited := rateLimitReset(res, now); limited {
 		h.mu.Lock()
 		h.limited[host] = reset
 		h.mu.Unlock()
 		if ok {
-			return h.decode(c.data, out)
+			return c.data, nil
 		}
-		return rateLimitedError(host, reset)
+		return nil, rateLimitedError(host, reset)
 	}
 	if res.StatusCode == http.StatusNotFound {
-		return ErrCatalogNotFound
+		return nil, ErrCatalogNotFound
 	}
 	if res.StatusCode != http.StatusOK {
-		return pufferpanel.CreateError(fmt.Sprintf("%s (HTTP %d from %s)", ErrCatalogUpstream.Message, res.StatusCode, host), ErrCatalogUpstream.Code)
+		return nil, pufferpanel.CreateError(fmt.Sprintf("%s (HTTP %d from %s)", ErrCatalogUpstream.Message, res.StatusCode, host), ErrCatalogUpstream.Code)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxCatalogBody))
 	if err != nil {
-		return pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
+		return nil, pufferpanel.CreateError(fmt.Sprintf("%s: %v", ErrCatalogUpstream.Message, err), ErrCatalogUpstream.Code)
 	}
-	c = cachedBody{data: data, etag: res.Header.Get("ETag"), at: now}
-	h.store(rawURL, c)
-	return h.decode(c.data, out)
+	h.store(rawURL, cachedBody{data: data, etag: res.Header.Get("ETag"), at: now})
+	return data, nil
 }
 
 func (h *catalogHTTP) store(rawURL string, c cachedBody) {
