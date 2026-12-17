@@ -340,6 +340,21 @@ add a note saying so.
   the location hash once it appears); this also fixes a `toLowercase` typo for
   tabs without an id.
 
+### Time-limited server access
+
+- Access to any server can be shared for a limited time from the server's Users
+  tab (1 hour to 30 days or a date) and from a temporary server's menu on the
+  network screen ("Share access…"). The panel removes the permission set (and
+  the user's OAuth2 clients for the server) when the time is up, audits it as
+  `server.user.expire` and sends the "removed from a server" email. See
+  `docs/features/server-access.md`.
+- Additive API fields: `expiresAt` / `permanent` on `Permissions` (server user
+  edit, and the caller's own end on `GET /api/servers/{id}?perms`), `expiresAt`
+  on server users, `temporary` on server views. New table
+  `fugu_server_access_expiries` through the migration
+  `fugu-access-20261218-expiry`.
+- The server list marks servers the network screen tears down.
+
 ### Restic backups and network backups
 
 - Restic profiles per node (`restic/`, `restic/panel/`, `web/api/restic.go`):

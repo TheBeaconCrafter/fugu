@@ -595,6 +595,8 @@ models PasswordResetTokenInfo.Email string json:"email,omitempty"
 models PasswordResetTokenInfo.ExpiresAt *time.Time json:"expiresAt,omitempty"
 models PasswordResetTokenInfo.Purpose string json:"purpose,omitempty"
 models PasswordResetTokenInfo.Valid bool json:"valid"
+models PermissionView.ExpiresAt *time.Time json:"expiresAt,omitempty"
+models PermissionView.Permanent bool json:"permanent,omitempty"
 models PermissionView.Scopes []*scopes.Scope json:"scopes"
 models PermissionView.ServerIdentifier string json:"serverIdentifier,omitempty"
 models Permissions.Client Client json:"-" gorm:"ASSOCIATION_SAVE_REFERENCE:false"
@@ -682,6 +684,12 @@ models Server.RawNodeID *uint json:"-" gorm:"column:node_id;index;->;<-:create"
 models Server.Slug *string json:"-" gorm:"column:slug;size:48"
 models Server.Type string json:"-" gorm:"NOT NULL;default='generic'"
 models Server.UpdatedAt time.Time json:"-"
+models ServerAccessExpiry.CreatedAt time.Time json:"createdAt"
+models ServerAccessExpiry.CreatedBy uint json:"createdBy" gorm:"column:created_by;not null;default:0"
+models ServerAccessExpiry.ExpiresAt time.Time json:"expiresAt" gorm:"column:expires_at;not null;index"
+models ServerAccessExpiry.ServerID string json:"serverId" gorm:"column:server_id;primaryKey;size:20"
+models ServerAccessExpiry.UpdatedAt time.Time json:"updatedAt"
+models ServerAccessExpiry.UserID uint json:"userId" gorm:"column:user_id;primaryKey;autoIncrement:false"
 models ServerAccessView.NodeId uint json:"nodeId"
 models ServerAccessView.NodeName string json:"nodeName"
 models ServerAccessView.Scopes []*scopes.Scope json:"scopes"
@@ -698,6 +706,9 @@ models ServerIdentityView.Slug string json:"slug,omitempty"
 models ServerSearchResponse.(embedded) *pufferpanel.Metadata
 models ServerSearchResponse.Servers []*ServerView json:"servers"
 models ServerSlugRequest.Slug string json:"slug"
+models ServerTemporaryView.EmptyMinutes int json:"emptyMinutes,omitempty"
+models ServerTemporaryView.ExpiresAt *time.Time json:"expiresAt,omitempty"
+models ServerTemporaryView.Paused bool json:"paused,omitempty"
 models ServerUserView.Scopes []string json:"scopes"
 models ServerUserView.Username string json:"username"
 models ServerView.BannerUrl string json:"bannerUrl,omitempty"
@@ -713,6 +724,7 @@ models ServerView.Node *NodeView json:"node,omitempty"
 models ServerView.NodeId uint json:"nodeId,omitempty"
 models ServerView.Port uint16 json:"port,omitempty"
 models ServerView.Slug string json:"slug,omitempty"
+models ServerView.Temporary *ServerTemporaryView json:"temporary,omitempty"
 models ServerView.Type string json:"type"
 models ServerView.Users []ServerUserView json:"users,omitempty"
 models ServerWithName.(embedded) pufferpanel.Server
@@ -827,6 +839,7 @@ models UserEmailActionResponse.Link string json:"link,omitempty"
 models UserEmailActionResponse.Sent bool json:"sent"
 models UserPermissionsView.Avatar *AvatarRef json:"avatar,omitempty"
 models UserPermissionsView.Email string json:"email"
+models UserPermissionsView.ExpiresAt *time.Time json:"expiresAt,omitempty"
 models UserPermissionsView.Scopes []*scopes.Scope json:"scopes"
 models UserPermissionsView.Username string json:"username,omitempty"
 models UserProfile.Avatar AvatarInfo json:"avatar"
@@ -1066,6 +1079,11 @@ services BackupJobSearch.Status string
 services BackupJobs.DB *gorm.DB
 services BackupPolicies.DB *gorm.DB
 services BackupTargets.DB *gorm.DB
+services ExpiredAccess.Email string
+services ExpiredAccess.ServerID string
+services ExpiredAccess.ServerName string
+services ExpiredAccess.UserID uint
+services ExpiredAccess.Username string
 services Node.DB *gorm.DB
 services OAuth2.DB *gorm.DB
 services PasswordLoginResult.NeedsSecondFactor bool json:"needsSecondFactor"
@@ -1077,6 +1095,7 @@ services Permission.DB *gorm.DB
 services Profile.DB *gorm.DB
 services Role.DB *gorm.DB
 services Server.DB *gorm.DB
+services ServerAccess.DB *gorm.DB
 services ServerSearch.Name string
 services ServerSearch.NodeId uint
 services ServerSearch.NodeName string

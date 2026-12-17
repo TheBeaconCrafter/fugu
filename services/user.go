@@ -178,6 +178,7 @@ func (us *User) Delete(model *models.User) (err error) {
 		tx.Delete(models.Client{}, "user_id = ?", model.ID)
 		tx.Delete(models.Session{}, "user_id = ?", model.ID)
 		tx.Delete(models.UserAvatar{}, "user_id = ?", model.ID)
+		tx.Delete(models.ServerAccessExpiry{}, "user_id = ?", model.ID)
 		tx.Delete(models.User{}, "id = ?", model.ID)
 		return nil
 	})

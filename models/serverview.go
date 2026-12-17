@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 type ServerView struct {
@@ -30,7 +31,20 @@ type ServerView struct {
 	//DefaultBannerUrl is the bundled hero picture for the server's template icon, used when there is no custom
 	//banner. Not every icon has a bundled picture, so a UI should handle it failing to load.
 	DefaultBannerUrl string `json:"defaultBannerUrl,omitempty"`
+	//Temporary is set for temporary servers the Minecraft network screen tears down automatically.
+	Temporary *ServerTemporaryView `json:"temporary,omitempty"`
 } //@name ServerInfo
+
+// ServerTemporaryView says when a temporary server is torn down (Fugu addition, same fields as the network
+// screen's temporary state).
+type ServerTemporaryView struct {
+	//ExpiresAt is the end of the server's lifetime (unset: only the empty timeout applies).
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	//EmptyMinutes tears the server down after it had no players for this long (0: off).
+	EmptyMinutes int `json:"emptyMinutes,omitempty"`
+	//Paused is true while the teardown is cancelled.
+	Paused bool `json:"paused,omitempty"`
+} //@name ServerTemporary
 
 type ServerUserView struct {
 	Username string   `json:"username"`

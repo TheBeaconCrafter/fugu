@@ -18,12 +18,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/securecookie"
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/automations"
 	"github.com/pufferpanel/pufferpanel/v3/backup/jobs"
 	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/database"
 	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
+	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	resticpanel "github.com/pufferpanel/pufferpanel/v3/restic/panel"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
@@ -148,6 +150,8 @@ func internalRun() (terminate chan bool, success bool) {
 
 		//prunes the audit log, expired sessions and spent reset/invite tokens; stops with the process
 		services.StartMaintenance(context.Background(), db)
+		//ends access to servers shared for a limited time (docs/features/server-access.md)
+		services.StartAccessExpiry(context.Background(), db, accessExpired)
 
 		if config.DaemonEnabled.Value() {
 			services.SyncNodeToConfig()
@@ -276,6 +280,26 @@ func startNetwork(db *gorm.DB) {
 			network.WarmInventory(runner.Env)
 		}
 	})
+}
+
+// accessExpired records the end of time-limited server access in the audit log and tells the user.
+func accessExpired(e services.ExpiredAccess) {
+	audit.RecordSystem(audit.Entry{
+		Action:     "server.user.expire",
+		TargetType: audit.TargetServer,
+		TargetId:   e.ServerID,
+		TargetName: e.ServerName,
+		Details:    map[string]interface{}{"email": e.Email},
+	})
+	if e.Email == "" {
+		return
+	}
+	err := services.GetEmailService().SendEmail(e.Email, "removedFromServer", map[string]interface{}{
+		"Server": &models.Server{Identifier: e.ServerID, Name: e.ServerName},
+	}, true)
+	if err != nil {
+		logging.Error.Printf("Error sending email: %s", err)
+	}
 }
 
 // startBackupRunner starts Fugu's scheduled backups (docs/features/backups.md).

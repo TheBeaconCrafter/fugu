@@ -554,6 +554,7 @@
       "server_flags_edit": "Server flags edited",
       "server_user_edit": "Server user changed",
       "server_user_remove": "Server user removed",
+      "server_user_expire": "Time-limited access ended",
       "server_start": "Server started",
       "server_stop": "Server stopped",
       "server_restart": "Server restarted",

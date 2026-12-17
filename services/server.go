@@ -112,6 +112,12 @@ func (ss *Server) Delete(id string) error {
 		return err
 	}
 
+	// Fugu: ends of time-limited access to the server
+	err = ss.DB.Delete(&models.ServerAccessExpiry{}, "server_id = ?", id).Error
+	if err != nil {
+		return err
+	}
+
 	// Fugu: the network screen's settings for the server
 	err = ss.DB.Delete(&models.NetworkMember{}, "server_id = ?", id).Error
 	if err != nil {

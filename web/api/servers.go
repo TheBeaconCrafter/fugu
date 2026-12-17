@@ -246,6 +246,9 @@ func searchServers(c *gin.Context) {
 		v.CanGetStatus = isAdmin || canGetStatus(v.Identifier)
 	}
 
+	//Fugu: mark temporary servers of the network screen
+	addTemporaryViews(db, data)
+
 	c.JSON(http.StatusOK, &models.ServerSearchResponse{
 		Servers: data,
 		Metadata: &pufferpanel.Metadata{Paging: &pufferpanel.Paging{
@@ -304,11 +307,21 @@ func getServer(c *gin.Context) {
 			return
 		}
 		perms = models.FromPermission(p)
+
+		//Fugu: when the caller's own access ends
+		perms.ExpiresAt, err = (&services.ServerAccess{DB: db}).Expiry(server.Identifier, u.ID)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
 	}
 
 	d := &models.GetServerResponse{
 		Server: models.RemoveServerPrivateInfo(models.FromServer(server)),
 		Perms:  perms,
+	}
+	//Fugu: mark temporary servers of the network screen
+	if db, err := database.GetConnection(); err == nil {
+		addTemporaryViews(db, []*models.ServerView{d.Server})
 	}
 
 	c.JSON(http.StatusOK, d)
@@ -697,14 +710,24 @@ func getServerUsers(c *gin.Context) {
 		return
 	}
 
+	//Fugu: when time-limited access ends
+	expiries, err := (&services.ServerAccess{DB: db}).Expiries(server.Identifier)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+
 	data := make([]*models.UserPermissionsView, 0)
 	for k, v := range users {
-		data = append(data, &models.UserPermissionsView{
+		view := &models.UserPermissionsView{
 			Username: k.Username,
 			Email:    k.Email,
 			Scopes:   v,
 			Avatar:   avatars[k.ID],
-		})
+		}
+		if end, ok := expiries[k.ID]; ok {
+			view.ExpiresAt = &end
+		}
+		data = append(data, view)
 	}
 
 	c.JSON(http.StatusOK, data)
@@ -814,6 +837,12 @@ func editServerUser(c *gin.Context) {
 		return
 	}
 
+	//Fugu: time-limited access
+	isAdmin := scopes.ContainsScope(currentGlobalPerms.Scopes, scopes.ScopeAdmin) || scopes.ContainsScope(currentGlobalPerms.Scopes, scopes.ScopeServerAdmin)
+	if !applyAccessExpiry(c, &services.ServerAccess{DB: db}, server.Identifier, user.ID, currentUser.ID, perms, firstTimeAccess, isAdmin) {
+		return
+	}
+
 	if response.HandleError(c, db.Commit().Error, http.StatusInternalServerError) {
 		return
 	}
@@ -873,6 +902,12 @@ func removeServerUser(c *gin.Context) {
 
 	err = ps.Remove(perms)
 
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+
+	//Fugu: the end of time-limited access goes with the access
+	err = (&services.ServerAccess{DB: db}).ClearExpiry(server.Identifier, user.ID)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}

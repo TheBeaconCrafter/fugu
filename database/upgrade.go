@@ -49,6 +49,7 @@ var fuguObjects = []interface{}{
 	&models.NetworkPluginMapping{},
 	&models.ResticProfile{},
 	&models.ResticRun{},
+	&models.ServerAccessExpiry{},
 }
 
 // networkTables are the tables of the network screen and restic backups, in creation order.
@@ -762,5 +763,22 @@ var migrations = [][]*gormigrate.Migration{
 			ID:      "fugu-software-20261218-owner-scopes",
 			Migrate: grantServerSoftwareScopes,
 		},
+		{
+			// Fugu 0.2.x: access to a server shared for a limited time (docs/features/server-access.md)
+			ID:      "fugu-access-20261218-expiry",
+			Migrate: createServerAccessExpiries,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.ServerAccessExpiry{})
+			},
+		},
 	},
+}
+
+// createServerAccessExpiries creates the table of time-limited server access.
+func createServerAccessExpiries(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasTable(&models.ServerAccessExpiry{}) {
+		return nil
+	}
+	return m.CreateTable(&models.ServerAccessExpiry{})
 }
