@@ -116,7 +116,7 @@ func TestBuildInventory(t *testing.T) {
 	}{
 		{"proxy001", "velocity", "3.4.0-SNAPSHOT", "proxy", "", "high", ""},
 		{"lobby001", "paper", "1.21.4", "backend", "lobby", "high", "always"},
-		{"surv0001", "paper", "1.21.3", "backend", "survival", "high", "permission"},
+		{"surv0001", "asp", "1.21.3", "backend", "survival", "high", "permission"},
 		{"limbo001", "nanolimbo", "1.9.8", "limbo", "", "high", ""},
 		{"fabric01", "fabric", "1.21.1", "standalone", "", "high", ""},
 	}

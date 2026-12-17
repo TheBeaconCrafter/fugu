@@ -8,6 +8,8 @@ plugin actions (`docs/features/network.md`) to a single server:
 - update the server software within its Minecraft version (Paper build 123 →
   130), or change to a newer Minecraft version after a plain warning about
   worlds and plugins;
+- switch between Paper, Purpur and AdvancedSlimePaper (ASP), which run the
+  same plugins and worlds, on the server's Minecraft version;
 - see every plugin (mods on Fabric, Forge and NeoForge) with its update status,
   update one or all of them, update a held major release on purpose ("8.0 is a
   big update and may break things. Update anyway"), remove one, or search and
@@ -27,15 +29,16 @@ adds scopes. Nothing network-wide happens from this tab, and it works with
 
 The tab is shown when the user has `server.software.view` on the server and
 `GET /api/servers/:id/software/status` answers `eligible: true`. Eligible
-software: Paper, Spigot, Purpur, Folia, Velocity, BungeeCord, Waterfall,
+software: Paper, Spigot, Purpur, ASP, Folia, Velocity, BungeeCord, Waterfall,
 Fabric, Forge, NeoForge. Detection reads the server's files the same way the
 network screen does (a network member's software override wins). Answers are
 cached for 10 minutes; servers whose template type is not Minecraft are
 answered from the type without touching the node, and unreachable nodes are
 not cached.
 
-Software updates come from the download catalogs for Paper, Purpur, Folia,
-Velocity, Waterfall and Fabric. Forge and NeoForge (installer) and Spigot
+Software updates come from the download catalogs for Paper, Purpur, ASP
+(InfernalSuite; builds matched by the jar's sha256), Folia, Velocity, Waterfall
+and Fabric. Forge and NeoForge (installer) and Spigot
 (BuildTools) show their plugins or mods but explain why the software itself
 can't be updated here (`update.reason`: `installer`, `buildtools`; also
 `unavailable` and `unknown-version`).
@@ -89,6 +92,8 @@ listed or reachable here; other jobs answer 404 `ErrNetworkJobNotFound`.
   "version": "1.21.5",          // software: target version, empty = newest of the current line
   "build": "7",                 // software: optional build
   "newMinecraft": true,         // software: allow another Minecraft line (never older)
+  "software": "purpur",         // software: switch to paper, purpur or asp (from one of them), on the
+                                //   installed Minecraft version unless "version" says otherwise
   "plugins": ["luckperms"],     // plugins: ids from the view, or
   "all": true,                  //   every plugin with an update
   "allowMajor": true,           // plugins: include held major releases
@@ -111,7 +116,9 @@ listed or reachable here; other jobs answer 404 `ErrNetworkJobNotFound`.
     "supported": true, "reason": "", "line": "26.3", "available": true,
     "latest": { "version": "26.3", "build": "130", "channel": "default" },
     "versions": [{ "version": "26.3", "line": "26.3", "stable": true }],
-    "newer": [{ "version": "26.4", "line": "26.4", "stable": true }]
+    "newer": [{ "version": "26.4", "line": "26.4", "stable": true }],
+    "installedBuild": "",       // ASP: the build the installed jar's sha256 matches
+    "switch": [{ "software": "purpur", "name": "Purpur", "version": "26.3", "build": "2400", "channel": "" }]
   },
   "plugins": [{
     "id": "viaversion", "name": "ViaVersion", "file": "ViaVersion.jar", "version": "5.2.1",
@@ -122,6 +129,12 @@ listed or reachable here; other jobs answer 404 `ErrNetworkJobNotFound`.
   "jobs": [ /* network.JobView, newest first */ ]
 }
 ```
+
+`update.switch` lists the software the server can switch to (Paper, Purpur
+and ASP, the ones with a build for its Minecraft version). A switch replaces the
+jar like an update and keeps plugins, worlds and settings; when the server's
+install steps download the old software, the plan says that a reinstall brings
+it back.
 
 Plugin `status`: `update`, `held` (only a major release is newer),
 `current`, `unknown`/`unresolved` (no certain download source), `none`,

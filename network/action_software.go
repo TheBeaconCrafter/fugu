@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/spf13/cast"
 )
 
@@ -124,7 +125,13 @@ func (softwareUpgrade) Plan(ctx context.Context, env *Env, raw json.RawMessage) 
 		if d != nil && d.Jar != "" {
 			jar = d.Jar
 		}
-		current := describeSoftware(m.Software, m.Version, buildOf(d))
+		build := buildOf(d)
+		if build == "" && d != nil {
+			if b := installedBuild(ctx, env, m.Software, m.Version, d.JarSHA256); b != nil {
+				build = b.Build
+			}
+		}
+		current := describeSoftware(m.Software, m.Version, build)
 		wanted := describeSoftware(target.Type, target.Version, target.Build)
 		switch {
 		case jar == "":
@@ -137,6 +144,10 @@ func (softwareUpgrade) Plan(ctx context.Context, env *Env, raw json.RawMessage) 
 		case strings.HasPrefix(jar, "libraries/") || m.Software == SoftwareForge || m.Software == SoftwareNeoForge:
 			step.Skip = true
 			step.Notes = append(step.Notes, "Forge and NeoForge servers are upgraded by their installer; not supported here.")
+		case m.Software == target.Type && target.Download != nil && target.Download.SHA256 != "" && d != nil &&
+			strings.EqualFold(d.JarSHA256, target.Download.SHA256):
+			step.Skip = true
+			step.Notes = append(step.Notes, "Already on "+wanted+".")
 		case m.Software == target.Type && m.Version == target.Version && (target.Build == "" || buildOf(d) == target.Build):
 			step.Skip = true
 			step.Notes = append(step.Notes, "Already on "+wanted+".")
@@ -178,13 +189,39 @@ func (softwareUpgrade) Plan(ctx context.Context, env *Env, raw json.RawMessage) 
 				step.Changes = append(step.Changes, *change)
 			}
 		}
-		step.Data = map[string]any{"jar": jar, "versionVar": varName}
+		if m.Software != target.Type && m.Software != SoftwareUnknown && err == nil && installsSoftware(def, m.Software) {
+			step.Notes = append(step.Notes, fmt.Sprintf("The server's install steps still download %s: reinstalling the server brings %s back.",
+				SoftwareDisplayName(m.Software), SoftwareDisplayName(m.Software)))
+		}
+		step.Data = map[string]any{"jar": jar, "versionVar": varName, "fromBuild": build}
 		for k, v := range data {
 			step.Data[k] = v
 		}
 		plan.Steps = append(plan.Steps, step)
 	}
 	return plan, nil
+}
+
+// installsSoftware reports whether a server definition's install steps download a software (paperdl of
+// Paper, a Purpur download URL, ...).
+func installsSoftware(def *pufferpanel.Server, software string) bool {
+	if def == nil {
+		return false
+	}
+	raw, err := json.Marshal(def.Installation)
+	if err != nil {
+		return false
+	}
+	s := strings.ToLower(string(raw))
+	switch software {
+	case SoftwarePaper:
+		return strings.Contains(s, "paperdl") || strings.Contains(s, "papermc.io")
+	case SoftwarePurpur:
+		return strings.Contains(s, "purpurmc.org")
+	case SoftwareASP:
+		return strings.Contains(s, "infernalsuite")
+	}
+	return false
 }
 
 func buildOf(d *Detection) string {

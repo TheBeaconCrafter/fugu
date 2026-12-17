@@ -95,7 +95,8 @@ type PluginQuery struct {
 	MC string
 	// Asset is a regular expression for GitHub release asset names (default: any .jar).
 	Asset string
-	// Prerelease lets "latest" pick GitHub prereleases (they are always listed, with channel "prerelease").
+	// Prerelease lets "latest" pick GitHub prereleases (they are always listed, with channel "prerelease") and
+	// beta builds of other sources.
 	Prerelease bool
 	Limit      int
 }
@@ -121,6 +122,8 @@ type CatalogURLs struct {
 	GitHub   string
 	Modrinth string
 	Hangar   string
+	// InfernalSuite serves AdvancedSlimePaper builds.
+	InfernalSuite string
 }
 
 // DefaultCatalogURLs are the public APIs.
@@ -133,6 +136,8 @@ func DefaultCatalogURLs() CatalogURLs {
 		GitHub:   "https://api.github.com",
 		Modrinth: "https://api.modrinth.com",
 		Hangar:   "https://hangar.papermc.io",
+		// InfernalSuite: AdvancedSlimePaper server and plugin builds
+		InfernalSuite: "https://api.infernalsuite.com",
 	}
 }
 
@@ -148,6 +153,7 @@ func NewCatalog(urls CatalogURLs) *Catalog {
 	h := newCatalogHTTP()
 	paper := &paperFill{h: h, base: urls.PaperMC}
 	github := &githubReleases{h: h, base: urls.GitHub, token: config.NetworkGitHubToken.Value}
+	infernal := &infernalSuiteAPI{h: h, base: urls.InfernalSuite}
 	return &Catalog{
 		http: h,
 		Software: map[string]SoftwareProvider{
@@ -156,14 +162,16 @@ func NewCatalog(urls CatalogURLs) *Catalog {
 			SoftwareVelocity:  paper,
 			SoftwareWaterfall: paper,
 			SoftwarePurpur:    &purpurAPI{h: h, base: urls.Purpur},
+			SoftwareASP:       &aspSoftware{api: infernal},
 			SoftwareFabric:    &fabricMeta{h: h, base: urls.Fabric},
 			SoftwareVanilla:   &mojangManifest{h: h, url: urls.Mojang},
 			SoftwareNanoLimbo: &githubSoftware{gh: github, repo: "Nan1t/NanoLimbo"},
 		},
 		Plugins: map[string]PluginProvider{
-			"modrinth": &modrinthAPI{h: h, base: urls.Modrinth},
-			"hangar":   &hangarAPI{h: h, base: urls.Hangar},
-			"github":   github,
+			"modrinth":                &modrinthAPI{h: h, base: urls.Modrinth},
+			"hangar":                  &hangarAPI{h: h, base: urls.Hangar},
+			"github":                  github,
+			PluginSourceInfernalSuite: infernal,
 		},
 	}
 }
@@ -337,6 +345,15 @@ func (c *Catalog) ResolvePluginVersion(ctx context.Context, source, id, version 
 		return nil, err
 	}
 	latest := version == "" || version == "latest"
+	if latest && source != "github" {
+		// the newest offered release (stable, or beta when prerelease is set); a project that only publishes
+		// other builds gets its newest one, as before
+		for i := range versions {
+			if versions[i].URL != "" && acceptChannel(versions[i].Channel, q.Prerelease) {
+				return &versions[i], nil
+			}
+		}
+	}
 	for i := range versions {
 		v := &versions[i]
 		if latest {

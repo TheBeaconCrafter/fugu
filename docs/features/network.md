@@ -190,7 +190,8 @@ guard) and `config.yml` (`lobby-server`, `limbo-server`, redis `proxy-id`).
   `@libraries/net/minecraftforge|neoforged/...` args, also read from `run.sh`),
   then the jar itself (manifest `Main-Class` / `Implementation-*`, bundled
   `version.json`, paperclip `META-INF/versions.list`, Fabric
-  `install.properties`; ASP/Pufferfish/Leaf count as `paper`), the jar file
+  `install.properties`; AdvancedSlimePaper (`aspaper-<mc>.jar` bundled, or
+  `asp-server.jar`) is `asp`, Pufferfish/Leaf count as `paper`), the jar file
   name, marker files, `version_history.json` / `version.json`, the first 64 KB
   of `logs/latest.log`, the template display name and `version` variable.
   Without `-jar`, the first root jar matching `server.jar`,
@@ -277,7 +278,7 @@ API:
   (newest first), latest, drift, installs: [{ serverId, version, file,
   platform, error? }] }] }`.
 - Catalog: `GET /catalog/software/:type` → `[{ version, stable }]` for paper,
-  folia, velocity, waterfall (fill v3), purpur, fabric, vanilla (Mojang),
+  folia, velocity, waterfall (fill v3), purpur, asp (InfernalSuite), fabric, vanilla (Mojang),
   nanolimbo (GitHub); spigot, bungeecord, forge, neoforge → 400
   The version `latest` resolves to also carries `latest: true` (for Paper the
   newest version with a stable build), so the UI can name it.
@@ -839,11 +840,21 @@ Providers (panel side, cached, with checksums):
 | --- | --- |
 | Paper, Folia, Velocity, Waterfall | PaperMC fill API v3 (`https://fill.papermc.io/v3/projects/<p>/versions/<v>/builds`) with sha256 |
 | Purpur | `https://api.purpurmc.org/v2/purpur/<v>/<build>` with md5 |
+| ASP (AdvancedSlimePaper) | InfernalSuite build API (`https://api.infernalsuite.com/v1/projects/asp/mcVersion/<v>`) with sha256; builds of `main` and `develop` are stable, `dev/`, `ver/` and `mc/` branches previews, pull requests and feature branches are left out. A build is the first 8 characters of its id. |
 | Fabric | `https://meta.fabricmc.net/v2/versions/loader/<mc>/<loader>/<installer>/server/jar` |
 | Vanilla | Mojang piston meta with sha1 |
 | NanoLimbo | GitHub releases `Nan1t/NanoLimbo` |
-| Plugins | Modrinth API v2 (sha512), Hangar API v1 (sha256), GitHub releases (repo + asset pattern), direct URL |
+| Plugins | Modrinth API v2 (sha512), Hangar API v1 (sha256), GitHub releases (repo + asset pattern), InfernalSuite builds (`source: infernalsuite`, `id: asp`: the ASP plugin of the server's Minecraft version), direct URL |
 | Any | Uploaded jar |
+
+**Builds without a version number.** ASP builds carry no number and the ASP
+plugin is versioned by commit, so the network reads the sha256 of every jar it
+inspects (`plugins[].sha256`, `jarSha256` on a detection; cached with the
+descriptor, older cache rows are read once more). A server jar whose sha256 is
+a known build shows that build (`update.installedBuild`) and is current when it
+is the latest; a jar in no build list is offered the latest build. A plugin whose
+installed and newest jars are the same file is current, and a plugin versioned
+by commit (`IsCommitVersion`) is updated whenever the newest jar differs.
 
 Downloads land in the panel artifact cache (`<data>/network-artifacts/<sha256>`),
 verified, then are written to servers through the daemon file API. An uploaded
@@ -860,7 +871,9 @@ can say what it is.
   asset is used. The first matching asset is downloaded.
 - Prereleases (and drafts) are skipped for `latest` and auto-update unless
   the plugin, mapping or registry entry sets `prerelease: true`; a pinned
-  `version` may name a prerelease tag.
+  `version` may name a prerelease tag. On Modrinth and Hangar, `prerelease:
+  true` lets beta builds count (alpha builds never do): FancyHolograms and
+  FancyNpcs only publish betas.
 - Minecraft compatibility: GitHub releases carry no Minecraft or platform
   metadata, so a GitHub release counts as compatible with every Minecraft
   version (`gameVersions` is empty). The platform comes from the asset
@@ -1343,7 +1356,7 @@ per server software, so updating does not need a catalog choice.
 
 Every server software maps to an ordered list of plugin platform keys:
 `paper` → `paper, spigot, bukkit`; `purpur` → `purpur, paper, spigot,
-bukkit`; `folia` → `folia`; `spigot` → `spigot, bukkit`; `velocity`;
+bukkit`; `asp` → `asp, paper, spigot, bukkit`; `folia` → `folia`; `spigot` → `spigot, bukkit`; `velocity`;
 `bungeecord` → `bungeecord, waterfall`; `waterfall` → `waterfall,
 bungeecord`; `fabric`; `forge`; `neoforge` (also `bukkit` and `sponge` as
 keys). The first variant whose `platforms` contain one of the keys wins, in
@@ -1377,7 +1390,19 @@ FastAsyncWorldEdit, WorldEdit, spark (Fabric/Forge/NeoForge only; Paper
 bundles spark), BeaconLabsCore, BeaconLabsVelocityLink, BeaconLabsLobby and
 BeaconLabsMinigames (GitHub, Paper and Purpur), BeaconLabsVelocity,
 PufferLinkV and ViaServerConfig (GitHub, Velocity). The BeaconLabs plugins
-come from the releases of the `TheBeaconCrafter/<name>` repositories.
+come from the releases of the `TheBeaconCrafter/<name>` repositories. Also
+FancyHolograms and FancyNpcs (Modrinth betas), Multiverse-Core, AxiomPaper
+(`axiom-paper-plugin`), BasicHomes, Simple Voice Chat (descriptor id
+`voicechat`), VoidWorld, Ambassador, SignedVelocity and VelocityScoreboardAPI
+(Modrinth), XClaim (Hangar) and the ASP plugin (descriptor `ASPaperPlugin`,
+InfernalSuite, only on `asp`).
+
+A descriptor whose version is an unfilled build placeholder (`${version}`, as
+in ViaRewind's `velocity-plugin.json`) takes the version of the jar's other
+descriptor or its manifest `Implementation-Version`.
+
+Selectors and drift warnings count ASP as Paper: `software: [paper]` picks ASP
+servers too, `software: [asp]` only ASP.
 
 ### Resolution order
 

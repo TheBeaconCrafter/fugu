@@ -266,6 +266,13 @@ add a note saying so.
   behind Velocity. Spin-up templates may now reference network secrets; plans
   and jobs store a placeholder and the value is filled in when files are
   written.
+- AdvancedSlimePaper (ASP) is its own software (`asp`) with downloads from the
+  InfernalSuite build API; ASP builds and the ASP plugin are matched by the
+  sha256 of their jars (new optional fields `sha256` / `jarSha256`). The
+  Software tab can switch a server between Paper, Purpur and ASP (new optional
+  request field `software`, view field `update.switch`). More plugins are in
+  the built-in registry, and `prerelease` lets Modrinth/Hangar beta builds
+  count.
 - Temporary servers can have only an empty timeout, only a lifetime or both,
   with presets (`GET /api/network/temporary/presets`). Their teardown can be
   changed, extended, paused, made permanent, re-armed or run now

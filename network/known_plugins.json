@@ -156,5 +156,104 @@
     "variants": [
       { "platforms": ["velocity"], "source": "github", "id": "TheBeaconCrafter/ViaServerConfig", "asset": "^viaserverconfig-.*\\.jar$" }
     ]
+  },
+  {
+    "key": "fancyholograms",
+    "name": "FancyHolograms",
+    "ids": ["fancyholograms"],
+    "notes": "Only publishes beta builds.",
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia"], "source": "modrinth", "id": "fancyholograms", "prerelease": true }
+    ]
+  },
+  {
+    "key": "fancynpcs",
+    "name": "FancyNpcs",
+    "ids": ["fancynpcs"],
+    "notes": "Only publishes beta builds.",
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia"], "source": "modrinth", "id": "fancynpcs", "prerelease": true }
+    ]
+  },
+  {
+    "key": "multiverse-core",
+    "name": "Multiverse-Core",
+    "ids": ["multiverse-core"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "spigot", "bukkit"], "source": "modrinth", "id": "multiverse-core" }
+    ]
+  },
+  {
+    "key": "ambassador",
+    "name": "Ambassador",
+    "ids": ["ambassador"],
+    "variants": [
+      { "platforms": ["velocity"], "source": "modrinth", "id": "ambassador" }
+    ]
+  },
+  {
+    "key": "signedvelocity",
+    "name": "SignedVelocity",
+    "ids": ["signedvelocity"],
+    "variants": [
+      { "platforms": ["velocity", "paper", "purpur", "folia"], "source": "modrinth", "id": "signedvelocity" }
+    ]
+  },
+  {
+    "key": "axiompaper",
+    "name": "AxiomPaper",
+    "ids": ["axiompaper"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "modrinth", "id": "axiom-paper-plugin" }
+    ]
+  },
+  {
+    "key": "basichomes",
+    "name": "BasicHomes",
+    "ids": ["basichomes"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "spigot", "bukkit"], "source": "modrinth", "id": "basichomes" }
+    ]
+  },
+  {
+    "key": "simple-voice-chat",
+    "name": "Simple Voice Chat",
+    "ids": ["voicechat"],
+    "variants": [
+      { "platforms": ["paper", "purpur", "folia", "spigot", "bukkit", "velocity", "bungeecord", "waterfall", "fabric", "forge", "neoforge"], "source": "modrinth", "id": "simple-voice-chat" }
+    ]
+  },
+  {
+    "key": "voidworld",
+    "name": "VoidWorld",
+    "ids": ["voidworld"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "modrinth", "id": "voidworld" }
+    ]
+  },
+  {
+    "key": "velocity-scoreboard-api",
+    "name": "VelocityScoreboardAPI",
+    "ids": ["velocity-scoreboard-api"],
+    "variants": [
+      { "platforms": ["velocity"], "source": "modrinth", "id": "velocityscoreboardapi" }
+    ]
+  },
+  {
+    "key": "xclaim",
+    "name": "XClaim",
+    "ids": ["xclaim"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "hangar", "id": "XClaim" }
+    ]
+  },
+  {
+    "key": "aspaperplugin",
+    "name": "ASP plugin",
+    "ids": ["aspaperplugin"],
+    "notes": "Versioned by commit; matched to the server's ASP build by sha256.",
+    "variants": [
+      { "platforms": ["asp"], "source": "infernalsuite", "id": "asp" }
+    ]
   }
 ]

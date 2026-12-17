@@ -246,7 +246,7 @@ func (autoUpdateAction) Plan(ctx context.Context, env *Env, raw json.RawMessage)
 
 func isBukkitFamily(software string) bool {
 	switch software {
-	case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot:
+	case SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareSpigot:
 		return true
 	}
 	return false
@@ -275,6 +275,20 @@ func stableChannel(c string) bool {
 	switch strings.ToLower(c) {
 	case "", "release", "stable":
 		return true
+	}
+	return false
+}
+
+// acceptChannel reports whether a plugin release of a channel is offered. prerelease (a source's "prerelease"
+// flag) adds GitHub prereleases and beta builds, for plugins that publish nothing else (FancyHolograms); alpha
+// builds are never offered.
+func acceptChannel(c string, prerelease bool) bool {
+	if stableChannel(c) {
+		return true
+	}
+	switch strings.ToLower(c) {
+	case "prerelease", "beta":
+		return prerelease
 	}
 	return false
 }
@@ -381,7 +395,7 @@ func evaluatePluginUpdate(ctx context.Context, env *Env, inv *Inventory, m *Memb
 	var cands []*CatalogPluginVersion
 	for i := range versions {
 		v := &versions[i]
-		if v.URL == "" || !(stableChannel(v.Channel) || p.Prerelease && v.Channel == "prerelease") {
+		if v.URL == "" || !acceptChannel(v.Channel, p.Prerelease) {
 			continue
 		}
 		if mc != "" && len(v.GameVersions) > 0 && !containsString(v.GameVersions, mc) {
@@ -429,13 +443,22 @@ func evaluatePluginUpdate(ctx context.Context, env *Env, inv *Inventory, m *Memb
 		return it
 	}
 	it.From, it.File = installed.Version, installed.File
+	if installed.SHA256 != "" && strings.EqualFold(installed.SHA256, a.SHA256) {
+		it.Status = AutoUpdateCurrent
+		return it
+	}
+	// plugins versioned by commit (the ASP plugin) cannot be ordered: a different newest jar is the update
+	byHash := installed.SHA256 != "" && IsCommitVersion(installed.Version) && IsCommitVersion(target.Version)
 	major, okMajor := majorOf(installed.Version)
 	// pick the newest release of the installed major version; newer majors are only reported
 	held := ""
 	var chosenArt *models.NetworkArtifact
 	var chosen *PluginInfo
+	if byHash {
+		chosenArt, chosen = a, target
+	}
 	for i, c := range cands {
-		if i >= maxAutoUpdateCandidates {
+		if i >= maxAutoUpdateCandidates || byHash {
 			break
 		}
 		ca, ct := a, target
@@ -465,7 +488,7 @@ func evaluatePluginUpdate(ctx context.Context, env *Env, inv *Inventory, m *Memb
 		chosenArt, chosen = ca, ct
 		break
 	}
-	if chosen == nil || chosen.Version == installed.Version || compareVersions(chosen.Version, installed.Version) <= 0 {
+	if !byHash && (chosen == nil || chosen.Version == installed.Version || compareVersions(chosen.Version, installed.Version) <= 0) {
 		if held != "" {
 			it.Status, it.Message = AutoUpdateHeld, held
 			return it

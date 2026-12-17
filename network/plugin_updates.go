@@ -36,6 +36,15 @@ const (
 
 var reVersionNumber = regexp.MustCompile(`\d+(?:\.\d+)+|\d+`)
 
+var reCommitVersion = regexp.MustCompile(`(?i)^(?:git-)?[0-9a-f]{7,40}$`)
+
+// IsCommitVersion reports a version that is a commit hash ("d77e669b"): such builds are told apart by the
+// sha256 of their jar, not by their version.
+func IsCommitVersion(v string) bool {
+	v = strings.TrimSpace(v)
+	return reCommitVersion.MatchString(v) && strings.IndexFunc(v, func(r rune) bool { return r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F' }) >= 0
+}
+
 // VersionNumber extracts the comparable version number of a catalog version or tag ("v5.5.95-bukkit" ->
 // "5.5.95", "TAB.v6.2.1" -> "6.2.1"); "" when it has none.
 func VersionNumber(v string) string {
@@ -65,6 +74,8 @@ type PluginUpdateInfo struct {
 	// unresolved (no source), none (no release for the platform and Minecraft version) or error.
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
+	// installedSHA256 is the sha256 of the installed jar.
+	installedSHA256 string
 }
 
 // PluginUpdateSummary is one plugin across servers.
@@ -135,8 +146,13 @@ type updateGroupResult struct {
 
 // candidateOf turns a catalog version into its short form.
 func candidateOf(v *CatalogPluginVersion) *CandidateVersion {
-	return &CandidateVersion{Version: v.Version, Number: VersionNumber(v.Version), Channel: v.Channel, FileName: v.FileName,
+	c := &CandidateVersion{Version: v.Version, Number: VersionNumber(v.Version), Channel: v.Channel, FileName: v.FileName,
 		Published: v.Published, GameVersions: v.GameVersions}
+	if v.Source == PluginSourceInfernalSuite || IsCommitVersion(v.Version) {
+		// a build id or commit is not a version number
+		c.Number = ""
+	}
+	return c
 }
 
 // compatibleReleases filters catalog versions: downloadable, stable (or prerelease when allowed), listing the
@@ -145,7 +161,7 @@ func compatibleReleases(versions []CatalogPluginVersion, mc string, prerelease b
 	var out []*CatalogPluginVersion
 	for i := range versions {
 		v := &versions[i]
-		if v.URL == "" || !(stableChannel(v.Channel) || prerelease && v.Channel == "prerelease") {
+		if v.URL == "" || !acceptChannel(v.Channel, prerelease) {
 			continue
 		}
 		if mc != "" && len(v.GameVersions) > 0 && !containsString(v.GameVersions, mc) {
@@ -169,6 +185,17 @@ func classifyUpdate(it *PluginUpdateInfo, cands []*CatalogPluginVersion) {
 		return
 	}
 	it.Latest = candidateOf(cands[0])
+	if sha := it.installedSHA256; sha != "" {
+		if strings.EqualFold(cands[0].SHA256, sha) {
+			it.Target, it.Status = it.Latest, UpdateCurrent
+			return
+		}
+		if IsCommitVersion(it.Installed) && cands[0].SHA256 != "" {
+			// builds versioned by commit: any other newest jar is the update
+			it.Target, it.Status = it.Latest, UpdateAvailable
+			return
+		}
+	}
 	installed := VersionNumber(it.Installed)
 	if installed == "" || it.Latest.Number == "" {
 		it.Status, it.Message = UpdateUnknown, fmt.Sprintf("versions %q and %q cannot be compared", it.Installed, it.Latest.Version)
@@ -274,7 +301,7 @@ func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts Plugi
 					}
 				}
 				it := PluginUpdateInfo{ServerID: m.ServerID, Server: m.Name, Software: m.Software, MC: mc, Plugin: p.ID, Name: p.Name,
-					File: p.File, Installed: p.Version, PluginResolution: g.res}
+					File: p.File, Installed: p.Version, PluginResolution: g.res, installedSHA256: p.SHA256}
 				switch {
 				case g.err != nil:
 					it.Status, it.Message = UpdateError, g.err.Error()

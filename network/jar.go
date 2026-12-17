@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -29,6 +31,8 @@ var ErrJarTooLarge = errors.New("jar is too large to inspect")
 // openedJar is a jar ready for reading. Close removes its temporary file.
 type openedJar struct {
 	*zip.Reader
+	// SHA256 is the hex sha256 of the whole jar (set for jars read from a server).
+	SHA256 string
 	closer func()
 }
 
@@ -53,7 +57,8 @@ func openJarStream(r io.Reader, size int64) (*openedJar, error) {
 			if err != nil {
 				return nil, err
 			}
-			return &openedJar{Reader: zr}, nil
+			sum := sha256.Sum256(data)
+			return &openedJar{Reader: zr, SHA256: hex.EncodeToString(sum[:])}, nil
 		}
 		// the size was wrong: spool the rest
 		r = io.MultiReader(bytes.NewReader(data), r)
@@ -66,7 +71,8 @@ func openJarStream(r io.Reader, size int64) (*openedJar, error) {
 		_ = tmp.Close()
 		_ = os.Remove(tmp.Name())
 	}
-	n, err := io.Copy(tmp, io.LimitReader(r, MaxJarRead+1))
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, MaxJarRead+1))
 	if err != nil {
 		cleanup()
 		return nil, err
@@ -80,7 +86,7 @@ func openJarStream(r io.Reader, size int64) (*openedJar, error) {
 		cleanup()
 		return nil, err
 	}
-	return &openedJar{Reader: zr, closer: cleanup}, nil
+	return &openedJar{Reader: zr, SHA256: hex.EncodeToString(h.Sum(nil)), closer: cleanup}, nil
 }
 
 // openServerJar streams a jar from a server.
@@ -180,6 +186,9 @@ type JarInfo struct {
 	Build    string `json:"build,omitempty"`
 	// Plugins are the plugin/mod descriptors found in the jar (usually one).
 	Plugins []PluginInfo `json:"plugins,omitempty"`
+	// SHA256 is the hex sha256 of the jar file. Builds without a comparable version (ASP, plugins versioned by
+	// commit) are matched by it.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 var (
@@ -265,16 +274,19 @@ func classifyJar(info *JarInfo) {
 		info.Software = SoftwareNeoForge
 		info.Version = info.MinecraftVersion
 	default:
-		if p, v := bundledVersion("folia", "purpur", "paper", "asp-server", "asp", "pufferfish", "leaf", "spigot"); p != "" {
+		if p, v := bundledVersion("folia", "purpur", "aspaper", "asp-server", "asp", "paper", "pufferfish", "leaf", "spigot"); p != "" {
 			switch p {
 			case "folia":
 				info.Software = SoftwareFolia
 			case "purpur":
 				info.Software = SoftwarePurpur
+			case "aspaper", "asp-server", "asp":
+				info.Software = SoftwareASP
 			case "spigot":
 				info.Software = SoftwareSpigot
 			default:
-				// paper and its forks (ASP, Pufferfish, Leaf) run Paper plugins and take Paper upgrades
+				// paper and its forks without their own downloads (Pufferfish, Leaf) run Paper plugins and take
+				// Paper upgrades
 				info.Software = SoftwarePaper
 			}
 			if m := reMCVersion.FindString(v); m != "" {

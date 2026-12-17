@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -54,7 +55,7 @@ var softwareActions = []string{"software-upgrade", ActionPluginUpdate, "plugin-i
 // SoftwareSupported reports whether the Software tab handles a server software.
 func SoftwareSupported(software string) bool {
 	switch software {
-	case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot, SoftwareVelocity, SoftwareBungeeCord, SoftwareWaterfall,
+	case SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareSpigot, SoftwareVelocity, SoftwareBungeeCord, SoftwareWaterfall,
 		SoftwareFabric, SoftwareForge, SoftwareNeoForge:
 		return true
 	}
@@ -64,7 +65,7 @@ func SoftwareSupported(software string) bool {
 // softwareUpdateReason is why a supported software cannot be updated from the catalog ("" when it can).
 func softwareUpdateReason(software string) string {
 	switch software {
-	case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareVelocity, SoftwareWaterfall, SoftwareFabric:
+	case SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareVelocity, SoftwareWaterfall, SoftwareFabric:
 		return ""
 	case SoftwareForge, SoftwareNeoForge:
 		return SoftwareUpdateInstaller
@@ -212,6 +213,49 @@ type ServerSoftwareUpdate struct {
 	// Newer are the newest stable versions of newer lines (one per line, newest first): a bigger change.
 	Newer []SoftwareVersionOption `json:"newer"`
 	Error string                  `json:"error,omitempty"`
+	// InstalledBuild is the build the installed jar was matched to by its sha256 (software whose jar does not
+	// name its build, like ASP).
+	InstalledBuild string `json:"installedBuild,omitempty"`
+	// Switch lists the compatible software the server can switch to on its Minecraft version (Paper, Purpur,
+	// ASP: they run the same plugins).
+	Switch []SoftwareSwitchOption `json:"switch"`
+}
+
+// SoftwareSwitchOption is a compatible software and the build a switch installs.
+type SoftwareSwitchOption struct {
+	Software string `json:"software"`
+	Name     string `json:"name"`
+	Version  string `json:"version"`
+	Build    string `json:"build,omitempty"`
+	Channel  string `json:"channel,omitempty"`
+}
+
+// switchFamily is software that runs the same plugins and worlds, so a server can move between them.
+var switchFamily = []string{SoftwarePaper, SoftwarePurpur, SoftwareASP}
+
+// SoftwareSwitchable reports whether a server on software from can switch to software to.
+func SoftwareSwitchable(from, to string) bool {
+	return from != to && containsString(switchFamily, from) && containsString(switchFamily, to)
+}
+
+// SoftwareSwitchOptions lists the software a server can switch to with the build each installs for its
+// Minecraft version (software without a build for it is left out).
+func SoftwareSwitchOptions(ctx context.Context, env *Env, software, version string) []SoftwareSwitchOption {
+	out := []SoftwareSwitchOption{}
+	if VersionNumber(version) == "" {
+		return out
+	}
+	for _, to := range switchFamily {
+		if !SoftwareSwitchable(software, to) {
+			continue
+		}
+		b, err := CatalogFor(env).ResolveBuild(ctx, to, version, "latest")
+		if err != nil || b == nil {
+			continue
+		}
+		out = append(out, SoftwareSwitchOption{Software: to, Name: SoftwareDisplayName(to), Version: b.Version, Build: b.Build, Channel: b.Channel})
+	}
+	return out
 }
 
 // MaxNewerLines caps ServerSoftwareUpdate.Newer.
@@ -219,7 +263,17 @@ const MaxNewerLines = 6
 
 // SoftwareUpdateFor looks up what a software can be updated to.
 func SoftwareUpdateFor(ctx context.Context, env *Env, software, version, build string) ServerSoftwareUpdate {
-	out := ServerSoftwareUpdate{Versions: []SoftwareVersionOption{}, Newer: []SoftwareVersionOption{}}
+	return SoftwareUpdateForJar(ctx, env, software, version, build, "")
+}
+
+func newSoftwareUpdate() ServerSoftwareUpdate {
+	return ServerSoftwareUpdate{Versions: []SoftwareVersionOption{}, Newer: []SoftwareVersionOption{}, Switch: []SoftwareSwitchOption{}}
+}
+
+// SoftwareUpdateForJar is SoftwareUpdateFor with the sha256 of the installed jar: a jar that is the latest build
+// is current whatever its build reads, and builds without a number (ASP) are matched by it.
+func SoftwareUpdateForJar(ctx context.Context, env *Env, software, version, build, jarSHA256 string) ServerSoftwareUpdate {
+	out := newSoftwareUpdate()
 	if r := softwareUpdateReason(software); r != "" {
 		out.Reason = r
 		return out
@@ -288,13 +342,42 @@ func SoftwareUpdateFor(ctx context.Context, env *Env, software, version, build s
 		b = &builds[0]
 	}
 	out.Latest = &SoftwareBuildOption{Version: b.Version, Build: b.Build, Channel: b.Channel, Time: b.Time}
+	sha := strings.ToLower(jarSHA256)
+	installed := installedBuild(ctx, env, software, version, sha)
+	if installed != nil {
+		out.InstalledBuild = installed.Build
+	}
 	switch c := compareVersions(b.Version, version); {
 	case c > 0:
 		out.Available = true
-	case c == 0 && build != "" && b.Build != "":
+	case c < 0:
+	case sha != "" && strings.EqualFold(b.SHA256, sha):
+		// the installed jar is the latest build
+	case software == SoftwareASP:
+		// ASP builds have no number: newer by date, or any build when the installed jar is not in the list
+		out.Available = sha != "" && b.SHA256 != "" && (installed == nil || (installed.Time != nil && b.Time != nil && b.Time.After(*installed.Time)))
+	case build != "" && b.Build != "":
 		out.Available = compareVersions(b.Build, build) > 0
 	}
 	return out
+}
+
+// installedBuild finds the build of a software whose jar does not name its build (ASP) by the jar's sha256 (nil:
+// not found, or the software names its builds).
+func installedBuild(ctx context.Context, env *Env, software, version, sha string) *CatalogBuild {
+	if software != SoftwareASP || sha == "" || version == "" {
+		return nil
+	}
+	builds, err := CatalogFor(env).Builds(ctx, software, version)
+	if err != nil {
+		return nil
+	}
+	for i := range builds {
+		if strings.EqualFold(builds[i].SHA256, sha) {
+			return &builds[i]
+		}
+	}
+	return nil
 }
 
 // ServerPluginView is one installed plugin or mod in the Software tab.
@@ -352,7 +435,7 @@ func BuildServerSoftwareView(ctx context.Context, env *Env, serverID string, sea
 	v := &ServerSoftwareView{ServerSoftwareStatus: statusOf(m.Software, m.Version), ServerID: serverID, Name: m.Name, Build: buildOf(d),
 		Jar: m.Jar, Confidence: m.Confidence, Running: m.Running != nil && *m.Running, Players: m.Players,
 		Plugins: []ServerPluginView{}, Jobs: []JobView{}, Warnings: []string{}, CheckedAt: env.now().UTC(),
-		Update: ServerSoftwareUpdate{Versions: []SoftwareVersionOption{}, Newer: []SoftwareVersionOption{}}}
+		Update: newSoftwareUpdate()}
 	if d != nil && !d.DetectedAt.IsZero() {
 		t := d.DetectedAt
 		v.DetectedAt = &t
@@ -382,7 +465,17 @@ func BuildServerSoftwareView(ctx context.Context, env *Env, serverID string, sea
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		v.Update = SoftwareUpdateFor(ctx, env, m.Software, m.Version, v.Build)
+		jarSHA := ""
+		if d != nil {
+			jarSHA = d.JarSHA256
+		}
+		v.Update = SoftwareUpdateForJar(ctx, env, m.Software, m.Version, v.Build, jarSHA)
+		if v.Build == "" {
+			v.Build = v.Update.InstalledBuild
+		}
+		if v.Update.Supported {
+			v.Update.Switch = SoftwareSwitchOptions(ctx, env, m.Software, m.Version)
+		}
 	}()
 	updates, err := ListPluginUpdates(ctx, env, inv, PluginUpdatesOptions{Servers: []string{serverID}, Search: search})
 	wg.Wait()
@@ -433,7 +526,10 @@ type ServerSoftwareRequest struct {
 	Kind string `json:"kind"`
 	// Version and Build pick the software (default: the newest build of the newest stable version of the
 	// installed line). A version of a newer line needs NewMinecraft; older versions are refused.
-	Version      string `json:"version,omitempty"`
+	Version string `json:"version,omitempty"`
+	// Software switches to a compatible software (paper, purpur, asp; default: the installed one), on the
+	// installed Minecraft version unless Version says otherwise.
+	Software     string `json:"software,omitempty"`
 	Build        string `json:"build,omitempty"`
 	NewMinecraft bool   `json:"newMinecraft,omitempty"`
 	// Plugins (ids or names) or All are updated; AllowMajor lets them cross a major version.
@@ -487,12 +583,21 @@ func SoftwareActionRequest(ctx context.Context, env *Env, serverID string, req S
 		if r := softwareUpdateReason(m.Software); r != "" {
 			return "", nil, ErrSoftwareUnsupported
 		}
-		version, build, err := softwareTarget(ctx, env, m.Software, m.Version, req)
-		if err != nil {
+		target := m.Software
+		var version, build string
+		if to := strings.ToLower(strings.TrimSpace(req.Software)); to != "" && to != m.Software {
+			if !SoftwareSwitchable(m.Software, to) {
+				return "", nil, Invalid("%s can't be switched to %s here; only Paper, Purpur and ASP can be switched between", SoftwareDisplayName(m.Software), to)
+			}
+			target = to
+			if version, build, err = switchTarget(ctx, env, to, m.Version, req); err != nil {
+				return "", nil, err
+			}
+		} else if version, build, err = softwareTarget(ctx, env, m.Software, m.Version, req); err != nil {
 			return "", nil, err
 		}
 		action = "software-upgrade"
-		body = SoftwareUpgradeRequest{Selector: sel, Target: SoftwareTarget{Type: m.Software, Version: version, Build: build}, Backup: req.Backup,
+		body = SoftwareUpgradeRequest{Selector: sel, Target: SoftwareTarget{Type: target, Version: version, Build: build}, Backup: req.Backup,
 			RestartOptions: ro}
 	case SoftwareKindPlugins:
 		if !req.All && len(req.Plugins) == 0 {
@@ -562,6 +667,29 @@ func softwareTarget(ctx context.Context, env *Env, software, current string, req
 		}
 	}
 	return version, req.Build, nil
+}
+
+// switchTarget picks the version and build of a switch: the installed Minecraft version (worlds stay on it) or
+// a newer one, and the newest build of the target software for it.
+func switchTarget(ctx context.Context, env *Env, to, current string, req ServerSoftwareRequest) (string, string, error) {
+	version := firstNonEmpty(req.Version, current)
+	if version == "" || version == "latest" {
+		return "", "", Invalid("the installed Minecraft version is unknown; pick the version to switch to")
+	}
+	if current != "" && compareVersions(version, current) < 0 {
+		return "", "", Invalid("%s is older than the installed %s; going back is not supported", version, current)
+	}
+	if current != "" && MinecraftLine(version) != MinecraftLine(current) && !req.NewMinecraft {
+		return "", "", Invalid("%s is a newer Minecraft version than %s; confirm it with newMinecraft", version, current)
+	}
+	b, err := CatalogFor(env).ResolveBuild(ctx, to, version, firstNonEmpty(req.Build, "latest"))
+	if err != nil {
+		if errors.Is(err, ErrCatalogNotFound) || isCatalogNotFound(err) {
+			return "", "", Invalid("%s has no build for Minecraft %s yet", SoftwareDisplayName(to), version)
+		}
+		return "", "", err
+	}
+	return b.Version, b.Build, nil
 }
 
 // PlanForServer plans a Software tab request.
@@ -640,10 +768,21 @@ func DescribeServerPlan(plan *Plan, inv *Inventory, serverID string, req ServerS
 			}
 			from := ""
 			if m != nil {
-				from = strings.TrimSpace(m.Version + " " + buildLabel(buildOf(d)))
+				build := buildOf(d)
+				if build == "" && d != nil && m.Software == SoftwareASP {
+					// the plan step resolved it from the jar's sha256
+					build = dataString(s, "fromBuild")
+				}
+				from = strings.TrimSpace(m.Version + " " + buildLabel(build))
+				if m.Software != dataString(s, "type") {
+					from = SoftwareDisplayName(m.Software) + " " + from
+				}
 			}
-			out.Items = append(out.Items, SoftwarePlanItem{Change: SoftwareKindSoftware, Name: dataString(s, "type"), From: from,
-				To: strings.TrimSpace(dataString(s, "version") + " " + buildLabel(dataString(s, "build")))})
+			to := strings.TrimSpace(dataString(s, "version") + " " + buildLabel(dataString(s, "build")))
+			if m != nil && m.Software != dataString(s, "type") {
+				to = SoftwareDisplayName(dataString(s, "type")) + " " + to
+			}
+			out.Items = append(out.Items, SoftwarePlanItem{Change: SoftwareKindSoftware, Name: dataString(s, "type"), From: from, To: to})
 		case ActionPluginUpdate:
 			for _, it := range autoUpdateItems(s) {
 				switch it.Status {
@@ -671,7 +810,7 @@ func DescribeServerPlan(plan *Plan, inv *Inventory, serverID string, req ServerS
 
 // softwareNames are the display names of the supported software (job summaries).
 var softwareNames = map[string]string{
-	SoftwarePaper: "Paper", SoftwarePurpur: "Purpur", SoftwareFolia: "Folia", SoftwareSpigot: "Spigot",
+	SoftwarePaper: "Paper", SoftwarePurpur: "Purpur", SoftwareASP: "ASP", SoftwareFolia: "Folia", SoftwareSpigot: "Spigot",
 	SoftwareVelocity: "Velocity", SoftwareBungeeCord: "BungeeCord", SoftwareWaterfall: "Waterfall",
 	SoftwareFabric: "Fabric", SoftwareForge: "Forge", SoftwareNeoForge: "NeoForge",
 }

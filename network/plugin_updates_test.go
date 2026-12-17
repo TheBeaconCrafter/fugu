@@ -41,7 +41,7 @@ func newUpdatesFixture(t *testing.T) *autoUpdateFixture {
 func TestKnownPluginsRegistry(t *testing.T) {
 	reKey := regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]*$`)
 	valid := map[string]bool{"paper": true, "purpur": true, "folia": true, "spigot": true, "bukkit": true, "velocity": true, "bungeecord": true,
-		"waterfall": true, "fabric": true, "forge": true, "neoforge": true, "sponge": true}
+		"waterfall": true, "fabric": true, "forge": true, "neoforge": true, "sponge": true, "asp": true}
 	seen := map[string]bool{}
 	for _, l := range network.KnownPlugins() {
 		assert.Regexp(t, reKey, l.Key)
@@ -56,7 +56,7 @@ func TestKnownPluginsRegistry(t *testing.T) {
 				assert.True(t, valid[p], "%s: platform %s", l.Key, p)
 			}
 			switch v.Source {
-			case "modrinth", "hangar":
+			case "modrinth", "hangar", "infernalsuite":
 			case "github":
 				assert.Equal(t, 1, strings.Count(v.ID, "/"), l.Key)
 				_, err := regexp.Compile(v.Asset)
@@ -413,4 +413,99 @@ func TestListPluginUpdatesReportsUncheckedServers(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, out.Unchecked)
 	assert.NotNil(t, out.Unchecked, "an empty list, not null")
+}
+
+// TestCommunityPluginsResolve: the plugins of the user's network resolve to their download source on the
+// software they run, and the ASP plugin only on ASP.
+func TestCommunityPluginsResolve(t *testing.T) {
+	db := networktest.NewDB(t)
+	cases := []struct {
+		id, name, software, source, project string
+		prerelease                          bool
+	}{
+		{"fancyholograms", "FancyHolograms", network.SoftwareASP, "modrinth", "fancyholograms", true},
+		{"fancynpcs", "FancyNpcs", network.SoftwarePaper, "modrinth", "fancynpcs", true},
+		{"multiverse-core", "Multiverse-Core", network.SoftwarePurpur, "modrinth", "multiverse-core", false},
+		{"ambassador", "Ambassador", network.SoftwareVelocity, "modrinth", "ambassador", false},
+		{"signedvelocity", "SignedVelocity", network.SoftwareVelocity, "modrinth", "signedvelocity", false},
+		{"axiompaper", "AxiomPaper", network.SoftwarePaper, "modrinth", "axiom-paper-plugin", false},
+		{"basichomes", "BasicHomes", network.SoftwarePaper, "modrinth", "basichomes", false},
+		{"voicechat", "voicechat", network.SoftwarePaper, "modrinth", "simple-voice-chat", false},
+		{"voidworld", "VoidWorld", network.SoftwareASP, "modrinth", "voidworld", false},
+		{"velocity-scoreboard-api", "VelocityScoreboardAPI", network.SoftwareVelocity, "modrinth", "velocityscoreboardapi", false},
+		{"xclaim", "XClaim", network.SoftwarePaper, "hangar", "XClaim", false},
+		{"aspaperplugin", "ASPaperPlugin", network.SoftwareASP, "infernalsuite", "asp", false},
+		{"luckperms", "LuckPerms", network.SoftwareASP, "modrinth", "luckperms", false},
+		{"tab", "TAB", network.SoftwareVelocity, "modrinth", "tab-was-taken", false},
+		{"tab-bridge", "TAB-Bridge", network.SoftwareASP, "github", "NEZNAMY/TAB-Bridge", false},
+		{"fastasyncworldedit", "FastAsyncWorldEdit", network.SoftwareASP, "modrinth", "fastasyncworldedit", false},
+		{"viarewind", "ViaRewind", network.SoftwareVelocity, "modrinth", "viarewind", false},
+		{"placeholderapi", "PlaceholderAPI", network.SoftwareASP, "modrinth", "placeholderapi", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name+" on "+c.software, func(t *testing.T) {
+			res, err := network.ResolvePlugin(db, network.PluginIdent{ID: c.id, Name: c.name, Software: c.software})
+			require.NoError(t, err)
+			require.NotNil(t, res.Source)
+			assert.Equal(t, network.ResolvedKnown, res.By)
+			assert.Equal(t, c.source, res.Source.Source)
+			assert.Equal(t, c.project, res.Source.ID)
+			assert.Equal(t, c.prerelease, res.Source.Prerelease)
+		})
+	}
+	res, err := network.ResolvePlugin(db, network.PluginIdent{ID: "aspaperplugin", Software: network.SoftwarePaper})
+	require.NoError(t, err)
+	assert.Nil(t, res.Source, "the ASP plugin is not offered for Paper")
+	res, err = network.ResolvePlugin(db, network.PluginIdent{ID: "ambassador", Software: network.SoftwarePaper})
+	require.NoError(t, err)
+	assert.Nil(t, res.Source, "a proxy plugin is not offered for Paper")
+}
+
+// TestPrereleaseSourcesTakeBetaBuilds: a source marked prerelease (FancyHolograms only publishes betas) gets beta
+// builds, never alpha ones; other sources keep to releases.
+func TestPrereleaseSourcesTakeBetaBuilds(t *testing.T) {
+	network.InvalidateDetection()
+	env := networktest.NewEnv(t)
+	addServer(env, "paper001", "Paper", nodeNA, 25600, "minecraft-java", nil)
+	env.Files.PutBytes("paper001", "server.jar", networktest.PaperJar("paper", "26.3"))
+	env.Files.PutBytes("paper001", "plugins/FancyHolograms-2.11.0.jar", networktest.BukkitPlugin("FancyHolograms", "2.11.0"))
+	env.Files.PutBytes("paper001", "plugins/voicechat-bukkit-2.6.21.jar", networktest.BukkitPlugin("voicechat", "2.6.21"))
+	cs := networktest.NewCatalogServer(t, map[string][]byte{
+		"/v2/project/fancyholograms/version": []byte("[" + modrinthVersion("3.0.0-SNAPSHOT.96", "alpha", "fh3.jar", "2026-12-10T00:00:00Z", "26.3") + "," +
+			modrinthVersion("2.12.0+200", "beta", "fh2.jar", "2026-12-01T00:00:00Z", "26.3") + "]"),
+		"/v2/project/simple-voice-chat/version": []byte("[" + modrinthVersion("bukkit-2.6.28", "beta", "vc28.jar", "2026-12-10T00:00:00Z", "26.3") + "," +
+			modrinthVersion("bukkit-2.6.25", "release", "vc25.jar", "2026-11-01T00:00:00Z", "26.3") + "]"),
+	})
+	catalog := network.NewCatalog(network.CatalogURLs{Modrinth: cs.URL})
+	prev := network.CatalogFor
+	network.CatalogFor = func(*network.Env) *network.Catalog { return catalog }
+	t.Cleanup(func() { network.CatalogFor = prev })
+
+	inv, err := network.BuildServerInventory(context.Background(), env.Env, "paper001")
+	require.NoError(t, err)
+	out, err := network.ListPluginUpdates(context.Background(), env.Env, inv, network.PluginUpdatesOptions{})
+	require.NoError(t, err)
+	byID := map[string]network.PluginUpdateInfo{}
+	for _, it := range out.Items {
+		byID[it.Plugin] = it
+	}
+	fh := byID["fancyholograms"]
+	assert.Equal(t, network.UpdateAvailable, fh.Status, fh.Message)
+	require.NotNil(t, fh.Target)
+	assert.Equal(t, "2.12.0+200", fh.Target.Version, "the beta, not the alpha")
+	vc := byID["voicechat"]
+	assert.Equal(t, network.UpdateAvailable, vc.Status, vc.Message)
+	require.NotNil(t, vc.Target)
+	assert.Equal(t, "2.6.25", vc.Target.Number, "the release, not the beta")
+
+	ctx := context.Background()
+	v, err := catalog.ResolvePluginVersion(ctx, "modrinth", "simple-voice-chat", "latest", network.PluginQuery{Platform: "paper", MC: "26.3"})
+	require.NoError(t, err)
+	assert.Equal(t, "bukkit-2.6.25", v.Version, "latest is the newest release")
+	v, err = catalog.ResolvePluginVersion(ctx, "modrinth", "fancyholograms", "latest", network.PluginQuery{Platform: "paper", MC: "26.3", Prerelease: true})
+	require.NoError(t, err)
+	assert.Equal(t, "2.12.0+200", v.Version)
+	v, err = catalog.ResolvePluginVersion(ctx, "modrinth", "fancyholograms", "latest", network.PluginQuery{Platform: "paper", MC: "26.3"})
+	require.NoError(t, err)
+	assert.Equal(t, "3.0.0-SNAPSHOT.96", v.Version, "a project without releases still resolves to its newest build")
 }

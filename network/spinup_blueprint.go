@@ -136,7 +136,7 @@ func blueprintPlugin(ctx context.Context, env *Env, bp *BlueprintSpec, p Bluepri
 		return SpinUpPlugin{SHA256: p.SHA256, File: pluginJarName(p)}, nil
 	case PluginSourceURL:
 		return SpinUpPlugin{URL: p.URL, SHA256: p.SHA256, File: pluginJarName(p)}, nil
-	case PluginSourceModrinth, PluginSourceHangar, PluginSourceGitHub:
+	case PluginSourceModrinth, PluginSourceHangar, PluginSourceGitHub, PluginSourceInfernalSuite:
 		mc := bp.Software.Version
 		if mc == "latest" {
 			mc = ""

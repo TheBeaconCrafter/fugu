@@ -12,7 +12,7 @@ func (m *Match) Matches(mv *MemberView) bool {
 	if m == nil {
 		return true
 	}
-	if len(m.Software) > 0 && !containsFold(m.Software, mv.Software) {
+	if len(m.Software) > 0 && !containsFold(m.Software, mv.Software) && !containsFold(m.Software, SoftwareFamily(mv.Software)) {
 		return false
 	}
 	if len(m.Role) > 0 && !containsFold(m.Role, mv.Role) {

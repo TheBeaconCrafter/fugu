@@ -3,6 +3,8 @@ package network
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"sort"
 	"testing"
 
@@ -47,8 +49,12 @@ func TestInspectJarSoftware(t *testing.T) {
 	}{
 		{"paper", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
 			"META-INF/versions.list": "x\tpaper-1.21.4\tpaper-1.21.4.jar\n", "version.json": `{"id":"1.21.4"}`}, SoftwarePaper, "1.21.4", ""},
-		{"asp fork is paper", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
-			"META-INF/versions.list": "x\tasp-server-1.21.4\tasp-server-1.21.4.jar\n"}, SoftwarePaper, "1.21.4", ""},
+		{"asp fork is asp", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
+			"META-INF/versions.list": "x\tasp-server-1.21.4\tasp-server-1.21.4.jar\n"}, SoftwareASP, "1.21.4", ""},
+		{"aspaper bundle", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
+			"META-INF/versions.list": "d77e669b\t26.3\t26.3/aspaper-26.3.jar\n"}, SoftwareASP, "26.3", ""},
+		{"pufferfish stays paper", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
+			"META-INF/versions.list": "x\t1.21.4\tpufferfish-1.21.4.jar\n"}, SoftwarePaper, "1.21.4", ""},
 		{"purpur", map[string]string{"META-INF/MANIFEST.MF": manifest("Main-Class", "io.papermc.paperclip.Main"),
 			"META-INF/versions.list": "x\tpurpur-1.21.3\tpurpur-1.21.3.jar\n"}, SoftwarePurpur, "1.21.3", ""},
 		{"folia", map[string]string{"META-INF/versions.list": "x\tfolia-1.21.4\tfolia-1.21.4.jar\n"}, SoftwareFolia, "1.21.4", ""},
@@ -151,7 +157,8 @@ func TestJarNameSoftware(t *testing.T) {
 		{"velocity-3.4.0-SNAPSHOT-500.jar", SoftwareVelocity, "3.4.0-SNAPSHOT", "500"},
 		{"velocity.jar", SoftwareVelocity, "", ""},
 		{"NanoLimbo-1.9.8-all.jar", SoftwareNanoLimbo, "1.9.8", ""},
-		{"asp-server.jar", SoftwarePaper, "", ""},
+		{"asp-server.jar", SoftwareASP, "", ""},
+		{"aspaper-26.3.jar", SoftwareASP, "26.3", ""},
 		{"fabric-server-launch.jar", SoftwareFabric, "", ""},
 		{"BungeeCord.jar", SoftwareBungeeCord, "", ""},
 		{"forge-1.20.1-47.2.0.jar", SoftwareForge, "1.20.1", ""},
@@ -283,11 +290,23 @@ func TestOpenJarStreamSpoolsBigJars(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, j.closer, "spooled to a temporary file")
 	assert.Equal(t, "big", inspectJar(j.Reader).Plugins[0].ID)
+	sum := sha256.Sum256(buf.Bytes())
+	want := hex.EncodeToString(sum[:])
+	assert.Equal(t, want, j.SHA256, "hashed while spooling")
 	j.Close()
 
 	// a size that lies about the content still works
 	j, err = openJarStream(bytes.NewReader(buf.Bytes()), 10)
 	require.NoError(t, err)
+	assert.Equal(t, want, j.SHA256)
+	j.Close()
+
+	// small jars are hashed in memory
+	jarMemoryLimit = 1 << 20
+	j, err = openJarStream(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	assert.Nil(t, j.closer, "kept in memory")
+	assert.Equal(t, want, j.SHA256)
 	j.Close()
 
 	MaxJarRead = 1024

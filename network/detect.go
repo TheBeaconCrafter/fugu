@@ -40,7 +40,7 @@ var (
 	reJarArg   = regexp.MustCompile(`-jar\s+("[^"]+"|'[^']+'|\S+)`)
 	reVarRef   = regexp.MustCompile(`\$\{([A-Za-z0-9_.-]+)\}`)
 	reForgeLib = regexp.MustCompile(`libraries/net/(minecraftforge/forge|neoforged/neoforge|neoforged/forge)/([^/\s]+)/`)
-	reJarName  = regexp.MustCompile(`(?i)^(paper|purpur|folia|velocity|waterfall|spigot|bungeecord|fabric-server-mc|forge|neoforge|nanolimbo|asp-server|minecraft_server|server)[-_.]?(.*?)\.jar$`)
+	reJarName  = regexp.MustCompile(`(?i)^(paper|purpur|folia|velocity|waterfall|spigot|bungeecord|fabric-server-mc|forge|neoforge|nanolimbo|asp-server|aspaper|minecraft_server|server)[-_.]?(.*?)\.jar$`)
 	reLogLines = []struct {
 		re       *regexp.Regexp
 		software string
@@ -218,6 +218,9 @@ func templateSoftware(def *pufferpanel.Server) string {
 		return ""
 	}
 	name := strings.ToLower(def.Display + " " + def.Type.Type)
+	if strings.Contains(name, "advancedslimepaper") || strings.Contains(name, "aspaper") {
+		return SoftwareASP
+	}
 	for _, s := range []string{SoftwareVelocity, SoftwareWaterfall, SoftwareBungeeCord, SoftwareNanoLimbo, SoftwareFolia, SoftwarePurpur,
 		SoftwarePaper, SoftwareNeoForge, SoftwareForge, SoftwareFabric, SoftwareSpigot} {
 		if strings.Contains(name, s) {
@@ -238,8 +241,8 @@ func jarNameSoftware(name string) (software, version, build string) {
 		software = SoftwareNanoLimbo
 	case strings.HasPrefix(lower, "bungeecord"):
 		software = SoftwareBungeeCord
-	case strings.HasPrefix(lower, "asp-server"):
-		software = SoftwarePaper
+	case strings.HasPrefix(lower, "asp-server") || strings.HasPrefix(lower, "aspaper"):
+		software = SoftwareASP
 	case strings.HasPrefix(lower, "minecraft_server"):
 		software = SoftwareVanilla
 	}
@@ -521,6 +524,7 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 			if err != nil {
 				d.Sources = append(d.Sources, "jar unreadable: "+err.Error())
 			} else if info.Software != "" {
+				d.JarSHA256 = info.SHA256
 				setSoftware(info.Software, "jar:"+d.Jar)
 				setVersion(info.Version, info.Build, "jar:"+d.Jar)
 				jarStrong = info.Version != ""

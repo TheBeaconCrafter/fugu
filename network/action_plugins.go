@@ -72,7 +72,7 @@ func sourcePlatform(inv *Inventory, ids []string) string {
 				return SoftwareWaterfall
 			case SoftwareFabric, SoftwareForge, SoftwareNeoForge:
 				return m.Software
-			case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot:
+			case SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareSpigot:
 				return PlatformPaper
 			}
 		}
@@ -99,7 +99,7 @@ func resolvePluginSource(ctx context.Context, env *Env, src *PluginSource, inv *
 			return nil, err
 		}
 		sha = a.SHA256
-	case "modrinth", "hangar", "github":
+	case "modrinth", "hangar", "github", PluginSourceInfernalSuite:
 		if src.ID == "" {
 			return nil, Invalid("source.id is required for %s", src.Type)
 		}
@@ -140,6 +140,7 @@ func pluginCompatible(software string, platforms []string) bool {
 		SoftwareWaterfall:  {PlatformBungee},
 		SoftwarePaper:      {PlatformPaper, PlatformBukkit},
 		SoftwarePurpur:     {PlatformPaper, PlatformBukkit},
+		SoftwareASP:        {PlatformPaper, PlatformBukkit},
 		SoftwareFolia:      {PlatformPaper, PlatformBukkit},
 		SoftwareSpigot:     {PlatformBukkit},
 		SoftwareFabric:     {PlatformFabric},

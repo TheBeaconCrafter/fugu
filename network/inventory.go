@@ -83,7 +83,7 @@ func IsMinecraftType(t string) bool {
 		return true
 	}
 	switch t {
-	case SoftwareVelocity, SoftwareBungeeCord, SoftwareWaterfall, SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot,
+	case SoftwareVelocity, SoftwareBungeeCord, SoftwareWaterfall, SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareSpigot,
 		SoftwareFabric, SoftwareForge, SoftwareNeoForge, SoftwareNanoLimbo, "java-minecraft":
 		return true
 	}
@@ -610,10 +610,11 @@ func inventoryWarnings(inv *Inventory, results []*serverResult, now time.Time) [
 		if m.Software == "" || m.Software == SoftwareUnknown || m.Version == "" {
 			continue
 		}
-		if bySoftware[m.Software] == nil {
-			bySoftware[m.Software] = map[string][]string{}
+		sw := SoftwareFamily(m.Software)
+		if bySoftware[sw] == nil {
+			bySoftware[sw] = map[string][]string{}
 		}
-		bySoftware[m.Software][m.Version] = append(bySoftware[m.Software][m.Version], m.ServerID)
+		bySoftware[sw][m.Version] = append(bySoftware[sw][m.Version], m.ServerID)
 	}
 	for _, sw := range sortedMapKeys(bySoftware) {
 		versions := bySoftware[sw]

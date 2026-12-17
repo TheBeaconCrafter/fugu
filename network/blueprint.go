@@ -168,7 +168,16 @@ type BlueprintSpec struct {
 
 // IsCatalogSource reports whether plugins of a source come from a catalog (modrinth, hangar, github, auto).
 func IsCatalogSource(source string) bool {
-	return source == PluginSourceModrinth || source == PluginSourceHangar || source == PluginSourceGitHub || source == PluginSourceAuto
+	return IsPluginCatalog(source) || source == PluginSourceAuto
+}
+
+// IsPluginCatalog reports a plugin catalog with downloadable versions (modrinth, hangar, github, infernalsuite).
+func IsPluginCatalog(source string) bool {
+	switch source {
+	case PluginSourceModrinth, PluginSourceHangar, PluginSourceGitHub, PluginSourceInfernalSuite:
+		return true
+	}
+	return false
 }
 
 // DefaultInputs are the inputs of a spin-up request that gives none (every default).
@@ -322,9 +331,14 @@ func (s *BlueprintSpec) Validate() error {
 	for i := range s.Plugins {
 		p := &s.Plugins[i]
 		switch p.Source {
-		case PluginSourceModrinth, PluginSourceHangar:
+		case PluginSourceModrinth, PluginSourceHangar, PluginSourceInfernalSuite:
 			if p.ID == "" {
 				return Invalid("plugin %d: give the %s project id", i+1, p.Source)
+			}
+			if p.Asset != "" {
+				if _, err := regexp.Compile(p.Asset); err != nil {
+					return Invalid("plugin %d: asset is not a regular expression: %v", i+1, err)
+				}
 			}
 		case PluginSourceGitHub:
 			if strings.Count(p.ID, "/") != 1 || !reGitHubRepo.MatchString(p.ID) {

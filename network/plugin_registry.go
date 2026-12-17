@@ -35,6 +35,7 @@ var knownPluginsJSON []byte
 const (
 	PlatformKeyPaper      = "paper"
 	PlatformKeyPurpur     = "purpur"
+	PlatformKeyASP        = "asp"
 	PlatformKeyFolia      = "folia"
 	PlatformKeySpigot     = "spigot"
 	PlatformKeyBukkit     = "bukkit"
@@ -54,6 +55,9 @@ func PlatformKeys(software string) []string {
 		return []string{PlatformKeyPaper, PlatformKeySpigot, PlatformKeyBukkit}
 	case SoftwarePurpur:
 		return []string{PlatformKeyPurpur, PlatformKeyPaper, PlatformKeySpigot, PlatformKeyBukkit}
+	case SoftwareASP:
+		// ASP plugins are listed under paper; the ASP plugin itself comes from InfernalSuite
+		return []string{PlatformKeyASP, PlatformKeyPaper, PlatformKeySpigot, PlatformKeyBukkit}
 	case SoftwareFolia:
 		return []string{PlatformKeyFolia}
 	case SoftwareSpigot:
@@ -83,13 +87,13 @@ func queryPlatform(software string) string {
 		return SoftwareWaterfall
 	case SoftwareFabric, SoftwareForge, SoftwareNeoForge:
 		return software
-	case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot:
+	case SoftwarePaper, SoftwarePurpur, SoftwareASP, SoftwareFolia, SoftwareSpigot:
 		return PlatformPaper
 	}
 	return ""
 }
 
-var validPlatformKeys = map[string]bool{PlatformKeyPaper: true, PlatformKeyPurpur: true, PlatformKeyFolia: true, PlatformKeySpigot: true,
+var validPlatformKeys = map[string]bool{PlatformKeyPaper: true, PlatformKeyPurpur: true, PlatformKeyASP: true, PlatformKeyFolia: true, PlatformKeySpigot: true,
 	PlatformKeyBukkit: true, PlatformKeyVelocity: true, PlatformKeyBungeeCord: true, PlatformKeyWaterfall: true, PlatformKeyFabric: true,
 	PlatformKeyForge: true, PlatformKeyNeoForge: true, PlatformKeySponge: true}
 
@@ -255,7 +259,7 @@ func blueprintRef(db *gorm.DB, ident PluginIdent) *PluginRef {
 			continue
 		}
 		for _, p := range spec.Plugins {
-			if (p.Source == PluginSourceModrinth || p.Source == PluginSourceHangar || p.Source == PluginSourceGitHub) && want != "" && normName(p.Name) == want {
+			if IsPluginCatalog(p.Source) && want != "" && normName(p.Name) == want {
 				return &PluginRef{Source: p.Source, ID: p.ID, Asset: p.Asset, Prerelease: p.Prerelease}
 			}
 		}
@@ -463,7 +467,7 @@ func SavePluginMapping(db *gorm.DB, plugin string, req PluginMappingRequest, use
 		return nil, Invalid("give the plugin's id (as in the plugin list)")
 	}
 	if req.Platform != "" && !validPlatformKeys[req.Platform] {
-		return nil, Invalid("platform must be empty or one of paper, purpur, folia, spigot, bukkit, velocity, bungeecord, waterfall, fabric, forge, neoforge, sponge")
+		return nil, Invalid("platform must be empty or one of paper, purpur, asp, folia, spigot, bukkit, velocity, bungeecord, waterfall, fabric, forge, neoforge, sponge")
 	}
 	switch req.Source {
 	case PluginSourceModrinth, PluginSourceHangar:
@@ -472,6 +476,15 @@ func SavePluginMapping(db *gorm.DB, plugin string, req PluginMappingRequest, use
 		}
 		if req.Asset != "" {
 			return nil, Invalid("asset is only for github")
+		}
+	case PluginSourceInfernalSuite:
+		if req.ID == "" || len(req.ID) > 200 || strings.ContainsAny(req.ID, "/\\ ") {
+			return nil, Invalid("give the InfernalSuite project (like asp)")
+		}
+		if req.Asset != "" {
+			if _, err := regexp.Compile(req.Asset); err != nil {
+				return nil, Invalid("asset is not a regular expression: %v", err)
+			}
 		}
 	case PluginSourceGitHub:
 		if strings.Count(req.ID, "/") != 1 || !reGitHubRepo.MatchString(req.ID) {
@@ -486,7 +499,7 @@ func SavePluginMapping(db *gorm.DB, plugin string, req PluginMappingRequest, use
 			}
 		}
 	default:
-		return nil, Invalid("source must be modrinth, hangar or github")
+		return nil, Invalid("source must be modrinth, hangar, github or infernalsuite")
 	}
 	row := models.NetworkPluginMapping{Plugin: plugin, Platform: req.Platform, Source: req.Source, ProjectID: req.ID, Asset: req.Asset,
 		Prerelease: req.Prerelease, CreatedBy: user}

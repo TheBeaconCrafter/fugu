@@ -71,7 +71,7 @@ func TestDetectWithConditionalTemplate(t *testing.T) {
 		{"asp fork", "paper", func(env *networktest.Env) {
 			env.Servers.Def("s").Execution.Command = "java -jar asp-server.jar nogui"
 			env.Files.PutBytes("s", "asp-server.jar", networktest.PaperJar("asp-server", "1.21.4"))
-		}, "paper", "1.21.4"},
+		}, "asp", "1.21.4"},
 		{"forge modpack via unix_args", "forge", func(env *networktest.Env) {
 			env.Files.Put("s", "libraries/net/minecraftforge/forge/1.20.1-47.4.0/unix_args.txt", "x")
 			env.Files.Put("s", "run.sh", "java @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.4.0/unix_args.txt \"$@\"\n")

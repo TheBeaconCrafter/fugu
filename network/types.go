@@ -20,15 +20,26 @@ const (
 	SoftwareWaterfall  = "waterfall"
 	SoftwarePaper      = "paper"
 	SoftwarePurpur     = "purpur"
-	SoftwareFolia      = "folia"
-	SoftwareSpigot     = "spigot"
-	SoftwareVanilla    = "vanilla"
-	SoftwareFabric     = "fabric"
-	SoftwareForge      = "forge"
-	SoftwareNeoForge   = "neoforge"
-	SoftwareNanoLimbo  = "nanolimbo"
-	SoftwareUnknown    = "unknown"
+	// SoftwareASP is AdvancedSlimePaper (InfernalSuite), a Paper fork that runs Paper plugins.
+	SoftwareASP       = "asp"
+	SoftwareFolia     = "folia"
+	SoftwareSpigot    = "spigot"
+	SoftwareVanilla   = "vanilla"
+	SoftwareFabric    = "fabric"
+	SoftwareForge     = "forge"
+	SoftwareNeoForge  = "neoforge"
+	SoftwareNanoLimbo = "nanolimbo"
+	SoftwareUnknown   = "unknown"
 )
+
+// SoftwareFamily is the software a fork counts as in selectors and drift warnings: ASP is Paper with slime
+// worlds, so "software: paper" picks ASP servers too.
+func SoftwareFamily(software string) string {
+	if software == SoftwareASP {
+		return SoftwarePaper
+	}
+	return software
+}
 
 // IsProxySoftware reports whether software is a proxy.
 func IsProxySoftware(software string) bool {
@@ -86,6 +97,8 @@ type PluginInfo struct {
 	Description string   `json:"description,omitempty"`
 	Size        int64    `json:"size"`
 	ModTime     int64    `json:"modTime"`
+	// SHA256 is the hex sha256 of the jar.
+	SHA256 string `json:"sha256,omitempty"`
 	// Error is set when the jar could not be read; ID then falls back to the file name.
 	Error string `json:"error,omitempty"`
 }
@@ -95,8 +108,10 @@ type Detection struct {
 	Software string `json:"software"`
 	Version  string `json:"version"`
 	// Build is the software build when known (Paper build, Velocity build, Fabric loader, Forge version).
-	Build      string       `json:"build,omitempty"`
-	Jar        string       `json:"jar"`
+	Build string `json:"build,omitempty"`
+	Jar   string `json:"jar"`
+	// JarSHA256 is the hex sha256 of Jar, when it was read.
+	JarSHA256  string       `json:"jarSha256,omitempty"`
 	Confidence string       `json:"confidence"`
 	Sources    []string     `json:"sources,omitempty"`
 	Plugins    []PluginInfo `json:"plugins,omitempty"`

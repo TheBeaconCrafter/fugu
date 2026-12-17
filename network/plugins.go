@@ -179,9 +179,26 @@ func pluginFromJarInfo(file string, size, modTime int64, info *JarInfo, err erro
 	if err != nil {
 		p.Error = err.Error()
 	}
+	if info != nil {
+		p.SHA256 = info.SHA256
+	}
 	if info != nil && len(info.Plugins) > 0 {
 		d := info.Plugins[0]
 		p.ID, p.Name, p.Version, p.Platform, p.Authors, p.Description = d.ID, d.Name, d.Version, d.Platform, d.Authors, d.Description
+		if strings.Contains(p.Version, "${") {
+			// an unfilled build placeholder (ViaRewind's velocity-plugin.json): another descriptor or the manifest
+			// knows the version
+			p.Version = ""
+			for _, o := range info.Plugins[1:] {
+				if o.Version != "" && !strings.Contains(o.Version, "${") {
+					p.Version = o.Version
+					break
+				}
+			}
+			if p.Version == "" && !strings.Contains(info.ImplVersion, "${") {
+				p.Version = info.ImplVersion
+			}
+		}
 		return p
 	}
 	base := strings.TrimSuffix(path.Base(file), ".jar")
@@ -226,7 +243,8 @@ func cachedJarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, ser
 	}
 	if found && row.Size == size && row.ModTime == modTime {
 		info := &JarInfo{}
-		if json.Unmarshal([]byte(row.RawDescriptor), info) == nil {
+		// rows cached before jars were hashed are read once more
+		if json.Unmarshal([]byte(row.RawDescriptor), info) == nil && info.SHA256 != "" {
 			return info, nil
 		}
 	}
@@ -236,6 +254,7 @@ func cachedJarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, ser
 	}
 	defer jar.Close()
 	info := inspectJar(jar.Reader)
+	info.SHA256 = jar.SHA256
 	if env.DB != nil {
 		raw, _ := json.Marshal(info)
 		row := models.NetworkPluginCache{ServerID: serverID, File: file, Size: size, ModTime: modTime, RawDescriptor: string(raw), UpdatedAt: env.now()}
