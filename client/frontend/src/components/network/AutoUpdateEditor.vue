@@ -3,7 +3,7 @@
 // reads and writes the spec JSON the editor below shows
 import { computed, inject } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { parseSpec, pluginAutoUpdate, pluginLabel, setPluginAutoUpdate, setSpecAutoUpdate } from '@/utils/networkAutoUpdate'
+import { effectiveVersion, parseSpec, pluginAutoUpdate, versionInput, pluginLabel, setPluginAutoUpdate, setSpecAutoUpdate } from '@/utils/networkAutoUpdate'
 const text = defineModel({ type: String, required: true })
 const { l, edit } = inject('network')
 const { t } = useI18n()
@@ -13,7 +13,13 @@ function change(fn) {
   const next = parseSpec(text.value)
   if (next && fn(next) !== false) text.value = JSON.stringify(next, null, 2)
 }
-const reason = (p) => t('network.autoUpdateReason.' + p.reason, { version: p.plugin.version })
+const reason = (p) => {
+  const input = versionInput(spec.value, p.plugin)
+  return t('network.autoUpdateReason.' + p.reason, {
+    version: input ? effectiveVersion(spec.value, p.plugin) : p.plugin.version,
+    input: input?.label || input?.name || ''
+  })
+}
 </script>
 <template>
   <section class="autoupdate-editor">

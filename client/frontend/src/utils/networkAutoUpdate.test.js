@@ -7,6 +7,8 @@ import {
   pluginAutoUpdate,
   pluginLabel,
   setPluginAutoUpdate,
+  effectiveVersion,
+  versionInput,
   setSpecAutoUpdate,
   waitingCounts,
   waitingItems
@@ -155,5 +157,37 @@ describe('pickableServers', () => {
     expect(pickableServers(servers, [], 'bung').map((s) => s.id)).toEqual(['1'])
     expect(pickableServers(servers, [], 'nc1').map((s) => s.id)).toEqual(['2'])
     expect(pickableServers(servers, [], ' 3 ').map((s) => s.id)).toEqual(['3'])
+  })
+})
+
+describe('registry plugins and versions from inputs', () => {
+  const spec = {
+    autoUpdate: { enabled: true, plugins: true },
+    inputs: [
+      { name: 'coreVersion', label: 'Core version', default: 'latest' },
+      { name: 'oldVersion', default: '1.2.0' }
+    ]
+  }
+  it('tracks registry and InfernalSuite plugins like any catalog plugin', () => {
+    expect(pluginAutoUpdate(spec, { source: 'auto', id: 'tab-bridge' })).toEqual({ tracked: true, explicit: false, locked: false, reason: null })
+    expect(pluginAutoUpdate(spec, { source: 'infernalsuite', id: 'asp' }).tracked).toBe(true)
+  })
+  it('follows a version input that is latest by default', () => {
+    const p = { source: 'github', id: 'a/core', version: '{{ .Inputs.coreVersion }}', autoUpdate: true }
+    expect(versionInput(spec, p).label).toBe('Core version')
+    expect(effectiveVersion(spec, p)).toBe('latest')
+    expect(pluginAutoUpdate(spec, p)).toEqual({ tracked: true, explicit: true, locked: false, reason: 'input' })
+    expect(setPluginAutoUpdate(spec, 0, true)).toBe(false) // spec has no plugins
+  })
+  it('counts an input with a pinned default as pinned', () => {
+    const p = { source: 'github', id: 'a/old', version: '{{ .Inputs.oldVersion }}' }
+    expect(effectiveVersion(spec, p)).toBe('1.2.0')
+    expect(pluginAutoUpdate(spec, p)).toMatchObject({ tracked: false, reason: 'pinned', locked: true })
+    const s = { ...spec, plugins: [p] }
+    expect(setPluginAutoUpdate(s, 0, true)).toBe(false)
+  })
+  it('keeps the old answer without a spec', () => {
+    expect(isPinned({ version: '{{ .Inputs.x }}' })).toBe(true)
+    expect(isPinned({ version: 'latest' })).toBe(false)
   })
 })

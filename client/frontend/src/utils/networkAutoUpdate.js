@@ -1,12 +1,34 @@
 // Helpers for the network screen's excluded servers, blueprint plugin
 // auto-update and blueprint templates (docs/features/network.md).
 
-const CATALOG = ['modrinth', 'hangar', 'github']
+// catalog sources, mirroring IsCatalogSource: 'auto' picks one of the others
+// per server software from the plugin registry
+const CATALOG = ['modrinth', 'hangar', 'github', 'infernalsuite', 'auto']
 
 export const isCatalogSource = (source) => CATALOG.includes(source)
 
+const INPUT_REF = /^\{\{\s*\.Inputs\.([A-Za-z0-9_]+)\s*\}\}$/
+
+// the blueprint input a plugin version is taken from ({{ .Inputs.name }}), or null
+export function versionInput(spec, plugin) {
+  const m = INPUT_REF.exec(String(plugin?.version || '').trim())
+  if (!m) return null
+  return (spec?.inputs || []).find((i) => i.name === m[1]) || { name: m[1] }
+}
+
+// the version a plugin gets with the default inputs, like pluginVersion in
+// network/blueprint.go; a template that is not a plain input stays as it is
+export function effectiveVersion(spec, plugin) {
+  const input = versionInput(spec, plugin)
+  if (input) return input.default === undefined || input.default === null ? '' : String(input.default)
+  return plugin?.version || ''
+}
+
 // a plugin pinned to a version (not empty or "latest") is never tracked by default
-export const isPinned = (plugin) => !!plugin?.version && plugin.version !== 'latest'
+export const isPinned = (plugin, spec) => {
+  const v = spec ? effectiveVersion(spec, plugin) : plugin?.version
+  return !!v && v !== 'latest'
+}
 
 // parses the blueprint editor's spec text; null when it is not a JSON object
 export function parseSpec(text) {
@@ -20,15 +42,18 @@ export function parseSpec(text) {
 
 // what the blueprint does for one plugin, mirroring BlueprintSpec.Tracks:
 // { tracked, explicit, locked, reason } where reason explains why the
-// plugin can't follow new releases ('copy', 'file' or 'pinned')
+// plugin can't follow new releases ('copy', 'file' or 'pinned'), or 'input'
+// for a version picked at spin-up that is latest by default
 export function pluginAutoUpdate(spec, plugin) {
   const catalog = isCatalogSource(plugin?.source)
-  const fallback = catalog && !!spec?.autoUpdate?.plugins && !isPinned(plugin)
+  const pinned = isPinned(plugin, spec)
+  const fallback = catalog && !!spec?.autoUpdate?.plugins && !pinned
   const explicit = catalog && typeof plugin?.autoUpdate === 'boolean'
-  const tracked = explicit ? plugin.autoUpdate : fallback
+  const tracked = explicit ? plugin.autoUpdate && !pinned : fallback
   let reason = null
   if (!catalog) reason = plugin?.source === 'copy' ? 'copy' : 'file'
-  else if (isPinned(plugin)) reason = 'pinned'
+  else if (pinned) reason = 'pinned'
+  else if (versionInput(spec, plugin)) reason = 'input'
   // a pinned catalog plugin may be switched off, never on (the panel answers 400)
   const locked = !catalog || (reason === 'pinned' && !tracked)
   return { tracked, explicit, locked, reason }
@@ -48,8 +73,8 @@ export function setSpecAutoUpdate(spec, key, value) {
 export function setPluginAutoUpdate(spec, index, value) {
   const plugin = spec?.plugins?.[index]
   if (!plugin || !isCatalogSource(plugin.source)) return false
-  if (value && isPinned(plugin)) return false
-  const fallback = !!spec.autoUpdate?.plugins && !isPinned(plugin)
+  if (value && isPinned(plugin, spec)) return false
+  const fallback = !!spec.autoUpdate?.plugins && !isPinned(plugin, spec)
   if (!!value === fallback) delete plugin.autoUpdate
   else plugin.autoUpdate = !!value
   return true
