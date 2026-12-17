@@ -49,6 +49,13 @@ export function showSoftwareTab(status, hasScope) {
   return !!(status && status.eligible) && typeof hasScope === 'function' && !!hasScope('server.software.view')
 }
 
+// How long to wait before asking for the status again: only when the daemon could not be reached (it was
+// starting or slow) or the call failed, 3 s, 6 s, 12 s, then give up (0).
+export function softwareStatusRetry(status, attempt) {
+  if (status && status.reason !== 'unreachable') return 0
+  return attempt < 3 ? 3000 * 2 ** attempt : 0
+}
+
 // What a plugin row shows: update, held (only a big update is newer), current, unknown (cannot check) or error.
 export function pluginState(p) {
   switch (p && p.status) {

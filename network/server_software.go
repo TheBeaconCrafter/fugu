@@ -169,6 +169,13 @@ func SoftwareStatus(ctx context.Context, env *Env, s *models.Server) (ServerSoft
 	u := &unreachable{nodeOf: map[string]uint{s.Identifier: NodeIDOf(s)}, down: map[uint]error{}}
 	tenv := &Env{DB: env.DB, Files: &timeoutFiles{Files: env.Files, u: u}, Servers: &timeoutServers{Servers: env.Servers, u: u}, Now: env.Now}
 	d := Detect(ctx, tenv, s.Identifier)
+	if d.Error != "" {
+		// the daemon was slow or starting: the network inventory's last look at this server still says
+		// what it runs, so the Software tab does not vanish on the first page load
+		if last := lastDetection(s.Identifier); last != nil && last.Error == "" {
+			d = last
+		}
+	}
 	software := firstNonEmpty(override, d.Software)
 	if d.Error != "" && (software == "" || software == SoftwareUnknown) {
 		// not cached: the node may be back soon

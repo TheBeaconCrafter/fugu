@@ -13,7 +13,7 @@ import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
 import { notificationFor } from '@/utils/preferences'
 import { canEditIdentity } from '@/utils/identity'
-import { showSoftwareTab } from '@/utils/serverSoftware'
+import { showSoftwareTab, softwareStatusRetry } from '@/utils/serverSoftware'
 
 // every tab is its own chunk and is only mounted once it was opened, so e.g.
 // chart.js (statistics) is not downloaded until the tab is visited
@@ -77,16 +77,26 @@ function onStatus(s) {
   if (shellServer && shellServer.server === props.server) shellServer.status = s
 }
 
-async function loadSoftwareStatus() {
+let softwareRetry = null
+async function loadSoftwareStatus(attempt = 0) {
   if (!props.server.hasScope('server.software.view') || !props.server.getSoftwareStatus) return
+  let st = null
   try {
-    const st = await props.server.getSoftwareStatus()
+    st = await props.server.getSoftwareStatus()
     hasSoftware.value = showSoftwareTab(st, s => props.server.hasScope(s))
   } catch {
     hasSoftware.value = false
   }
   if (shellServer && shellServer.server === props.server) shellServer.software = hasSoftware.value
+  // the daemon was starting or slow: look again shortly instead of hiding the tab for good
+  const wait = hasSoftware.value ? 0 : softwareStatusRetry(st, attempt)
+  if (wait && !unmountedSoftware) softwareRetry = setTimeout(() => loadSoftwareStatus(attempt + 1), wait)
 }
+let unmountedSoftware = false
+onUnmounted(() => {
+  unmountedSoftware = true
+  clearTimeout(softwareRetry)
+})
 
 let task = null
 onMounted(() => {

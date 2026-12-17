@@ -220,3 +220,13 @@ func resetInventoryCache() {
 	invCache.fresh, invCache.failing = 0, 0
 	invCache.gen++
 }
+
+// lastDetection is the detection of a server in the last inventory build, or nil. It never starts a build.
+func lastDetection(serverID string) *Detection {
+	invCache.mu.Lock()
+	defer invCache.mu.Unlock()
+	if invCache.inv == nil {
+		return nil
+	}
+	return invCache.inv.Detections[serverID]
+}

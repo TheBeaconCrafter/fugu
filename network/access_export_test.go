@@ -17,3 +17,6 @@ func SetLuckPermsSQL(t *testing.T, open func(src LuckPermsSQLSource) (*sql.DB, e
 	lpOpenSQL = open
 	t.Cleanup(func() { lpOpenSQL = prev })
 }
+
+// InvalidateSoftwareStatus drops cached Software tab statuses (tests).
+func InvalidateSoftwareStatus(serverIDs ...string) { invalidateStatus(serverIDs...) }

@@ -2,6 +2,7 @@ package network_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/pufferpanel/pufferpanel/v3"
@@ -99,4 +100,40 @@ func TestBuildServerInventory(t *testing.T) {
 	st, err = network.SoftwareStatus(context.Background(), f.Env, &models.Server{Identifier: "other001", Type: "terraria"})
 	require.NoError(t, err)
 	assert.Equal(t, network.ServerSoftwareStatus{Reason: network.SoftwareReasonNotMinecraft}, st)
+}
+
+// TestSoftwareStatus_LastInventory: when the daemon cannot be read (starting or slow), the status falls back to
+// the network inventory's last detection, so the Software tab does not disappear on the first page load.
+func TestSoftwareStatus_LastInventory(t *testing.T) {
+	f := networktest.NewEnv(t)
+	f.Servers.Add(&models.Server{Identifier: "slow0001", Name: "Slow", Type: "minecraft-java"},
+		&pufferpanel.Server{Execution: pufferpanel.Execution{Command: "java -jar server.jar"}})
+	f.Files.PutBytes("slow0001", "server.jar", networktest.PaperJar("paper", "1.21.4"))
+	network.InvalidateDetection()
+	network.ResetInventoryCache()
+	t.Cleanup(network.ResetInventoryCache)
+
+	// the last inventory saw it while the daemon answered
+	prev := network.BuildInventory
+	t.Cleanup(func() { network.BuildInventory = prev })
+	network.BuildInventory = func(ctx context.Context, env *network.Env) (*network.Inventory, error) {
+		return network.BuildServerInventory(ctx, env, "slow0001")
+	}
+	_, err := network.CachedInventory(context.Background(), f.Env)
+	require.NoError(t, err)
+
+	// now the daemon fails
+	f.Files.Fail = map[string]error{"slow0001:*": errors.New("node unreachable")}
+	network.InvalidateDetection()
+	st, err := network.SoftwareStatus(context.Background(), f.Env, &models.Server{Identifier: "slow0001", Type: "minecraft-java"})
+	require.NoError(t, err)
+	assert.True(t, st.Eligible, "the last inventory still knows it runs Paper")
+
+	// without an inventory it reports unreachable, as before
+	network.ResetInventoryCache()
+	network.InvalidateDetection()
+	network.InvalidateSoftwareStatus("slow0001")
+	st, err = network.SoftwareStatus(context.Background(), f.Env, &models.Server{Identifier: "slow0001", Type: "minecraft-java"})
+	require.NoError(t, err)
+	assert.Equal(t, network.SoftwareReasonUnreachable, st.Reason)
 }

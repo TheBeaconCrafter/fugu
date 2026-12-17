@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  softwareStatusRetry,
   bigVersion, canReview, compactNumber, defaultRestart, installRequest, isMods, planItems, samePlan, softwareErrorKey, updateReason, isProxy, jobError, jobProgress, jobState, jobTitle, nextVersion, pluginState,
   pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, shortVersion, sortPlugins, switchOptions,
   updatablePlugins, updateLabel, versionLabel, withChoices
@@ -218,5 +219,16 @@ describe('shortVersion', () => {
     expect(shortVersion('5.4.145')).toBe('5.4.145')
     expect(shortVersion('202612170930')).toBe('202612170930')
     expect(shortVersion(undefined)).toBe(undefined)
+  })
+})
+
+describe('softwareStatusRetry', () => {
+  it('retries only an unreachable daemon or a failed call, three times', () => {
+    expect(softwareStatusRetry({ reason: 'unreachable' }, 0)).toBe(3000)
+    expect(softwareStatusRetry({ reason: 'unreachable' }, 2)).toBe(12000)
+    expect(softwareStatusRetry({ reason: 'unreachable' }, 3)).toBe(0)
+    expect(softwareStatusRetry(null, 1)).toBe(6000)
+    expect(softwareStatusRetry({ reason: 'not-minecraft' }, 0)).toBe(0)
+    expect(softwareStatusRetry({ eligible: true }, 0)).toBe(0)
   })
 })
