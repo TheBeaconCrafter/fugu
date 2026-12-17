@@ -2,6 +2,7 @@ package seed
 
 import (
 	"context"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pufferpanel/pufferpanel/v3/config"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
@@ -157,4 +159,21 @@ func TestWriteNetworkJarsKeepsExistingFiles(t *testing.T) {
 	assert.Equal(t, "mine", string(got))
 
 	assert.Empty(t, networkJars("demo-lobby"), "only the network servers get jars")
+}
+
+// TestDemoConfigEnablesTheNetwork: the demo container's config turns the network screen on, so the seeded
+// network is visible (Fugu leaves it off by default).
+func TestDemoConfigEnablesTheNetwork(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "config.demo.json"))
+	require.NoError(t, err)
+	var cfg struct {
+		Panel struct {
+			Network struct {
+				Enable bool `json:"enable"`
+			} `json:"network"`
+		} `json:"panel"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &cfg))
+	assert.True(t, cfg.Panel.Network.Enable)
+	assert.Equal(t, "panel.network.enable", config.NetworkEnabled.Key())
 }

@@ -225,7 +225,8 @@ to rebuild the image.
   container at 256 MB and runs it with `init: true`, so tini is PID 1 and
   reaps the detached warm-up and any orphaned game server processes.
 - `demo/entrypoint.sh` copies `demo/config.demo.json` into the data volume on
-  first start, runs `fugu demo seed`, starts `fugu demo warmup` in the
+  first start (it turns the Minecraft network screen on, which Fugu leaves
+  off by default), runs `fugu demo seed`, starts `fugu demo warmup` in the
   background, then execs `fugu run`. Seeding is idempotent, so it runs on
   every start and only fills in what is missing.
   Set `FUGU_DEMO_SEED=0` to skip it, and `FUGU_DEMO_PASSWORD` to choose the

@@ -15,7 +15,10 @@
       "companyName": "Fugu Demo",
       "masterUrl": "http://localhost:8080"
     },
-    "registrationEnabled": false
+    "registrationEnabled": false,
+    "network": {
+      "enable": true
+    }
   },
   "daemon": {
     "data": {
