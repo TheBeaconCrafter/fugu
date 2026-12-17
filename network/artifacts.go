@@ -200,6 +200,36 @@ func newHash(algo string) hash.Hash {
 	return sha256.New()
 }
 
+// matches reports whether the cached jar sha has the given sha512, sha1 and md5 (sha256 is its name).
+func (s *ArtifactStore) matches(sha string, sums Checksums) bool {
+	want := map[string]string{"sha512": sums.SHA512, "sha1": sums.SHA1, "md5": sums.MD5}
+	hashes := map[string]hash.Hash{}
+	var writers []io.Writer
+	for algo, sum := range want {
+		if sum != "" {
+			hashes[algo] = newHash(algo)
+			writers = append(writers, hashes[algo])
+		}
+	}
+	if len(writers) == 0 {
+		return true
+	}
+	f, _, err := s.Open(sha)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if _, err := io.Copy(io.MultiWriter(writers...), f); err != nil {
+		return false
+	}
+	for algo, h := range hashes {
+		if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), strings.TrimSpace(want[algo])) {
+			return false
+		}
+	}
+	return true
+}
+
 // Put stores a jar from r, verifying the given checksums, and returns its row. The jar is inspected to tell
 // software from plugins.
 func (s *ArtifactStore) Put(r io.Reader, meta ArtifactMeta, sums Checksums) (*models.NetworkArtifact, error) {
@@ -333,9 +363,12 @@ func (s *ArtifactStore) Fetch(ctx context.Context, rawURL string, meta ArtifactM
 	defer lock.(*sync.Mutex).Unlock()
 	// a concurrent fetch may have stored it meanwhile
 	var done models.NetworkArtifact
+	// the same URL fetched before: catalogs without a sha256 (Modrinth gives sha512 and sha1) are checked against
+	// the cached file instead of downloading the jar again on every plan
 	if s.DB.Where("source_ref = ?", rawURL).Limit(1).Find(&done).Error == nil && done.SHA256 != "" &&
-		(sums.SHA256 == "" || strings.EqualFold(sums.SHA256, done.SHA256)) && sums.SHA512 == "" && sums.SHA1 == "" && sums.MD5 == "" {
-		if a, err := s.Get(done.SHA256); err == nil {
+		(sums.SHA256 == "" || strings.EqualFold(sums.SHA256, done.SHA256)) {
+		if a, err := s.Get(done.SHA256); err == nil && s.matches(a.SHA256, sums) {
+			s.DB.Model(a).Update("last_used_at", s.now())
 			return a, nil
 		}
 	}

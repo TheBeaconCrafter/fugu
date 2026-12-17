@@ -2,6 +2,7 @@ package network_test
 
 import (
 	"context"
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -210,6 +211,20 @@ func TestArtifactStore(t *testing.T) {
 	view := network.ArtifactViewOf(p)
 	require.NotNil(t, view.Descriptor)
 	assert.Equal(t, "luckperms", view.Descriptor.Plugins[0].ID)
+
+	// Modrinth gives sha512 and sha1, no sha256: the cached jar is checked instead of downloading it again
+	s1 := sha1.Sum(plugin)
+	modrinth := network.Checksums{SHA512: hex.EncodeToString(s512[:]), SHA1: hex.EncodeToString(s1[:])}
+	n = len(cs.Requests)
+	again, err := store.FetchPluginVersion(ctx, &network.CatalogPluginVersion{Source: "modrinth", Version: "5.4.145", URL: cs.URL + "/dl/lp.jar",
+		FileName: "LuckPerms.jar", Checksums: modrinth})
+	require.NoError(t, err)
+	assert.Equal(t, p.SHA256, again.SHA256)
+	assert.Equal(t, n, len(cs.Requests), "a cached plugin is not downloaded again for every plan")
+	// a different file behind the same URL is downloaded again (and fails the checksum here)
+	_, err = store.Fetch(ctx, cs.URL+"/dl/lp.jar", network.ArtifactMeta{}, network.Checksums{SHA512: strings.Repeat("0", 128)})
+	assert.ErrorIs(t, err, network.ErrChecksumMismatch)
+	assert.Equal(t, n+1, len(cs.Requests))
 
 	_, err = store.Fetch(ctx, cs.URL+"/dl/lp.jar", network.ArtifactMeta{}, network.Checksums{SHA1: "00"})
 	assert.ErrorIs(t, err, network.ErrChecksumMismatch)
