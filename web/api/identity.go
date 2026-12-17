@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"io"
 	"net/http"
 	"strings"
@@ -31,15 +32,15 @@ func registerServerIdentity(g *gin.RouterGroup) {
 	g.GET("/by-slug/:slug", getServerBySlug)
 	g.OPTIONS("/by-slug/:slug", response.CreateOptions("GET"))
 
-	g.PUT("/:serverId/slug", editIdentity, middleware.ResolveServerPanel, setServerSlug)
-	g.DELETE("/:serverId/slug", editIdentity, middleware.ResolveServerPanel, deleteServerSlug)
+	g.PUT("/:serverId/slug", editIdentity, audit.Middleware(audit.Spec{Action: "server.slug.change", TargetType: audit.TargetServer, TargetParam: "serverId", Body: audit.BodyFields("slug")}), middleware.ResolveServerPanel, setServerSlug)
+	g.DELETE("/:serverId/slug", editIdentity, audit.OnSuccess("server.slug.remove", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, deleteServerSlug)
 	g.OPTIONS("/:serverId/slug", response.CreateOptions("PUT", "DELETE"))
 
 	for _, kind := range []identity.ImageKind{identity.ImageBanner, identity.ImageIcon} {
 		k := kind
 		g.GET("/:serverId/"+string(k), middleware.RequiresPermission(scopes.ScopeServerView), middleware.ResolveServerPanel, serverImageHandler(k, getServerImage))
-		g.POST("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, serverImageHandler(k, uploadServerImage))
-		g.DELETE("/:serverId/"+string(k), editIdentity, middleware.ResolveServerPanel, serverImageHandler(k, deleteServerImage))
+		g.POST("/:serverId/"+string(k), editIdentity, audit.OnSuccess("server."+string(k)+".change", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, serverImageHandler(k, uploadServerImage))
+		g.DELETE("/:serverId/"+string(k), editIdentity, audit.OnSuccess("server."+string(k)+".remove", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, serverImageHandler(k, deleteServerImage))
 		g.OPTIONS("/:serverId/"+string(k), response.CreateOptions("GET", "POST", "DELETE"))
 	}
 }

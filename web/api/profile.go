@@ -27,11 +27,11 @@ const avatarRequestLimit = services.AvatarMaxUploadBytes + 64<<10
 
 func registerProfile(g *gin.RouterGroup) {
 	g.Handle("GET", "/profile", middleware.RequiresPermission(scopes.ScopeLogin), getSelfProfile)
-	g.Handle("PUT", "/profile", middleware.RequiresPermission(scopes.ScopeSelfEdit), updateSelfProfile)
+	g.Handle("PUT", "/profile", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.Middleware(audit.Spec{Action: "self.profile.update", Self: true}), updateSelfProfile)
 	g.Handle("OPTIONS", "/profile", response.CreateOptions("GET", "PUT"))
 
-	g.Handle("POST", "/avatar", middleware.RequiresPermission(scopes.ScopeSelfEdit), uploadSelfAvatar)
-	g.Handle("DELETE", "/avatar", middleware.RequiresPermission(scopes.ScopeSelfEdit), deleteSelfAvatar)
+	g.Handle("POST", "/avatar", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.Middleware(audit.Spec{Action: "self.avatar.change", Self: true}), uploadSelfAvatar)
+	g.Handle("DELETE", "/avatar", middleware.RequiresPermission(scopes.ScopeSelfEdit), audit.Middleware(audit.Spec{Action: "self.avatar.remove", Self: true}), deleteSelfAvatar)
 	g.Handle("OPTIONS", "/avatar", response.CreateOptions("POST", "DELETE"))
 }
 

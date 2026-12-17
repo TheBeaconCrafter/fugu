@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"net/http"
 	"strconv"
 	"time"
@@ -26,7 +27,7 @@ const maxAutomationBody = 1 << 20
 
 func registerAutomations(g *gin.RouterGroup) {
 	g.Handle("GET", "", middleware.RequiresPermission(scopes.ScopeAutomationsView), listAutomations)
-	g.Handle("POST", "", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), createAutomation)
+	g.Handle("POST", "", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), audit.Middleware(audit.Spec{Action: "automation.create", TargetType: audit.TargetAutomation, FromResponse: true}), createAutomation)
 	g.Handle("OPTIONS", "", response.CreateOptions("GET", "POST"))
 
 	g.Handle("GET", "/schema", middleware.RequiresPermission(scopes.ScopeAutomationsView), getAutomationSchema)
@@ -38,7 +39,7 @@ func registerAutomations(g *gin.RouterGroup) {
 	g.Handle("GET", "/export", middleware.RequiresPermission(scopes.ScopeAutomationsView), exportAutomations)
 	g.Handle("OPTIONS", "/export", response.CreateOptions("GET"))
 
-	g.Handle("POST", "/import", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), importAutomations)
+	g.Handle("POST", "/import", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), audit.Middleware(audit.Spec{Action: "automation.import"}), importAutomations)
 	g.Handle("OPTIONS", "/import", response.CreateOptions("POST"))
 
 	g.Handle("GET", "/runs", middleware.RequiresPermission(scopes.ScopeAutomationsView), listAllAutomationRuns)
@@ -47,15 +48,15 @@ func registerAutomations(g *gin.RouterGroup) {
 	g.Handle("GET", "/runs/:runId", middleware.RequiresPermission(scopes.ScopeAutomationsView), getAutomationRun)
 	g.Handle("OPTIONS", "/runs/:runId", response.CreateOptions("GET"))
 
-	g.Handle("POST", "/runs/:runId/cancel", middleware.RequiresPermission(scopes.ScopeAutomationsRun), cancelAutomationRun)
+	g.Handle("POST", "/runs/:runId/cancel", middleware.RequiresPermission(scopes.ScopeAutomationsRun), audit.Middleware(audit.Spec{Action: "automation.run.cancel", TargetType: "automation.run", TargetParam: "runId"}), cancelAutomationRun)
 	g.Handle("OPTIONS", "/runs/:runId/cancel", response.CreateOptions("POST"))
 
 	g.Handle("GET", "/:id", middleware.RequiresPermission(scopes.ScopeAutomationsView), getAutomation)
-	g.Handle("PUT", "/:id", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), updateAutomation)
-	g.Handle("DELETE", "/:id", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), deleteAutomation)
+	g.Handle("PUT", "/:id", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), audit.Middleware(audit.Spec{Action: "automation.update", TargetType: audit.TargetAutomation, TargetParam: "id", FromResponse: true}), updateAutomation)
+	g.Handle("DELETE", "/:id", middleware.RequiresPermission(scopes.ScopeAutomationsEdit), audit.OnSuccess("automation.delete", audit.TargetAutomation, "id"), deleteAutomation)
 	g.Handle("OPTIONS", "/:id", response.CreateOptions("GET", "PUT", "DELETE"))
 
-	g.Handle("POST", "/:id/run", middleware.RequiresPermission(scopes.ScopeAutomationsRun), runAutomation)
+	g.Handle("POST", "/:id/run", middleware.RequiresPermission(scopes.ScopeAutomationsRun), audit.OnSuccess("automation.run", audit.TargetAutomation, "id"), runAutomation)
 	g.Handle("OPTIONS", "/:id/run", response.CreateOptions("POST"))
 
 	g.Handle("GET", "/:id/runs", middleware.RequiresPermission(scopes.ScopeAutomationsView), listAutomationRuns)

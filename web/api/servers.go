@@ -95,13 +95,13 @@ func registerServers(g *gin.RouterGroup) {
 	g.OPTIONS("/:serverId/install", response.CreateOptions("POST"))
 
 	g.GET("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileView), middleware.ResolveServerPanel, proxyServerRequest)
-	g.PUT("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
-	g.DELETE("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
-	g.POST("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
+	g.PUT("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), audit.Middleware(audit.Spec{Action: "server.file.write", TargetType: audit.TargetServer, TargetParam: "serverId", Params: []string{"filename"}, Query: []string{"folder"}}), middleware.ResolveServerPanel, proxyServerRequest)
+	g.DELETE("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), audit.OnSuccess("server.file.delete", audit.TargetServer, "serverId", "filename"), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/file/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), audit.Middleware(audit.Spec{Action: "server.file.move", TargetType: audit.TargetServer, TargetParam: "serverId", Params: []string{"filename"}, Body: audit.BodyFields("to", "overwrite")}), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/file/*filename", response.CreateOptions("GET", "PUT", "DELETE", "POST"))
 
 	g.GET("/:serverId/console", middleware.RequiresPermission(scopes.ScopeServerConsole), middleware.ResolveServerPanel, proxyServerRequest)
-	g.POST("/:serverId/console", middleware.RequiresPermission(scopes.ScopeServerSendCommand), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/console", middleware.RequiresPermission(scopes.ScopeServerSendCommand), audit.Middleware(audit.Spec{Action: "server.console.command", TargetType: audit.TargetServer, TargetParam: "serverId", Body: audit.BodyText("command", 500)}), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/console", response.CreateOptions("GET", "POST"))
 
 	g.GET("/:serverId/stats", middleware.RequiresPermission(scopes.ScopeServerStats), middleware.ResolveServerPanel, proxyServerRequest)
@@ -115,10 +115,10 @@ func registerServers(g *gin.RouterGroup) {
 	g.OPTIONS("/:serverId/status", response.CreateOptions("GET"))
 
 	g.HEAD("/:serverId/archive/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
-	g.POST("/:serverId/archive/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/archive/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), audit.Middleware(audit.Spec{Action: "server.file.archive", TargetType: audit.TargetServer, TargetParam: "serverId", Params: []string{"filename"}, Body: archiveFiles}), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/archive/*filename", response.CreateOptions("HEAD", "POST"))
 
-	g.POST("/:serverId/extract/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), middleware.ResolveServerPanel, proxyServerRequest)
+	g.POST("/:serverId/extract/*filename", middleware.RequiresPermission(scopes.ScopeServerFileEdit), audit.Middleware(audit.Spec{Action: "server.file.extract", TargetType: audit.TargetServer, TargetParam: "serverId", Params: []string{"filename"}, Query: []string{"destination"}}), middleware.ResolveServerPanel, proxyServerRequest)
 	g.OPTIONS("/:serverId/extract/*filename", response.CreateOptions("POST"))
 
 	g.GET("/:serverId/backup", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getBackups)
@@ -1472,4 +1472,16 @@ func serverTypeAllowed(serverType string, allowed []string) bool {
 		}
 	}
 	return false
+}
+
+// archiveFiles records which files went into an archive (the request body is a JSON list of paths).
+func archiveFiles(body []byte, e *audit.Entry) {
+	var files []string
+	if json.Unmarshal(body, &files) == nil && len(files) > 0 {
+		if len(files) > 50 {
+			e.Details["count"] = len(files)
+			files = files[:50]
+		}
+		e.Details["files"] = files
+	}
 }

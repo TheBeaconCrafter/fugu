@@ -16,7 +16,6 @@ package audit
 
 import (
 	"encoding/json"
-	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -40,6 +39,9 @@ const (
 	TargetSession    = "session"
 )
 
+// connection is the database entries go to; tests replace it.
+var connection = database.GetConnection
+
 // maxDetailsSize caps the stored JSON details, so a careless caller cannot bloat the table.
 const maxDetailsSize = 8192
 
@@ -60,7 +62,7 @@ type Entry struct {
 // Record writes an entry for the current request: actor (user or OAuth2 client), client IP and user agent are
 // taken from c. c may be nil, then the entry is recorded as a system action.
 func Record(c *gin.Context, e Entry) {
-	db, err := database.GetConnection()
+	db, err := connection()
 	if err != nil {
 		logging.Error.Printf("audit: no database: %s", err)
 		return
@@ -78,6 +80,9 @@ func RecordWith(db *gorm.DB, c *gin.Context, e Entry) {
 	if db == nil {
 		return
 	}
+	if e.TargetName == "" && e.TargetId != "" {
+		e.TargetName = TargetName(db, e.TargetType, e.TargetId)
+	}
 	entry := build(c, e, time.Now())
 	if err := db.Create(entry).Error; err != nil {
 		logging.Error.Printf("audit: recording %s: %s", e.Action, err)
@@ -87,25 +92,9 @@ func RecordWith(db *gorm.DB, c *gin.Context, e Entry) {
 // OnSuccess returns middleware that records action after the rest of the chain ran, if the response status is
 // below 400. targetParam names the route parameter holding the target ID (empty for none); detailParams are
 // further route parameters copied into Details. Put it before middleware.HasTransaction in the chain so the
-// entry is written after the transaction committed.
+// entry is written after the transaction committed. See Middleware for more options.
 func OnSuccess(action, targetType, targetParam string, detailParams ...string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		c.Next()
-		if c.Writer.Status() >= http.StatusBadRequest {
-			return
-		}
-		e := Entry{Action: action, TargetType: targetType}
-		if targetParam != "" {
-			e.TargetId = c.Param(targetParam)
-		}
-		if len(detailParams) > 0 {
-			e.Details = make(map[string]interface{}, len(detailParams))
-			for _, p := range detailParams {
-				e.Details[p] = c.Param(p)
-			}
-		}
-		Record(c, e)
-	}
+	return Middleware(Spec{Action: action, TargetType: targetType, TargetParam: targetParam, Params: detailParams})
 }
 
 func build(c *gin.Context, e Entry, now time.Time) *models.AuditLog {

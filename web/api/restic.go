@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"net/http"
 	"strconv"
 
@@ -31,21 +32,21 @@ func registerRestic(g *gin.RouterGroup) {
 	}
 
 	route("GET", "/profiles", perm, resticListProfiles)
-	route("POST", "/profiles", perm, resticCreateProfile)
+	route("POST", "/profiles", perm, audit.Middleware(audit.Spec{Action: "restic.profile.create", TargetType: audit.TargetResticProfile, FromResponse: true}), resticCreateProfile)
 	options("/profiles", "GET", "POST")
 	route("GET", "/profiles/:id", perm, resticGetProfile)
-	route("PUT", "/profiles/:id", perm, resticPutProfile)
-	route("DELETE", "/profiles/:id", perm, resticDeleteProfile)
+	route("PUT", "/profiles/:id", perm, audit.Middleware(audit.Spec{Action: "restic.profile.update", TargetType: audit.TargetResticProfile, TargetParam: "id", FromResponse: true}), resticPutProfile)
+	route("DELETE", "/profiles/:id", perm, audit.OnSuccess("restic.profile.delete", audit.TargetResticProfile, "id"), resticDeleteProfile)
 	options("/profiles/:id", "GET", "PUT", "DELETE")
-	route("POST", "/profiles/:id/run", perm, resticRunProfile)
+	route("POST", "/profiles/:id/run", perm, audit.OnSuccess("restic.profile.run", audit.TargetResticProfile, "id"), resticRunProfile)
 	options("/profiles/:id/run", "POST")
 	route("GET", "/runs", perm, resticListRuns)
 	options("/runs", "GET")
 	route("GET", "/runs/:id", perm, resticGetRun)
 	options("/runs/:id", "GET")
-	route("POST", "/runs/:id/cancel", perm, resticCancelRun)
+	route("POST", "/runs/:id/cancel", perm, audit.OnSuccess("restic.run.cancel", "restic.run", "id"), resticCancelRun)
 	options("/runs/:id/cancel", "POST")
-	route("POST", "/import-script", perm, resticImportScript)
+	route("POST", "/import-script", perm, audit.Middleware(audit.Spec{Action: "restic.import", TargetType: audit.TargetResticProfile, FromResponse: true}), resticImportScript)
 	options("/import-script", "POST")
 	route("GET", "/capabilities/:nodeId", perm, resticCapabilities)
 	options("/capabilities/:nodeId", "GET")

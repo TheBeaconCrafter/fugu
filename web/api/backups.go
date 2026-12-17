@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"io"
 	"net/http"
 	"sort"
@@ -73,21 +74,21 @@ func registerBackups(g *gin.RouterGroup) {
 	g.OPTIONS("/types", response.CreateOptions("GET"))
 
 	g.GET("/targets", middleware.RequiresPermission(scopes.ScopeBackupTargetsView), listBackupTargets)
-	g.POST("/targets", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), createBackupTarget)
+	g.POST("/targets", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), audit.Middleware(audit.Spec{Action: "backup.target.create", TargetType: audit.TargetBackupTarget, FromResponse: true}), createBackupTarget)
 	g.OPTIONS("/targets", response.CreateOptions("GET", "POST"))
 	g.POST("/targets/test", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), testNewBackupTarget)
 	g.OPTIONS("/targets/test", response.CreateOptions("POST"))
 	g.GET("/targets/:id", middleware.RequiresPermission(scopes.ScopeBackupTargetsView), getBackupTarget)
-	g.PUT("/targets/:id", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), updateBackupTarget)
-	g.DELETE("/targets/:id", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), deleteBackupTarget)
+	g.PUT("/targets/:id", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), audit.Middleware(audit.Spec{Action: "backup.target.update", TargetType: audit.TargetBackupTarget, TargetParam: "id", FromResponse: true}), updateBackupTarget)
+	g.DELETE("/targets/:id", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), audit.OnSuccess("backup.target.delete", audit.TargetBackupTarget, "id"), deleteBackupTarget)
 	g.OPTIONS("/targets/:id", response.CreateOptions("GET", "PUT", "DELETE"))
 	g.POST("/targets/:id/test", middleware.RequiresPermission(scopes.ScopeBackupTargetsEdit), testBackupTarget)
 	g.OPTIONS("/targets/:id/test", response.CreateOptions("POST"))
 
 	g.GET("/panel/policy", middleware.RequiresPermission(scopes.ScopeBackupPanel), getPanelBackupPolicy)
-	g.PUT("/panel/policy", middleware.RequiresPermission(scopes.ScopeBackupPanel), updatePanelBackupPolicy)
+	g.PUT("/panel/policy", middleware.RequiresPermission(scopes.ScopeBackupPanel), audit.OnSuccess("backup.panel.policy", "", ""), updatePanelBackupPolicy)
 	g.OPTIONS("/panel/policy", response.CreateOptions("GET", "PUT"))
-	g.POST("/panel/run", middleware.RequiresPermission(scopes.ScopeBackupPanel), runPanelBackup)
+	g.POST("/panel/run", middleware.RequiresPermission(scopes.ScopeBackupPanel), audit.OnSuccess("backup.panel.run", "", ""), runPanelBackup)
 	g.OPTIONS("/panel/run", response.CreateOptions("POST"))
 
 	g.GET("/jobs", middleware.RequiresPermission(scopes.ScopeBackupPanel), listAllBackupJobs)
@@ -100,18 +101,18 @@ func registerBackups(g *gin.RouterGroup) {
 
 func registerServerBackups(g *gin.RouterGroup) {
 	g.GET("/:serverId/backups/policy", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getServerBackupPolicy)
-	g.PUT("/:serverId/backups/policy", middleware.RequiresPermission(scopes.ScopeServerBackupSchedule), middleware.ResolveServerPanel, updateServerBackupPolicy)
+	g.PUT("/:serverId/backups/policy", middleware.RequiresPermission(scopes.ScopeServerBackupSchedule), audit.OnSuccess("backup.policy.update", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, updateServerBackupPolicy)
 	g.OPTIONS("/:serverId/backups/policy", response.CreateOptions("GET", "PUT"))
 	g.GET("/:serverId/backups/targets", middleware.RequiresPermission(scopes.ScopeServerBackupSchedule), middleware.ResolveServerPanel, listServerBackupTargets)
 	g.OPTIONS("/:serverId/backups/targets", response.CreateOptions("GET"))
 	g.GET("/:serverId/backups/capabilities", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getServerBackupCapabilities)
 	g.OPTIONS("/:serverId/backups/capabilities", response.CreateOptions("GET"))
 	g.GET("/:serverId/backups/jobs", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, listServerBackupJobs)
-	g.POST("/:serverId/backups/jobs", middleware.RequiresPermission(scopes.ScopeServerBackupCreate), middleware.ResolveServerPanel, runServerBackup)
+	g.POST("/:serverId/backups/jobs", middleware.RequiresPermission(scopes.ScopeServerBackupCreate), audit.OnSuccess("backup.job.run", audit.TargetServer, "serverId"), middleware.ResolveServerPanel, runServerBackup)
 	g.OPTIONS("/:serverId/backups/jobs", response.CreateOptions("GET", "POST"))
 	g.GET("/:serverId/backups/jobs/:jobId", middleware.RequiresPermission(scopes.ScopeServerBackupView), middleware.ResolveServerPanel, getServerBackupJob)
 	g.OPTIONS("/:serverId/backups/jobs/:jobId", response.CreateOptions("GET"))
-	g.POST("/:serverId/backups/jobs/:jobId/restore", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), middleware.ResolveServerPanel, restoreServerBackupJob)
+	g.POST("/:serverId/backups/jobs/:jobId/restore", middleware.RequiresPermission(scopes.ScopeServerBackupRestore), audit.OnSuccess("backup.job.restore", audit.TargetServer, "serverId", "jobId"), middleware.ResolveServerPanel, restoreServerBackupJob)
 	g.OPTIONS("/:serverId/backups/jobs/:jobId/restore", response.CreateOptions("POST"))
 }
 

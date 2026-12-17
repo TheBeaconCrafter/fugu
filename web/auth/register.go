@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
+	"github.com/spf13/cast"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -66,6 +68,9 @@ func RegisterPost(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
+
+	audit.Record(c, audit.Entry{Action: "auth.register", TargetType: audit.TargetUser, TargetId: cast.ToString(user.ID), TargetName: user.Username, Actor: user,
+		Details: map[string]interface{}{"email": user.Email}})
 
 	err = services.GetEmailService().SendEmail(user.Email, "accountCreation", nil, true)
 	if err != nil {

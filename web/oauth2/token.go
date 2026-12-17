@@ -7,6 +7,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/audit"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/middleware"
+	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/oauth2"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
@@ -164,6 +165,7 @@ func handleTokenRequest(c *gin.Context) {
 			var token string
 			result, err := us.ValidatePasswordLogin(user.Email, request.Password)
 			if err != nil {
+				recordSftpLogin(c, user, server, node, false, "invalid credentials")
 				c.JSON(http.StatusBadRequest, &oauth2.ErrorResponse{Error: "invalid_request", ErrorDescription: "no access"})
 				return
 			}
@@ -179,6 +181,7 @@ func handleTokenRequest(c *gin.Context) {
 			}
 
 			if !allowed {
+				recordSftpLogin(c, user, server, node, false, "no sftp permission")
 				c.JSON(http.StatusBadRequest, &oauth2.ErrorResponse{Error: "invalid_request", ErrorDescription: "no access"})
 				return
 			}
@@ -192,6 +195,7 @@ func handleTokenRequest(c *gin.Context) {
 				return
 			}
 
+			recordSftpLogin(c, user, server, node, true, "")
 			c.JSON(http.StatusOK, &oauth2.TokenResponse{
 				AccessToken: token,
 				TokenType:   "Bearer",
@@ -211,3 +215,18 @@ type OAuth2TokenRequest struct {
 	Username     string `form:"username"`
 	Password     string `form:"password"`
 } //@name OAuth2TokenRequest
+
+// recordSftpLogin records an SFTP sign-in checked for a node. The IP is the node's: the SFTP client's address
+// is not passed on.
+func recordSftpLogin(c *gin.Context, user *models.User, server *models.Server, node *models.Node, ok bool, reason string) {
+	e := audit.Entry{Action: "auth.sftp", TargetType: audit.TargetServer, TargetId: server.Identifier, TargetName: server.Name,
+		Failed: !ok, Details: map[string]interface{}{"node": node.DisplayName()}}
+	if !ok {
+		e.Action = "auth.sftp.failed"
+		e.Details["reason"] = reason
+		e.Details["email"] = user.Email
+	} else {
+		e.Actor = user
+	}
+	audit.Record(c, e)
+}
