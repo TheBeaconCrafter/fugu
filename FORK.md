@@ -450,6 +450,12 @@ add a note saying so.
   `fugu-users-20261215-security-tables` and `fugu-audit-20261215-audit-log`;
   the JS API client gains `client/api/src/roles.js` and `client/api/src/audit.js`.
   Merged into `v3` on 2026-12-15.
+- The audit log also records logout, registration, SFTP logins, profile and
+  avatar changes, file writes/moves/deletes/archives, console commands,
+  server slugs, banners and icons, automations, backup targets and jobs and
+  restic profiles, and names every target. It can be searched (`q`) and
+  filtered by actor type, OAuth2 client and target; new read-only endpoints
+  `/api/audit/actors` and `/api/audit/targets` (`audit.view`).
 - The user management UI is frontend only: user list with filters, sorting,
   paging, bulk actions and invites; a tabbed user page (profile, permissions
   and roles, servers, sessions, security, activity); roles and audit log

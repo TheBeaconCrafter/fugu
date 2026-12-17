@@ -75,3 +75,18 @@ func FromAuditLog(a *AuditLog) *AuditLogView {
 		Details:       details,
 	}
 }
+
+// AuditActorView is someone who appears in the audit log (Fugu addition, GET /api/audit/actors).
+type AuditActorView struct {
+	Type     string `json:"type"`
+	Id       *uint  `json:"id,omitempty"`
+	ClientId string `json:"clientId,omitempty"`
+	Name     string `json:"name"`
+} //@name AuditActor
+
+// AuditTargetView is something the audit log has entries about (Fugu addition, GET /api/audit/targets).
+type AuditTargetView struct {
+	Type string `json:"type"`
+	Id   string `json:"id"`
+	Name string `json:"name"`
+} //@name AuditTarget

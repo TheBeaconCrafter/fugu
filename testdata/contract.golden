@@ -149,6 +149,10 @@
 . Variable.Value any json:"value"
 . VariableOption.Display string json:"display"
 . VariableOption.Value any json:"value"
+models AuditActorView.ClientId string json:"clientId,omitempty"
+models AuditActorView.Id *uint json:"id,omitempty"
+models AuditActorView.Name string json:"name"
+models AuditActorView.Type string json:"type"
 models AuditLog.Action string json:"-" gorm:"column:action;not null;size:100;index"
 models AuditLog.ActorClientId string json:"-" gorm:"column:actor_client_id;not null;size:100;default:''"
 models AuditLog.ActorId *uint json:"-" gorm:"column:actor_id;index"
@@ -178,6 +182,9 @@ models AuditLogView.TargetId string json:"targetId"
 models AuditLogView.TargetName string json:"targetName"
 models AuditLogView.TargetType string json:"targetType"
 models AuditLogView.UserAgent string json:"userAgent"
+models AuditTargetView.Id string json:"id"
+models AuditTargetView.Name string json:"name"
+models AuditTargetView.Type string json:"type"
 models Automation.CreatedAt time.Time
 models Automation.Description string gorm:"column:description;not null;size:1000;default:''"
 models Automation.Enabled bool gorm:"column:enabled;not null;default:false"
@@ -1056,11 +1063,14 @@ servers tty.DisableUnshare bool json:"disableUnshare"
 servers tty.Mounts []string json:"mounts"
 services Audit.DB *gorm.DB
 services AuditFilter.Action string
+services AuditFilter.ActorClient string
 services AuditFilter.ActorId *uint
+services AuditFilter.ActorType string
 services AuditFilter.Desc bool
 services AuditFilter.Ip string
 services AuditFilter.Page uint
 services AuditFilter.PageSize uint
+services AuditFilter.Query string
 services AuditFilter.Since *time.Time
 services AuditFilter.Success *bool
 services AuditFilter.TargetId string
@@ -1131,10 +1141,13 @@ services repoCache.LastRefreshed time.Time
 services repoCache.Path string
 web/api AuditSearch.Action string form:"action"
 web/api AuditSearch.Actor string form:"actor"
+web/api AuditSearch.ActorType string form:"actorType"
+web/api AuditSearch.Client string form:"client"
 web/api AuditSearch.Ip string form:"ip"
 web/api AuditSearch.Order string form:"order"
 web/api AuditSearch.Page uint form:"page"
 web/api AuditSearch.PageLimit uint form:"limit"
+web/api AuditSearch.Q string form:"q"
 web/api AuditSearch.Since string form:"since"
 web/api AuditSearch.Success string form:"success"
 web/api AuditSearch.TargetId string form:"targetId"

@@ -297,9 +297,13 @@ entry:
 ### Audit log
 
 `GET /api/audit` (`audit.view`), newest first. Query parameters (optional):
-`actor` (user ID), `action` (exact, or prefix ending in `*`, e.g. `user.*`),
-`targetType`, `targetId`, `ip`, `success` (`true`/`false`), `since`, `until`
-(RFC 3339), `order` (`desc` default / `asc`), `page`, `limit` (max 100).
+`actor` (user ID), `actorType` (`user`, `client`, `system`, `anonymous`),
+`client` (OAuth2 client ID), `action` (exact, or prefix ending in `*`, e.g.
+`user.*`), `targetType`, `targetId`, `ip`, `success` (`true`/`false`),
+`q` (case-insensitive text search over action, actor, target, IP and
+details; at most 200 characters), `since`, `until` (RFC 3339), `order`
+(`desc` default / `asc`), `page`, `limit` (max 100). Entries recorded without
+a target name get the target's current name in the response.
 
 ```json
 {"entries": [AuditLogEntry], "paging": {...}}
@@ -319,19 +323,36 @@ entry:
 `GET /api/audit/actions` (`audit.view`) → distinct recorded action names, for
 a filter dropdown.
 
+`GET /api/audit/actors` (`audit.view`) → everyone who appears in the log, for
+the "Who" filter: `[{"type": "user", "id": 1, "name": "admin"},
+{"type": "client", "clientId": "abc", "name": "backup script"}]` (users show
+their current username; at most 300).
+
+`GET /api/audit/targets?type=&q=` (`audit.view`) → every target in the log,
+for the "On" filter: `[{"type": "server", "id": "a1b2c3d4", "name": "Survival"}]`
+(current name when the object still exists, else the recorded one; at most
+300).
+
 Recorded actions include: `auth.login`, `auth.login.failed`,
 `oauth2.token.failed`, `user.create|update|delete`, `user.servers.transfer`,
 `user.perms.change`,
 `user.status.change`, `user.lock.auto`, `user.password.change|reset|require_reset|reset_email`,
 `user.invite`, `user.2fa.reset`, `user.email.change`, `user.sessions.revoke`,
 `user.session.revoke`, `user.client.revoke`, `user.roles.assign|remove`,
-`user.bulk`, `self.*` (OTP, passkeys, passwordless, clients, sessions),
+`user.bulk`, `auth.logout`, `auth.register`, `auth.sftp`, `auth.sftp.failed`,
+`self.*` (profile, avatar, OTP, passkeys, passwordless, clients, sessions),
 `role.create|update|delete`, `server.create|delete|rename|definition.edit|data.edit|flags.edit|user.edit|user.remove`,
-`server.start|stop|restart|kill|reload|install`,
-`automation.task.edit|delete|run`, `backup.create|delete|restore`,
+`server.start|stop|restart|kill|reload|install`, `server.console.command`
+(first 500 characters), `server.file.write|delete|move|archive|extract`,
+`server.slug|banner|icon.change|remove`,
+`automation.task.edit|delete|run`, `automation.create|update|delete|import|run|run.cancel`,
+`backup.create|delete|restore`, `backup.target.*`, `backup.policy.update`,
+`backup.panel.*`, `backup.job.run|restore`, `restic.*`,
 `node.create|update|delete|deployment.view`,
-`template.edit|delete|repo.create|repo.delete`, `settings.update` (keys
-only, never values).
+`template.edit|delete|repo.create|repo.delete`, `network.*` (Minecraft
+network), `settings.update` (keys only, never values).
+`audit/labels_test.go` fails when a recorded action has no English label in
+`client/frontend/src/lang/en_US/users.json`.
 
 Retention: `panel.audit.retentionDays` (default 90, 0 = keep forever). A
 background job prunes the log, expired sessions and spent reset/invite tokens
@@ -356,6 +377,15 @@ audit.RecordSystem(audit.Entry{Action: "automation.run", TargetType: audit.Targe
 // whole route, recorded when the response status is < 400; put it before
 // middleware.HasTransaction so it runs after the commit:
 g.POST("/:serverId/thing", middleware.RequiresPermission(...), audit.OnSuccess("thing.do", audit.TargetServer, "serverId"), ...)
+
+// more control: the target name is looked up before the handler runs (so a
+// delete keeps it), Query/Params copy request values into details, Body reads
+// selected request fields, Self targets the signed-in user and FromResponse
+// takes the target from the created object in the response.
+audit.Middleware(audit.Spec{
+    Action: "server.file.move", TargetType: audit.TargetServer, TargetParam: "serverId",
+    Params: []string{"filename"}, Body: audit.BodyFields("to", "overwrite"),
+})
 ```
 
 Never put secrets in `Details` (capped at 8 KiB). Write failures are logged
