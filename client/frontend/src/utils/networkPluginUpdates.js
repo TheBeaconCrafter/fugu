@@ -3,7 +3,8 @@
 // remembered source mappings and the registry variant per server software.
 
 const numeric = (a, b) => String(a || '').localeCompare(String(b || ''), 'en', { numeric: true })
-const versionOf = (r) => r?.version || r?.number || ''
+// the number (5.5.95) is the same for every platform's build; the version name may carry it (v5.5.95-bukkit)
+const versionOf = (r) => r?.number || r?.version || ''
 
 // groupUpdates turns GET /plugins/updates into what the Updates tab shows:
 //   ready:   plugins with at least one server that can update (status update)

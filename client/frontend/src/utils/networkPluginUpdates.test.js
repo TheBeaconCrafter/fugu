@@ -60,6 +60,16 @@ describe('groupUpdates', () => {
     ])
     expect(g.other.map((o) => o.plugin)).toEqual(['spark'])
   })
+  it('shows one target for builds of the same release on different platforms', () => {
+    const lp = groupUpdates({
+      items: [
+        { status: 'update', plugin: 'luckperms', serverId: 'proxy', installed: '5.4.145', target: { version: 'v5.5.95-velocity', number: '5.5.95' } },
+        { status: 'update', plugin: 'luckperms', serverId: 'lobby', installed: '5.4.145', target: { version: 'v5.5.95-bukkit', number: '5.5.95' } }
+      ]
+    }).ready[0]
+    expect(lp.to).toBe('5.5.95')
+    expect(lp.mixedTargets).toBe(false)
+  })
   it('copes with an empty answer', () => {
     expect(groupUpdates(undefined)).toEqual({ ready: [], held: [], sources: [], other: [], servers: 0 })
   })
