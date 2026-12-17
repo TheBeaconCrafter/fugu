@@ -318,6 +318,7 @@
   "actingOn": "Acting on 1 selected server | Acting on {count} selected servers",
   "searchPlugins": "Search plugins",
   "onOneServer": "On one server",
+  "onSelectedServers": "On the selected server | On the {count} selected servers",
   "mod": "mod",
   "noPluginMatches": "No matching plugins.",
   "onServers": "On 1 server | On {n} servers",

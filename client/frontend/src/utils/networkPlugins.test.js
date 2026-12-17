@@ -61,6 +61,11 @@ describe('filterPlugins', () => {
     expect(filterPlugins(list, { show: 'drift' }).map((p) => p.id)).toEqual(['luckperms'])
     expect(filterPlugins(list, { show: 'single' }).map((p) => p.id)).toEqual(['vault'])
   })
+  it('keeps the plugins on the selected servers', () => {
+    expect(filterPlugins(list, { show: 'selected', servers: ['s1'] }).map((p) => p.id)).toEqual(['luckperms', 'vault'])
+    expect(filterPlugins(list, { show: 'selected', servers: ['s2', 'p1'] }).map((p) => p.id)).toEqual(['luckperms'])
+    expect(filterPlugins(list, { show: 'selected', servers: [] }).map((p) => p.id)).toEqual(['luckperms', 'vault'])
+  })
 })
 
 describe('serverPlugins', () => {

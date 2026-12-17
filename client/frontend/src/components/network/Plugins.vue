@@ -31,7 +31,7 @@ const matrix = ref(),
   restart = ref('none'),
   open = ref(new Set()),
   search = ref(''),
-  show = ref(route.query.show === 'drift' ? 'drift' : 'all'),
+  show = ref(route.query.show === 'drift' ? 'drift' : route.query.servers ? 'selected' : 'all'),
   selectedId = ref(''),
   action = ref(null),
   source = ref(null),
@@ -39,7 +39,11 @@ const matrix = ref(),
   expandedServer = ref('')
 
 const list = computed(() => pluginList(matrix.value, rows.value))
-const shown = computed(() => filterPlugins(list.value, { search: search.value, show: show.value }))
+const shown = computed(() => filterPlugins(list.value, { search: search.value, show: show.value, servers: preselect.value }))
+// clearing the selection drops its filter too
+watch(preselect, (v) => {
+  if (!v.length && show.value === 'selected') show.value = 'all'
+})
 const selected = computed(() => list.value.find((p) => p.id === selectedId.value))
 const byServer = computed(() => serverPlugins(list.value, rows.value))
 const grouped = computed(() => groupUpdates(updates.value))
@@ -320,6 +324,7 @@ const heldCount = computed(() => grouped.value.held.length)
           <div class="nw-filters nw-plugin-filters">
             <input v-model="search" class="nw-search" type="search" :placeholder="l('searchPlugins')" :aria-label="l('search')" />
             <select v-model="show" class="nw-select" :class="{ active: show !== 'all' }" :aria-label="l('show')">
+              <option v-if="preselect.length" value="selected">{{ t('network.onSelectedServers', preselect.length) }}</option>
               <option value="all">{{ l('allPlugins') }}</option>
               <option value="drift">{{ l('drift') }}</option>
               <option value="single">{{ l('onOneServer') }}</option>

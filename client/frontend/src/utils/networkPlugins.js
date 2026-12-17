@@ -71,13 +71,16 @@ function mostCommon(values) {
 
 // filterPlugins narrows the list: free text on name and id, and `show`
 // (all, drift, single: on one server only)
-export function filterPlugins(list = [], { search = '', show = 'all' } = {}) {
+// show "selected" keeps the plugins on at least one of the given servers.
+export function filterPlugins(list = [], { search = '', show = 'all', servers = [] } = {}) {
   const q = search.trim().toLowerCase()
+  const only = show === 'selected' && servers.length ? new Set(servers) : null
   return list.filter(
     (p) =>
       (!q || p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)) &&
       (show !== 'drift' || p.drift) &&
-      (show !== 'single' || p.count === 1)
+      (show !== 'single' || p.count === 1) &&
+      (!only || p.servers.some((id) => only.has(id)))
   )
 }
 
