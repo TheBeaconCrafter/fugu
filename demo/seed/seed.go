@@ -327,6 +327,8 @@ func Servers() []DemoServer {
 			Variables: map[string]interface{}{"motd": "Build event (temporary)", "eula": true, "port": 25568},
 			Users: map[string][]*scopes.Scope{
 				"operator": serverOwnerScopes,
+				// shared for a limited time, see seedAccessExpiry
+				"player": {scopes.ScopeServerView, scopes.ScopeServerConsole, scopes.ScopeServerStatus},
 			},
 		},
 		{
@@ -428,6 +430,9 @@ func Run(db *gorm.DB, opts Options) (*Result, error) {
 			return err
 		}
 		if err = seedNetwork(tx, time.Now()); err != nil {
+			return err
+		}
+		if err = seedAccessExpiry(tx, users["player"], time.Now()); err != nil {
 			return err
 		}
 		return seedClient(tx, users["admin"], ClientSecret(opts.Password), res)

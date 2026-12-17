@@ -14,6 +14,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/spf13/cast"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -177,4 +178,25 @@ func TestDemoConfigEnablesTheNetwork(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &cfg))
 	assert.True(t, cfg.Panel.Network.Enable)
 	assert.Equal(t, "panel.network.enable", config.NetworkEnabled.Key())
+}
+
+func TestSeedAccessExpiryLimitsThePlayersEventAccess(t *testing.T) {
+	db := openFreshDB(t)
+	player := &models.User{Username: "player", Email: "player@fugu.local", HashedPassword: "x"}
+	require.NoError(t, db.Create(player).Error)
+	now := time.Date(2026, 12, 17, 9, 30, 0, 0, time.UTC)
+	require.NoError(t, seedAccessExpiry(db, player, time.Now()))
+
+	sa := &services.ServerAccess{DB: db}
+	end, err := sa.Expiry(NetworkEventID, player.ID)
+	require.NoError(t, err)
+	require.NotNil(t, end)
+	assert.WithinDuration(t, time.Now().Add(AccessShareLifetime), *end, 2*time.Minute)
+
+	// a second run keeps the end
+	require.NoError(t, seedAccessExpiry(db, player, now.Add(time.Hour)))
+	again, err := sa.Expiry(NetworkEventID, player.ID)
+	require.NoError(t, err)
+	assert.True(t, end.Equal(*again))
+	assert.NoError(t, seedAccessExpiry(db, nil, now))
 }

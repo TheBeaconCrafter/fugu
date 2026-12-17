@@ -33,7 +33,7 @@ that), starts it and waits until the healthcheck passes. Then open
 | `admin@fugu.local`    | `fugudemo` | Panel administrator: everything                                 |
 | `operator@fugu.local` | `fugudemo` | Can create servers, view templates and nodes, owns 5 servers   |
 | `moderator@fugu.local`| `fugudemo` | Start/stop, console and commands on *Pufferfish Survival* only |
-| `player@fugu.local`   | `fugudemo` | Read-only console and stats on *Reef Lobby* and *Survival*     |
+| `player@fugu.local`   | `fugudemo` | Read-only console and stats on *Reef Lobby* and *Survival*; view access to *Build Event* that ends 48 h after seeding |
 | `newbie@fugu.local`   | `fugudemo` | Can log in, has no servers                                      |
 
 There is also an OAuth2 client for the API, which acts as the admin:

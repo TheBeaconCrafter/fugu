@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3/models"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 	"gorm.io/gorm"
 )
 
@@ -187,4 +188,22 @@ func seedNetwork(tx *gorm.DB, now time.Time) error {
 		return fmt.Errorf("marking %s temporary: %w", NetworkEventID, err)
 	}
 	return nil
+}
+
+// AccessShareLifetime is how long the player's seeded access to the event server lasts.
+const AccessShareLifetime = 48 * time.Hour
+
+// seedAccessExpiry makes the player's access to the event server time-limited (docs/features/server-access.md).
+// An existing end is left alone.
+func seedAccessExpiry(tx *gorm.DB, player *models.User, now time.Time) error {
+	if player == nil {
+		return nil
+	}
+	sa := &services.ServerAccess{DB: tx}
+	end, err := sa.Expiry(NetworkEventID, player.ID)
+	if err != nil || end != nil {
+		return err
+	}
+	until := now.Add(AccessShareLifetime).UTC().Truncate(time.Minute)
+	return sa.SetExpiry(NetworkEventID, player.ID, &until, 0)
 }
