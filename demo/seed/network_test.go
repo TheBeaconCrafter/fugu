@@ -79,9 +79,9 @@ func TestSeededNetworkIsDetected(t *testing.T) {
 		plugins                      map[string]string
 	}{
 		{NetworkProxyID, network.SoftwareVelocity, "3.4.0-SNAPSHOT", "480",
-			map[string]string{"luckperms": "5.4.145", "beaconlabsvelocity": "1.8.0"}},
+			map[string]string{"luckperms": "5.4.145", "beaconlabsvelocity": "1.8.0", "pufferlinkv": "1.1.0"}},
 		{NetworkLobbyID, network.SoftwarePaper, "1.21.4", "150",
-			map[string]string{"luckperms": "5.4.145", "placeholderapi": "2.11.6", "beaconlabscore": "1.3.0", "beaconlabsvelocitylink": "1.1.2"}},
+			map[string]string{"luckperms": "5.4.145", "placeholderapi": "2.11.6", "beaconlabscore": "1.3.0", "beaconlabslobby": "1.6.2", "beaconlabsvelocitylink": "1.1.2"}},
 		{NetworkSurvivalID, network.SoftwarePaper, "1.21.4", "232",
 			map[string]string{"luckperms": "5.4.145", "viaversion": "5.2.1", "spark": "1.10.119", "beaconlabsvelocitylink": "1.1.2"}},
 		{NetworkEventID, network.SoftwarePaper, "1.21.4", "232",

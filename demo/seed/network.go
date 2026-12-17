@@ -74,6 +74,7 @@ func networkJars(serverID string) []demoJar {
 			}},
 			velocityPlugin("LuckPerms-Velocity-5.4.145.jar", "luckperms", "LuckPerms", "5.4.145"),
 			velocityPlugin("BeaconLabsVelocity-1.8.0.jar", "beaconlabsvelocity", "BeaconLabsVelocity", "1.8.0"),
+			velocityPlugin("PufferLinkV-1.1.0.jar", "pufferlinkv", "PufferLinkV", "1.1.0"),
 		}
 	case NetworkLobbyID:
 		return []demoJar{
@@ -81,6 +82,7 @@ func networkJars(serverID string) []demoJar {
 			bukkitPlugin("LuckPerms-Bukkit-5.4.145.jar", "LuckPerms", "5.4.145"),
 			bukkitPlugin("PlaceholderAPI-2.11.6.jar", "PlaceholderAPI", "2.11.6"),
 			bukkitPlugin("BeaconLabsCore-1.3.0.jar", "BeaconLabsCore", "1.3.0"),
+			bukkitPlugin("BeaconLabsLobby-1.6.2.jar", "BeaconLabsLobby", "1.6.2"),
 			bukkitPlugin("BeaconLabsVelocityLink-1.1.2.jar", "BeaconLabsVelocityLink", "1.1.2"),
 		}
 	case NetworkSurvivalID:
