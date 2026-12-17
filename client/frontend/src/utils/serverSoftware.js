@@ -4,6 +4,7 @@
 const NAMES = {
   paper: 'Paper',
   purpur: 'Purpur',
+  asp: 'ASP',
   folia: 'Folia',
   spigot: 'Spigot',
   velocity: 'Velocity',
@@ -85,8 +86,9 @@ export function updatablePlugins(plugins) {
 
 // --- requests -----------------------------------------------------------------
 
-export function softwareRequest({ version = '', build = '', newMinecraft = false } = {}) {
+export function softwareRequest({ version = '', build = '', newMinecraft = false, software = '' } = {}) {
   const r = { kind: 'software' }
+  if (software) r.software = software
   if (version) r.version = version
   if (build) r.build = build
   if (newMinecraft) r.newMinecraft = true
@@ -213,6 +215,12 @@ export function samePlan(a, b) {
 // The plan items with a display name (software ids become names).
 export function planItems(plan) {
   return ((plan && plan.items) || []).map(i => ({ ...i, label: i.change === 'software' ? softwareName(i.name) : i.name }))
+}
+
+// The compatible software a server can switch to (Paper, Purpur, ASP), with the build each installs.
+export function switchOptions(view) {
+  const list = (view && view.update && view.update.switch) || []
+  return list.filter(o => o && o.software && o.software !== view.software)
 }
 
 // Why the server software can't be updated here, as a software.server.reason key, or ''.

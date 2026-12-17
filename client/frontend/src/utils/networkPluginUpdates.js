@@ -82,6 +82,7 @@ export const majorRequest = (item, restart = 'none') =>
 export const PLATFORM_KEYS = {
   paper: ['paper', 'spigot', 'bukkit'],
   purpur: ['purpur', 'paper', 'spigot', 'bukkit'],
+  asp: ['asp', 'paper', 'spigot', 'bukkit'],
   folia: ['folia'],
   spigot: ['spigot', 'bukkit'],
   bukkit: ['bukkit'],
@@ -163,7 +164,7 @@ export function validMapping({ source, id, asset } = {}) {
 
 // sourceLabel: "modrinth" → "Modrinth"
 export const sourceLabel = (s = '') =>
-  ({ modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', spigot: 'Spigot', artifact: 'uploaded jar', url: 'URL', auto: 'registry' })[s] || s
+  ({ modrinth: 'Modrinth', hangar: 'Hangar', github: 'GitHub', infernalsuite: 'InfernalSuite', spigot: 'Spigot', artifact: 'uploaded jar', url: 'URL', auto: 'registry' })[s] || s
 
 // sourceText: "Modrinth luckperms", "GitHub NEZNAMY/TAB-Bridge"
 export const sourceText = (s) => (s ? [sourceLabel(s.source), s.id].filter(Boolean).join(' ') : '')

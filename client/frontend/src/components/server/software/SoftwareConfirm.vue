@@ -163,17 +163,16 @@ function itemText(i) {
           v-model="backup"
           :disabled="!canBackup"
           :label="t('software.confirm.Backup')"
-          :hint="canBackup ? t('software.confirm.BackupHint') : t('software.confirm.BackupDenied')"
+          :hint="canBackup ? '' : t('software.confirm.BackupDenied')"
         />
         <segmented
           v-if="running"
           v-model="restartChoice"
           :label="t('software.confirm.Restart')"
           :options="restartOptions"
-          :hint="restartChoice === 'now' ? t('software.confirm.RestartNowHint') : t('software.confirm.RestartNextHint')"
+          :hint="(restartChoice === 'now' ? t('software.confirm.RestartNowHint') : t('software.confirm.RestartNextHint')) + ' ' + t('software.confirm.Undo')"
         />
         <p v-else class="software-confirm-hint" v-text="t('software.confirm.StoppedHint')" />
-        <p class="software-confirm-hint" v-text="t('software.confirm.Undo')" />
       </div>
     </template>
 

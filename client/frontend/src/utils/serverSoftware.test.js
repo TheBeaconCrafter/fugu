@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bigVersion, canReview, compactNumber, defaultRestart, installRequest, isMods, planItems, samePlan, softwareErrorKey, updateReason, isProxy, jobError, jobProgress, jobState, jobTitle, nextVersion, pluginState,
-  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, sortPlugins,
+  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, sortPlugins, switchOptions,
   updatablePlugins, updateLabel, versionLabel, withChoices
 } from './serverSoftware'
 
@@ -72,6 +72,7 @@ describe('requests', () => {
   it('builds software requests', () => {
     expect(softwareRequest()).toEqual({ kind: 'software' })
     expect(softwareRequest({ version: '26.4', newMinecraft: true })).toEqual({ kind: 'software', version: '26.4', newMinecraft: true })
+    expect(softwareRequest({ software: 'purpur', version: '26.3', build: '2400' })).toEqual({ kind: 'software', software: 'purpur', version: '26.3', build: '2400' })
   })
 
   it('builds plugin requests', () => {
@@ -194,5 +195,19 @@ describe('updateLabel', () => {
     expect(updateLabel({ version: '3.4.0', update: { available: true, latest: { version: '3.4.1' } } })).toBe('3.4.1')
     expect(updateLabel({ version: '26.3', update: { available: false, latest: { version: '26.3', build: '123' } } })).toBe('')
     expect(updateLabel(null)).toBe('')
+  })
+})
+
+describe('switchOptions', () => {
+  it('lists the other compatible software', () => {
+    const view = { software: 'asp', update: { switch: [{ software: 'paper', version: '26.3', build: '40' }, { software: 'asp' }, null] } }
+    expect(switchOptions(view)).toEqual([{ software: 'paper', version: '26.3', build: '40' }])
+  })
+  it('is empty without a view or options', () => {
+    expect(switchOptions(null)).toEqual([])
+    expect(switchOptions({ software: 'paper', update: {} })).toEqual([])
+  })
+  it('names ASP', () => {
+    expect(softwareName('asp')).toBe('ASP')
   })
 })

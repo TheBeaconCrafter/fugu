@@ -12,6 +12,7 @@ const marks = {
   waterfall: ['Waterfall', '#448bea', 'M3 5h7q5 0 5 6v9M3 10h5q2 0 2 3v7M19 9v8'],
   paper: ['Paper', '#528fde', 'M5 2h9l5 5v15H5Z M14 2v6h5 M9 12h6M9 16h4'],
   purpur: ['Purpur', '#a673df', 'M3 7l9-5 9 5-9 5ZM3 12l9 5 9-5M3 17l9 5 9-5'],
+  asp: ['ASP', '#5fa85a', 'M4 7l8-4 8 4v10l-8 4-8-4ZM4 7l8 4 8-4M12 11v10M8 13.5v1M16 13.5v1'],
   folia: ['Folia', '#4aa567', 'M5 18Q0 4 21 3Q21 23 5 18ZM3 21l12-12'],
   spigot: ['Spigot', '#d99718', 'M3 9h12q5 0 5 5h-5l-2-1H3ZM9 9V4M5 4h8M18 18v3'],
   vanilla: ['Vanilla', '#679b42', 'M3 7l9-5 9 5v11l-9 4-9-4ZM3 7l9 4 9-4M12 11v11M3 11l5 2v3l4 1'],
@@ -22,7 +23,7 @@ const marks = {
   unknown: ['Unknown', '#89939f', 'M8 8a4 4 0 1 1 6 4q-2 1-2 3M12 19v.2']
 }
 const mark = computed(
-  () => marks[props.software?.toLowerCase() === 'asp' ? 'paper' : props.software?.toLowerCase()] || marks.unknown
+  () => marks[props.software?.toLowerCase()] || marks.unknown
 )
 </script>
 <template>
