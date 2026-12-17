@@ -1,7 +1,7 @@
 <script setup>
 // Blueprints: a compact list, and an editor with a plain header, sections for
 // config patches and plugin auto-update, and the spec JSON under Advanced.
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Ace from '@/components/ui/Ace.vue'
@@ -101,6 +101,25 @@ function source(server) {
     }
   })
 }
+// delete: servers made from the blueprint keep running, only the recipe goes
+const deleting = ref(false),
+  deleteDialog = ref()
+const usedBy = computed(() => (draft.value?.id ? rows.value.filter((r) => r.blueprintId === draft.value.id).length : 0))
+async function askDelete() {
+  deleting.value = true
+  await nextTick()
+  deleteDialog.value?.showModal()
+}
+function removeBlueprint() {
+  const id = draft.value.id
+  run(async () => {
+    await net.deleteBlueprint(id)
+    deleteDialog.value?.close()
+    draft.value = null
+    load()
+  })
+}
+
 function importFiles() {
   dialog.value.close()
   const id = draft.value.id,
@@ -241,6 +260,25 @@ function importFiles() {
       <summary>{{ l('advancedJson') }}</summary>
       <Ace v-model="text" file="spec.json" class="editor" :read-only="!edit" />
     </details>
+
+    <section v-if="edit && draft.id" class="nw-panel nw-bp-delete">
+      <div class="nw-panel-body">
+        <div class="nw-row-main">
+          <span class="nw-row-title">{{ l('deleteBlueprint') }}</span>
+          <span class="nw-meta">{{ l('deleteBlueprintHint') }}</span>
+        </div>
+        <Btn color="error" @click="askDelete">{{ l('delete') }}</Btn>
+      </div>
+    </section>
+
+    <dialog v-if="deleting" ref="deleteDialog" class="box confirm" @close="deleting = false">
+      <h2>{{ t('network.deleteBlueprintTitle', { name: draft.display || draft.name }) }}</h2>
+      <p>{{ t('network.deleteBlueprintUsed', usedBy) }}</p>
+      <div class="bar end">
+        <Btn @click="deleteDialog.close()">{{ l('cancel') }}</Btn>
+        <Btn color="error" @click="removeBlueprint">{{ l('deleteBlueprint') }}</Btn>
+      </div>
+    </dialog>
 
     <dialog ref="dialog" class="nw-sheet">
       <header>
@@ -406,6 +444,25 @@ function importFiles() {
 }
 .nw-bp-auto {
   margin-bottom: 16px;
+}
+.nw-bp-delete {
+  margin-top: 16px;
+}
+.nw-bp-delete .nw-panel-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.nw-bp-delete .nw-row-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.nw-bp-delete :deep(.button) {
+  width: auto;
+  margin: 0;
+  flex: none;
 }
 .nw-bp-json > summary {
   padding: 12px 16px !important;
