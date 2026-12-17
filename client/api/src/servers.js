@@ -521,6 +521,10 @@ class Server {
     this.iconUrl = serverData.server.iconUrl
     this.defaultBannerUrl = serverData.server.defaultBannerUrl
     this._scopes = serverData.permissions.scopes
+    // Fugu: when the viewer's own access ends (unset: permanent)
+    this.accessExpiresAt = serverData.permissions.expiresAt || null
+    // Fugu: when the Minecraft network screen tears the server down (unset: not temporary)
+    this.temporary = serverData.server.temporary || null
     this._api = api
     this._openSocket()
     this.emit('open')

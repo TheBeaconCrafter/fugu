@@ -1085,6 +1085,52 @@ button.item-row {
   background-color: var(--surface-inset);
 }
 
+// time-limited access: the end of a user's access and its editor
+.inline-form {
+  .dropdown-wrapper.access-choice {
+    flex: 0 1 11rem;
+    min-width: 9rem;
+    margin: 0;
+  }
+  .input-field-wrapper.access-until {
+    flex: 0 1 14rem;
+  }
+}
+
+.access-own {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.user-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: var(--control-height-sm);
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+  .user-access-text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .icon::before {
+    color: var(--fg-subtle);
+  }
+  .button.text {
+    margin: 0;
+  }
+}
+
+.access-edit {
+  padding: var(--space-2) 0;
+  > .button {
+    margin: 0;
+  }
+}
+
 .permission-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));

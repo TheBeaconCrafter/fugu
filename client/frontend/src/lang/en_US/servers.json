@@ -177,5 +177,30 @@
     "NoLimit": "No limit",
     "FillRequired": "Fill in the required fields",
     "Summary": "Summary"
-  }
+  },
+  "Access": {
+    "Label": "Access",
+    "Choice": {
+      "permanent": "Permanent",
+      "1h": "1 hour",
+      "1d": "1 day",
+      "7d": "7 days",
+      "30d": "30 days",
+      "custom": "Until a date"
+    },
+    "Until": "Ends at",
+    "Ends": "Ends {when}",
+    "EndsAt": "Access ends {when}, {date}",
+    "Permanent": "Permanent access",
+    "Change": "Change",
+    "Save": "Save",
+    "Cancel": "Cancel",
+    "YoursEnds": "Your own access ends {when}. Access you share ends then at the latest.",
+    "Updated": "Access updated",
+    "PickFuture": "Pick a time in the future"
+  },
+  "TemporaryEnds": "Temporary · ends {when}",
+  "TemporaryWhenEmpty": "Temporary · ends when empty for {time}",
+  "TemporaryPaused": "Temporary · teardown paused",
+  "TemporaryTitle": "Torn down by the Minecraft network screen"
 }

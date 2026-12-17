@@ -1,17 +1,22 @@
 <script setup>
-import { ref, inject, onMounted } from 'vue'
+import { computed, ref, inject, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
+import Dropdown from '@/components/ui/Dropdown.vue'
 import Icon from '@/components/ui/Icon.vue'
 import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
+import { accessChoices, accessEnd, accessRequest, endsSoon, localInputValue } from '@/utils/serverAccess'
+import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const { t, te, locale } = useI18n()
 const toast = inject('toast')
 
 const users = ref(null)
 const newEmail = ref('')
+const newChoice = ref('permanent')
+const newUntil = ref('')
 
 const perms = [
   'server.view',
@@ -66,23 +71,54 @@ const props = defineProps({
   server: { type: Object, required: true }
 })
 
+// time-limited access (docs/features/server-access.md)
+const ownEnd = computed(() => props.server.accessExpiresAt || null)
+const choiceOptions = computed(() =>
+  accessChoices(ownEnd.value).map((value) => ({ value, label: t('servers.Access.Choice.' + value) }))
+)
+if (ownEnd.value) newChoice.value = choiceOptions.value[0]?.value || 'custom'
+const relative = (date) => formatRelativeTime(date, locale.value)
+const absolute = (date) => formatDateTime(date, locale.value)
+const endOf = (choice, until) => accessEnd(choice, until, { own: ownEnd.value })
+const inviteReady = computed(() => !!newEmail.value && endOf(newChoice.value, newUntil.value) !== undefined)
+
 async function sendInvite() {
-  if (!newEmail.value) return
-  const newUser = { email: newEmail.value }
-  await props.server.updateUser(newUser)
+  if (!inviteReady.value) return
+  const end = endOf(newChoice.value, newUntil.value)
+  // permanent is the default for new access, so it needs no flag
+  await props.server.updateUser(accessRequest(newEmail.value, [], end === null ? undefined : end))
   newEmail.value = ''
+  newUntil.value = ''
   toast.success(t('users.UserInvited'))
   loadUsers()
+}
+
+function editAccess(user) {
+  user.accessEdit = { choice: choiceOptions.value[0]?.value || 'custom', until: user.expiresAt ? localInputValue(user.expiresAt) : '' }
+}
+
+async function saveAccess(user, end) {
+  if (end === undefined) {
+    toast.error(t('servers.Access.PickFuture'))
+    return
+  }
+  await props.server.updateUser(accessRequest(user.email, grantedScopes(user), end))
+  user.expiresAt = end
+  user.accessEdit = null
+  toast.success(t('servers.Access.Updated'))
 }
 
 function grantedCount(user) {
   return Object.values(user.scopes).filter(Boolean).length
 }
 
+function grantedScopes(user) {
+  return Object.keys(user.scopes).filter(p => user.scopes[p])
+}
+
 async function updatePerms(user) {
-  const scopes = Object.keys(user.scopes).filter(p => user.scopes[p])
-  const update = { ...user, scopes }
-  await props.server.updateUser(update)
+  // only the scopes: the end of the access stays as it is
+  await props.server.updateUser({ email: user.email, scopes: grantedScopes(user) })
   toast.success(t('users.UpdateSuccess'))
 }
 
@@ -99,6 +135,7 @@ async function loadUsers() {
       scopes[p.name] = user.scopes.indexOf(p.name) > -1
     })
     user.scopes = scopes
+    user.accessEdit = null
     return user
   })
 }
@@ -126,8 +163,11 @@ onMounted(async () => {
     </div>
     <form v-if="server.hasScope('server.users.create')" class="inline-form invite" @submit.prevent="sendInvite()">
       <text-field v-model="newEmail" type="email" icon="email" :label="t('users.Email')" />
-      <btn color="primary" :disabled="!newEmail" @click="sendInvite()"><icon name="user-add" />{{ t('servers.InviteUser') }}</btn>
+      <dropdown v-model="newChoice" class="access-choice" :options="choiceOptions" label-prop="label" :label="t('servers.Access.Label')" />
+      <text-field v-if="newChoice === 'custom'" v-model="newUntil" class="access-until" type="datetime-local" :label="t('servers.Access.Until')" />
+      <btn color="primary" :disabled="!inviteReady" @click="sendInvite()"><icon name="user-add" />{{ t('servers.InviteUser') }}</btn>
     </form>
+    <p v-if="ownEnd && server.hasScope('server.users.create')" class="access-own text-subtle" v-text="t('servers.Access.YoursEnds', { when: relative(ownEnd) })" />
 
     <ul v-if="users === null" class="item-list" aria-busy="true">
       <li v-for="i in 2" :key="i" class="item-row"><span class="skeleton" style="width: 40%" /></li>
@@ -144,10 +184,29 @@ onMounted(async () => {
             <span class="item-title truncate" v-text="user.username || user.email" />
             <span class="item-sub text-subtle truncate" v-text="user.email" />
           </span>
+          <span v-if="user.expiresAt" :class="['badge', endsSoon(user.expiresAt) ? 'badge-warning' : '']" :title="absolute(user.expiresAt)">
+            <icon name="step-wait" />{{ t('servers.Access.Ends', { when: relative(user.expiresAt) }) }}
+          </span>
           <span class="badge" v-text="t('servers.PermissionCount', { n: grantedCount(user) }, grantedCount(user))" />
           <icon :name="user.open ? 'up' : 'down'" class="chevron" />
         </button>
         <div v-if="user.open" class="user-permissions">
+          <div class="user-access">
+            <span class="user-access-text">
+              <icon name="step-wait" />
+              <template v-if="user.expiresAt">{{ t('servers.Access.EndsAt', { when: relative(user.expiresAt), date: absolute(user.expiresAt) }) }}</template>
+              <template v-else>{{ t('servers.Access.Permanent') }}</template>
+            </span>
+            <template v-if="server.hasScope('server.users.edit') && !user.accessEdit">
+              <btn variant="text" @click="editAccess(user)">{{ t('servers.Access.Change') }}</btn>
+            </template>
+          </div>
+          <form v-if="user.accessEdit" class="inline-form access-edit" @submit.prevent="saveAccess(user, endOf(user.accessEdit.choice, user.accessEdit.until))">
+            <dropdown v-model="user.accessEdit.choice" class="access-choice" :options="choiceOptions" label-prop="label" :label="t('servers.Access.Label')" />
+            <text-field v-if="user.accessEdit.choice === 'custom'" v-model="user.accessEdit.until" class="access-until" type="datetime-local" :label="t('servers.Access.Until')" />
+            <btn @click="user.accessEdit = null">{{ t('servers.Access.Cancel') }}</btn>
+            <btn color="primary" @click="saveAccess(user, endOf(user.accessEdit.choice, user.accessEdit.until))">{{ t('servers.Access.Save') }}</btn>
+          </form>
           <div class="permission-grid">
             <toggle
               v-for="perm in perms"
