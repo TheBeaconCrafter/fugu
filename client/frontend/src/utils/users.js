@@ -278,8 +278,11 @@ export function scopeKey(scope) {
 // --- audit log -------------------------------------------------------------
 
 export const DEFAULT_AUDIT_FILTERS = Object.freeze({
+  q: '',
   action: '',
   actor: '',
+  actorType: '',
+  client: '',
   targetType: '',
   targetId: '',
   ip: '',
@@ -298,6 +301,10 @@ export function auditFiltersFromQuery(query = {}) {
   if (/^[a-z0-9_.]*\*?$/i.test(action)) f.action = action.slice(0, 100)
   const actor = str(query.actor)
   if (/^\d+$/.test(actor)) f.actor = actor
+  const actorType = str(query.actorType)
+  if (AUDIT_ACTOR_TYPES.includes(actorType)) f.actorType = actorType
+  f.client = str(query.client).slice(0, 100)
+  f.q = str(query.q).slice(0, 200)
   f.targetType = str(query.targetType).slice(0, 50)
   f.targetId = str(query.targetId).slice(0, 100)
   f.ip = str(query.ip).slice(0, 64)
@@ -323,12 +330,71 @@ export function auditFiltersToQuery(filters) {
 
 export function auditFiltersToParams(filters, now = Date.now()) {
   const p = { page: filters.page || 1, limit: filters.limit || DEFAULT_AUDIT_FILTERS.limit }
-  for (const key of ['action', 'actor', 'targetType', 'targetId', 'ip', 'success']) {
+  for (const key of ['q', 'action', 'actor', 'actorType', 'client', 'targetType', 'targetId', 'ip', 'success']) {
     const v = str(filters[key]).trim()
     if (v) p[key] = v
   }
   if (RANGE_MS[filters.range]) p.since = new Date(now - RANGE_MS[filters.range]).toISOString()
   return p
+}
+
+export const AUDIT_ACTOR_TYPES = ['user', 'client', 'system', 'anonymous']
+
+// The "who" filter as one <select> value: "user:7", "client:ci-bot", "system",
+// "anonymous" or "" for anyone.
+export function auditWhoValue(filters) {
+  if (filters.actor) return 'user:' + filters.actor
+  if (filters.client) return 'client:' + filters.client
+  return filters.actorType || ''
+}
+
+// The filters a "who" <select> value stands for (clears the other who filters).
+export function auditWhoPatch(value) {
+  const patch = { actor: '', actorType: '', client: '' }
+  const v = str(value)
+  if (v.startsWith('user:')) patch.actor = v.slice(5)
+  else if (v.startsWith('client:')) patch.client = v.slice(7)
+  else if (AUDIT_ACTOR_TYPES.includes(v)) patch.actorType = v
+  return patch
+}
+
+// The <select> value of an actor from GET /api/audit/actors.
+export function auditActorValue(actor) {
+  if (!actor) return ''
+  if (actor.type === 'client' && actor.clientId) return 'client:' + actor.clientId
+  if (actor.type === 'user' && actor.id) return 'user:' + actor.id
+  return actor.type === 'system' || actor.type === 'anonymous' ? actor.type : ''
+}
+
+// The "on what" filter as one <select> value: "server|ab12cd34" for one
+// target, "server|" for every server, "" for anything.
+export function auditTargetValue(filters) {
+  if (!filters.targetType) return ''
+  return filters.targetType + '|' + (filters.targetId || '')
+}
+
+export function auditTargetPatch(value) {
+  const v = str(value)
+  const i = v.indexOf('|')
+  if (!v || i === -1) return { targetType: '', targetId: '' }
+  return { targetType: v.slice(0, i), targetId: v.slice(i + 1) }
+}
+
+// Targets from GET /api/audit/targets grouped by type for <optgroup>s, in
+// the order they arrive (most recent first inside a type).
+export function groupAuditTargets(targets) {
+  const groups = new Map()
+  for (const tg of targets || []) {
+    if (!tg || !tg.type || !tg.id) continue
+    if (!groups.has(tg.type)) groups.set(tg.type, [])
+    groups.get(tg.type).push(tg)
+  }
+  return [...groups.entries()].map(([type, items]) => ({ type, items }))
+}
+
+// i18n key of a target type ("backup.target" -> "users.audit.targetType.backup_target").
+export function auditTargetTypeKey(type) {
+  return 'users.audit.targetType.' + str(type).replace(/\./g, '_')
 }
 
 // "user.status.change" -> "user". Used to group the action filter.
@@ -410,4 +476,10 @@ export function usernameFromEmail(email) {
   const local = String(email || '').split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 100)
   if (!local) return ''
   return local.length >= 5 ? local : (local + '_user').slice(0, Math.max(5, local.length + 5))
+}
+
+// One line under the action on phones: who · what · when. The target is
+// left out when it is the actor (a sign-in targets the user who signed in).
+export function auditSubline(actor, target, when) {
+  return [actor, target && target !== actor ? target : '', when].filter(Boolean).join(' · ')
 }

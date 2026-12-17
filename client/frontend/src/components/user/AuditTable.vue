@@ -6,7 +6,7 @@ import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import Pager from '@/components/ui/Pager.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
-import { auditActor, auditDetailRows, auditTarget, auditTargetRoute, describeUserAgent } from '@/utils/users'
+import { auditActor, auditDetailRows, auditSubline, auditTarget, auditTargetRoute, auditTargetTypeKey, describeUserAgent } from '@/utils/users'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 // Audit log entries as a table with paging and a details drawer. The parent
@@ -45,6 +45,10 @@ const detailRows = computed(() => selected.value ? auditDetailRows(selected.valu
 function actorName(entry) {
   if (entry.actorName || entry.actorClientId || (entry.actorType === 'user' && entry.actorId)) return auditActor(entry)
   return t('users.audit.actorType.' + (entry.actorType || 'anonymous'))
+}
+
+function phoneSubline(entry) {
+  return auditSubline(props.showActor ? actorName(entry) : '', auditTarget(entry), relative(entry.createdAt))
 }
 
 function relative(date) {
@@ -110,7 +114,7 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
             <td v-if="showActor" class="audit-actor">
               <span class="audit-actor-line">
                 <user-avatar :name="actorName(entry)" :avatar="entry.actorAvatar || NO_PICTURE" :size="20" />
-                <span class="truncate audit-strong" :title="actorName(entry)" v-text="actorName(entry)" />
+                <span class="truncate audit-strong audit-actor-name" :title="actorName(entry)" v-text="actorName(entry)" />
               </span>
             </td>
             <td class="audit-action">
@@ -118,7 +122,7 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
                 <span class="truncate audit-strong" :title="entry.action" v-text="actionLabel(entry.action)" />
                 <span v-if="entry.success === false" class="badge badge-dot badge-error" v-text="t('users.audit.Failed')" />
               </span>
-              <span class="cell-sub show-xs" v-text="relative(entry.createdAt)" />
+              <span class="cell-sub show-sm truncate" v-text="phoneSubline(entry)" />
             </td>
             <td v-if="showTarget" class="audit-target hide-sm">
               <span class="truncate" :title="auditTarget(entry)" v-text="auditTarget(entry) || '–'" />
@@ -180,7 +184,7 @@ const colCount = computed(() => 3 + (props.showActor ? 1 : 0) + (props.showTarge
               <dd>
                 <router-link v-if="auditTargetRoute(selected)" class="truncate" :to="auditTargetRoute(selected)" v-text="auditTarget(selected)" />
                 <span v-else class="truncate" v-text="auditTarget(selected) || '–'" />
-                <span v-if="selected.targetType" class="fact-meta" v-text="te('users.audit.targetType.' + selected.targetType) ? t('users.audit.targetType.' + selected.targetType) : selected.targetType" />
+                <span v-if="selected.targetType" class="fact-meta" v-text="te(auditTargetTypeKey(selected.targetType)) ? t(auditTargetTypeKey(selected.targetType)) : selected.targetType" />
               </dd>
             </div>
             <div class="fact">

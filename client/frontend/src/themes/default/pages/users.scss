@@ -1390,24 +1390,22 @@ tbody.is-refreshing {
 // --- audit log -------------------------------------------------------------
 
 .audit-toolbar {
-  @include breakpoint-only(xs) {
-    .segmented {
-      width: 100%;
-      order: 1;
-      .segment {
-        flex: 1;
-        justify-content: center;
-      }
-    }
-    .select-input {
-      max-width: 100%;
+  // the search gets its own row above the filters; on phones it shares one with the filter toggle
+  .search-input {
+    flex: 1 1 14rem;
+    @include breakpoint(md) {
+      flex-basis: 100%;
     }
   }
-  .audit-action-select {
-    flex: 1 1 14rem;
-    min-width: 0;
+  // long names (servers, people) must not stretch one filter across the row
+  .audit-filters .select-input {
+    max-width: 18rem;
+    select {
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
     @include breakpoint-only(xs) {
-      flex-basis: 9rem;
+      max-width: none;
     }
   }
 }
@@ -1637,8 +1635,15 @@ html[dir="rtl"] .drawer {
     justify-self: start;
     padding-inline-start: 0;
   }
-  .audit-rows th.audit-actor {
-    width: 38%;
+}
+
+// phones: the avatar stays in its column, the name moves into the subline
+@include breakpoint-only(xs) {
+  .data-table.audit-rows th.audit-actor {
+    width: 3rem;
+  }
+  .data-table.audit-rows .audit-actor-name {
+    display: none;
   }
 }
 

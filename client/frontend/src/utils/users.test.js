@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import {
+  auditSubline,
   DEFAULT_USER_FILTERS,
   activeFilterCount,
   allowedBulkActions,
   auditActionGroup,
   auditActor,
+  auditActorValue,
   auditDetailRows,
   auditFiltersFromQuery,
   auditFiltersToParams,
   auditFiltersToQuery,
   auditTarget,
+  auditTargetPatch,
   auditTargetRoute,
+  auditTargetTypeKey,
+  auditTargetValue,
+  auditWhoPatch,
+  auditWhoValue,
   describeUserAgent,
   groupAuditActions,
+  groupAuditTargets,
   groupGlobalScopes,
   isBlocked,
   nextSort,
@@ -362,5 +370,93 @@ describe('usernameFromEmail', () => {
     [undefined, '']
   ])('%s', (email, expected) => {
     expect(usernameFromEmail(email)).toBe(expected)
+  })
+})
+
+describe('audit log: search, who and on what', () => {
+  it('reads the search, actor type and client from the query', () => {
+    const f = auditFiltersFromQuery({ q: 'x'.repeat(300), actorType: 'system', client: 'ci-bot' })
+    expect(f.q).toHaveLength(200)
+    expect(f.actorType).toBe('system')
+    expect(f.client).toBe('ci-bot')
+    expect(auditFiltersFromQuery({ actorType: 'robot' }).actorType).toBe('')
+  })
+
+  it('sends them to the API and keeps them in the URL', () => {
+    const f = { ...auditFiltersFromQuery({}), q: '  op steve ', actorType: 'client', client: 'ci-bot' }
+    expect(auditFiltersToParams(f, 0)).toEqual({ page: 1, limit: 50, q: 'op steve', actorType: 'client', client: 'ci-bot' })
+    expect(auditFiltersToQuery(f)).toEqual({ q: '  op steve ', actorType: 'client', client: 'ci-bot' })
+  })
+
+  it.each([
+    [{ actor: '7' }, 'user:7'],
+    [{ client: 'ci-bot' }, 'client:ci-bot'],
+    [{ actorType: 'system' }, 'system'],
+    [{}, '']
+  ])('who value of %o is %s', (f, v) => {
+    expect(auditWhoValue({ actor: '', client: '', actorType: '', ...f })).toBe(v)
+  })
+
+  it.each([
+    ['user:7', { actor: '7', actorType: '', client: '' }],
+    ['client:ci-bot', { actor: '', actorType: '', client: 'ci-bot' }],
+    ['anonymous', { actor: '', actorType: 'anonymous', client: '' }],
+    ['', { actor: '', actorType: '', client: '' }],
+    ['robot', { actor: '', actorType: '', client: '' }]
+  ])('who value %s filters %o', (v, patch) => {
+    expect(auditWhoPatch(v)).toEqual(patch)
+  })
+
+  it('gives each actor from the API a select value that round-trips', () => {
+    const actors = [
+      { type: 'user', id: 7, name: 'alice' },
+      { type: 'client', id: 7, clientId: 'ci-bot', name: 'alice' },
+      { type: 'system', name: '' },
+      { type: 'anonymous', name: '' }
+    ]
+    for (const a of actors) {
+      const v = auditActorValue(a)
+      expect(auditWhoValue({ actor: '', client: '', actorType: '', ...auditWhoPatch(v) })).toBe(v)
+    }
+    expect(actors.map(auditActorValue)).toEqual(['user:7', 'client:ci-bot', 'system', 'anonymous'])
+  })
+
+  it('encodes one target or every target of a type', () => {
+    expect(auditTargetValue({ targetType: 'server', targetId: 'ab12' })).toBe('server|ab12')
+    expect(auditTargetValue({ targetType: 'server', targetId: '' })).toBe('server|')
+    expect(auditTargetValue({ targetType: '', targetId: '' })).toBe('')
+    expect(auditTargetPatch('server|ab12')).toEqual({ targetType: 'server', targetId: 'ab12' })
+    expect(auditTargetPatch('network.blueprint|')).toEqual({ targetType: 'network.blueprint', targetId: '' })
+    expect(auditTargetPatch('a|b|c')).toEqual({ targetType: 'a', targetId: 'b|c' })
+    expect(auditTargetPatch('')).toEqual({ targetType: '', targetId: '' })
+  })
+
+  it('groups targets by type in arrival order', () => {
+    const groups = groupAuditTargets([
+      { type: 'server', id: 's2', name: 'B' },
+      { type: 'server', id: 's1', name: 'A' },
+      { type: 'user', id: '1', name: 'alice' },
+      { type: 'user', id: '', name: 'nobody' },
+      null
+    ])
+    expect(groups.map(g => [g.type, g.items.map(i => i.id)])).toEqual([['server', ['s2', 's1']], ['user', ['1']]])
+  })
+
+  it('uses underscores in target type keys', () => {
+    expect(auditTargetTypeKey('backup.target')).toBe('users.audit.targetType.backup_target')
+    expect(auditTargetTypeKey('server')).toBe('users.audit.targetType.server')
+  })
+})
+
+describe('auditSubline', () => {
+  it('joins who, what and when', () => {
+    expect(auditSubline('admin', 'Survival', '1 minute ago')).toBe('admin · Survival · 1 minute ago')
+  })
+  it('drops a target that is the actor', () => {
+    expect(auditSubline('admin', 'admin', 'now')).toBe('admin · now')
+  })
+  it('skips empty parts', () => {
+    expect(auditSubline('', 'Survival', 'now')).toBe('Survival · now')
+    expect(auditSubline('admin', '', '')).toBe('admin')
   })
 })
