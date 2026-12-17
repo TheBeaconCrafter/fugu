@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"go.yaml.in/yaml/v3"
 	"gorm.io/gorm/clause"
@@ -234,6 +235,15 @@ func loadPluginCache(env *Env, serverID string) pluginCacheRows {
 // modification time match, else by reading the jar (and caching it). cache holds the server's rows read
 // beforehand (nil: query the row).
 func cachedJarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, serverID, file string, size, modTime int64) (*JarInfo, error) {
+	info, row, err := jarInfoFrom(ctx, env, cache, serverID, file, size, modTime)
+	if row != nil {
+		storePluginCache(env, serverID, []models.NetworkPluginCache{*row})
+	}
+	return info, err
+}
+
+// jarInfoFrom is cachedJarInfoFrom that returns the row to cache (nil: nothing new) instead of storing it.
+func jarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, serverID, file string, size, modTime int64) (*JarInfo, *models.NetworkPluginCache, error) {
 	var row models.NetworkPluginCache
 	found := false
 	if cache != nil {
@@ -245,24 +255,35 @@ func cachedJarInfoFrom(ctx context.Context, env *Env, cache pluginCacheRows, ser
 		info := &JarInfo{}
 		// rows cached before jars were hashed are read once more
 		if json.Unmarshal([]byte(row.RawDescriptor), info) == nil && info.SHA256 != "" {
-			return info, nil
+			return info, nil, nil
 		}
 	}
 	jar, err := openServerJar(ctx, env, serverID, file)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer jar.Close()
 	info := inspectJar(jar.Reader)
 	info.SHA256 = jar.SHA256
-	if env.DB != nil {
-		raw, _ := json.Marshal(info)
-		row := models.NetworkPluginCache{ServerID: serverID, File: file, Size: size, ModTime: modTime, RawDescriptor: string(raw), UpdatedAt: env.now()}
-		if err := env.DB.Clauses(clause.OnConflict{UpdateAll: true}).Create(&row).Error; err != nil {
-			env.logf("network: caching %s of %s: %v", file, serverID, err)
-		}
+	if env.DB == nil {
+		return info, nil, nil
 	}
-	return info, nil
+	raw, _ := json.Marshal(info)
+	return info, &models.NetworkPluginCache{ServerID: serverID, File: file, Size: size, ModTime: modTime, RawDescriptor: string(raw), UpdatedAt: env.now()}, nil
+}
+
+// storePluginCache caches inspected jars of a server, in one statement.
+func storePluginCache(env *Env, serverID string, rows []models.NetworkPluginCache) {
+	if env.DB == nil || len(rows) == 0 {
+		return
+	}
+	if err := env.DB.Clauses(clause.OnConflict{UpdateAll: true}).CreateInBatches(&rows, 100).Error; err != nil {
+		files := make([]string, len(rows))
+		for i := range rows {
+			files[i] = rows[i].File
+		}
+		env.logf("network: caching %s of %s: %v", strings.Join(files, ", "), serverID, err)
+	}
 }
 
 // ListPlugins reads the plugin or mod jars of a server folder (plugins or mods). Disabled jars
@@ -279,21 +300,47 @@ func listPlugins(ctx context.Context, env *Env, cache pluginCacheRows, serverID,
 	if err != nil {
 		return nil, err
 	}
-	out := []PluginInfo{}
+	var jars []pufferpanel.FileDesc
 	for _, e := range entries {
-		if !e.File || !strings.HasSuffix(strings.ToLower(e.Name), ".jar") {
-			continue
+		if e.File && strings.HasSuffix(strings.ToLower(e.Name), ".jar") {
+			jars = append(jars, e)
 		}
-		file := dir + "/" + e.Name
+	}
+	// jars that are not cached yet are read from the node; a few at a time, so a first detection (or one after
+	// many plugins changed) does not take one download per jar in a row
+	found := make([]*PluginInfo, len(jars))
+	rows := make([]*models.NetworkPluginCache, len(jars))
+	forEachParallel(len(jars), JarConcurrency, func(i int) {
 		if ctx.Err() != nil {
+			return
+		}
+		e := jars[i]
+		file := dir + "/" + e.Name
+		info, row, err := jarInfoFrom(ctx, env, cache, serverID, file, e.Size, e.Modified)
+		p := pluginFromJarInfo(file, e.Size, e.Modified, info, err)
+		found[i], rows[i] = &p, row
+	})
+	// the newly inspected jars are cached in one write instead of one per jar
+	var store []models.NetworkPluginCache
+	for _, r := range rows {
+		if r != nil {
+			store = append(store, *r)
+		}
+	}
+	storePluginCache(env, serverID, store)
+	out := []PluginInfo{}
+	for _, p := range found {
+		if p == nil {
 			return out, ctx.Err()
 		}
-		info, err := cachedJarInfoFrom(ctx, env, cache, serverID, file, e.Size, e.Modified)
-		out = append(out, pluginFromJarInfo(file, e.Size, e.Modified, info, err))
+		out = append(out, *p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
 }
+
+// JarConcurrency is how many plugin jars of one server are read at the same time when they are not cached.
+var JarConcurrency = 4
 
 // FindPlugin returns the installed plugin or mod with an id (case-insensitive), or nil.
 func FindPlugin(d *Detection, id string) *PluginInfo {
