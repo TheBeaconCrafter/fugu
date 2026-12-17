@@ -33,8 +33,6 @@ const confirmOpen = ref(false)
 const action = ref(null)
 const searchOpen = ref(false)
 const versionOpen = ref(false)
-const chosenVersion = ref('')
-const chosenSoftware = ref('')
 let pollTimer = null
 let unmounted = false
 
@@ -47,7 +45,6 @@ const updateTo = computed(() => updateLabel(view.value))
 const reason = computed(() => updateReason(view.value && view.value.update))
 const newer = computed(() => update.value.newer || [])
 const switches = computed(() => switchOptions(view.value))
-const chosenSwitch = computed(() => switches.value.find(o => o.software === chosenSoftware.value) || null)
 const plugins = computed(() => sortPlugins(view.value && view.value.plugins))
 const jobs = computed(() => (view.value && view.value.jobs) || [])
 const running = computed(() => isJobRunning(job.value))
@@ -126,19 +123,18 @@ function askSoftware() {
   })
 }
 
-function askVersion() {
-  if (!chosenVersion.value) return
+function askVersion(version) {
+  if (!version) return
   ask({
     kind: 'version',
-    request: softwareRequest({ version: chosenVersion.value, newMinecraft: true }),
-    title: t('software.confirm.TitleVersion', { version: chosenVersion.value }),
+    request: softwareRequest({ version, newMinecraft: true }),
+    title: t('software.confirm.TitleVersion', { version }),
     confirm: t('software.confirm.ConfirmVersion'),
     warning: t('software.server.ChangeVersionWarn')
   })
 }
 
-function askSwitch() {
-  const o = chosenSwitch.value
+function askSwitch(o) {
   if (!o) return
   const to = softwareName(o.software)
   ask({
@@ -223,12 +219,6 @@ function dismiss() {
 
 function toggleVersions() {
   versionOpen.value = !versionOpen.value
-  if (versionOpen.value && !chosenVersion.value && newer.value.length > 0) {
-    chosenVersion.value = (newer.value.find(v => v.stable) || newer.value[0]).version
-  }
-  if (versionOpen.value && !chosenSwitch.value && switches.value.length > 0) {
-    chosenSoftware.value = switches.value[0].software
-  }
 }
 
 function pluginSub(p) {
@@ -326,34 +316,28 @@ onUnmounted(() => {
                 <span v-text="switches.length ? t('software.server.ChangeSoftwareOrVersion') : t('software.server.ChangeVersion')" />
                 <icon :name="versionOpen ? 'collapse' : 'expand'" />
               </button>
-              <div v-if="versionOpen && switches.length" class="software-version-body software-switch">
-                <h3 class="software-version-heading" v-text="t('software.server.SwitchTitle')" />
-                <p class="text-muted" v-text="t('software.server.SwitchHint')" />
-                <div class="software-version-options" role="radiogroup" :aria-label="t('software.server.SwitchTitle')">
-                  <label v-for="o in switches" :key="o.software" :class="['software-version-option', chosenSoftware === o.software ? 'is-chosen' : '']">
-                    <input v-model="chosenSoftware" type="radio" name="software-switch" :value="o.software" />
-                    <software-icon :software="o.software" :size="16" />
-                    <span v-text="softwareName(o.software)" />
-                    <span class="software-switch-build text-subtle" v-text="versionLabel(o.version, o.build)" />
-                  </label>
-                </div>
-                <btn color="neutral" :disabled="busy || !chosenSwitch" @click="askSwitch()" v-text="t('software.server.SwitchTo', { name: chosenSwitch ? softwareName(chosenSwitch.software) : '' })" />
-              </div>
-              <div v-if="versionOpen" class="software-version-body">
-                <h3 v-if="switches.length" class="software-version-heading" v-text="t('software.server.MinecraftVersion')" />
-                <p v-if="newer.length === 0" class="text-muted" v-text="t('software.server.NoNewer')" />
-                <template v-else>
-                  <p class="software-version-warn"><icon name="alert-outline" /><span v-text="t('software.server.ChangeVersionWarn')" /></p>
-                  <div class="software-version-options" role="radiogroup" :aria-label="t('software.server.ChangeVersion')">
-                    <label v-for="v in newer" :key="v.version" :class="['software-version-option', chosenVersion === v.version ? 'is-chosen' : '']">
-                      <input v-model="chosenVersion" type="radio" name="software-version" :value="v.version" />
-                      <span class="software-version-number" v-text="v.version" />
-                      <span v-if="!v.stable" class="badge badge-warning" v-text="t('software.server.Preview')" />
-                    </label>
+              <ul v-if="versionOpen" class="software-targets">
+                <li v-for="o in switches" :key="o.software" class="software-target">
+                  <software-icon :software="o.software" :size="18" />
+                  <div class="software-target-text">
+                    <span class="software-target-name" v-text="softwareName(o.software)" />
+                    <span class="software-target-sub text-subtle" v-text="t('software.server.SwitchSub', { version: versionLabel(o.version, o.build) })" />
                   </div>
-                  <btn color="neutral" :disabled="busy || !chosenVersion" @click="askVersion()" v-text="t('software.server.ChangeTo', { version: chosenVersion })" />
-                </template>
-              </div>
+                  <btn color="neutral" class="sm" :disabled="busy" @click="askSwitch(o)" v-text="t('software.server.Switch')" />
+                </li>
+                <li v-for="v in newer" :key="v.version" class="software-target">
+                  <software-icon :software="view.software" :size="18" />
+                  <div class="software-target-text">
+                    <span class="software-target-name">
+                      {{ t('software.server.MinecraftTarget', { version: v.version }) }}
+                      <span v-if="!v.stable" class="badge badge-warning" v-text="t('software.server.Preview')" />
+                    </span>
+                    <span class="software-target-sub text-subtle" v-text="t('software.server.VersionSub')" />
+                  </div>
+                  <btn color="neutral" class="sm" :disabled="busy" @click="askVersion(v.version)" v-text="t('software.server.Change')" />
+                </li>
+                <li v-if="newer.length === 0" class="software-target software-target-none text-muted" v-text="t('software.server.NoNewer')" />
+              </ul>
             </div>
 
             <div class="software-server-foot text-subtle">

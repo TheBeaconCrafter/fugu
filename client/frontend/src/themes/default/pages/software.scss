@@ -218,84 +218,60 @@
   }
 }
 
-.software-version-body {
+// switch software or move to a newer Minecraft version: one compact row per target, each with its own
+// action; the confirm dialog carries the warnings
+.software-targets {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+
+.software-target {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-3);
-  p {
-    margin: 0;
-    font-size: var(--text-sm);
+  min-height: 3rem;
+  padding: var(--space-2) 0;
+  & + & {
+    border-top: 1px solid var(--border);
   }
   > .button {
     width: auto;
     margin: 0;
-  }
-}
-
-.software-version-heading {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--fg);
-}
-
-// the software switch sits above the Minecraft version, divided by a hairline
-.software-switch {
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--border);
-  + .software-version-body {
-    margin-top: var(--space-3);
-  }
-}
-
-.software-switch-build {
-  font-size: var(--text-xs);
-}
-
-.software-version-warn {
-  display: flex;
-  gap: var(--space-2);
-  max-width: 40rem;
-  color: var(--fg);
-  .icon {
     flex: none;
-    font-size: 1.125rem;
-    &::before {
-      color: var(--warning);
-    }
   }
 }
 
-.software-version-options {
+.software-target-text {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
 }
 
-.software-version-option {
+.software-target-name {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--fg);
+}
+
+.software-target-sub {
+  font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  input {
-    margin: 0;
-    accent-color: var(--accent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @media (max-width: 599px) {
+    white-space: normal;
   }
-  &.is-chosen {
-    border-color: var(--accent);
-    background-color: var(--accent-soft);
-  }
-  &:focus-within {
-    @include focus-ring;
-  }
+}
+
+.software-target-none {
+  font-size: var(--text-sm);
 }
 
 .software-server-foot {
