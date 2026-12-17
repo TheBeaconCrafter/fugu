@@ -6,7 +6,7 @@ import { formatDateTime, formatRelativeTime } from '@/utils/format'
 import { waitingCounts, waitingItems } from '@/utils/networkAutoUpdate'
 const { net, run, l, has, openJob } = inject('network')
 const { t, locale } = useI18n()
-const status = ref()
+const status = ref(net.cached('getAutoUpdate'))
 const waiting = computed(() => waitingItems(status.value?.pending))
 const counts = computed(() => waitingCounts(status.value?.pending))
 const tracked = computed(() => new Set((status.value?.blueprints || []).flatMap((b) => b.servers || [])).size)

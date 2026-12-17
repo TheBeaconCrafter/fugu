@@ -27,16 +27,19 @@ const { t } = useI18n(),
   l = (k) => t('network.' + k)
 const route = useRoute(),
   page = computed(() => route.params.section || 'overview')
-const overview = ref(),
+// the last overview and jobs show at once when the screen is opened again; both load anew right away
+const overview = ref(net.cached('getOverview')),
   rows = computed(() => overview.value?.members || []),
   error = ref(''),
-  jobs = ref([]),
+  jobs = ref(net.cached('getJobs', { limit: 50 }) || []),
   job = ref(),
   review = ref(),
   busy = ref(false)
 const dismissed = ref(false)
 watch(() => jobs.value.filter(active).map(j => j.id), (next, previous) => {
   if (next.some(id => !previous.includes(id))) dismissed.value = false
+  // a finished job changed servers: the answers the pages kept are out of date
+  if (previous.some(id => !next.includes(id))) net.forget()
 })
 const name = (id) => rows.value.find((r) => r.serverId === id)?.name || id
 function fail(e) {
@@ -57,7 +60,7 @@ async function run(fn) {
 }
 // servers hidden from the network screen (GET /excluded) and the pending
 // "exclude" confirmation
-const excluded = ref([]),
+const excluded = ref(net.cached('getExcluded') || []),
   excluding = ref(),
   excludeDialog = ref()
 const loadExcluded = () =>

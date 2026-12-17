@@ -22,10 +22,11 @@ const { t, locale } = useI18n()
 const route = useRoute()
 
 const tab = ref(route.query.show || route.query.servers ? 'all' : 'updates')
-const matrix = ref(),
-  updates = ref(),
-  registry = ref([]),
-  mappings = ref([]),
+// the last answers show at once while the page loads again
+const matrix = ref(net.cached('getPlugins')),
+  updates = ref(net.cached('getPluginUpdates')),
+  registry = ref(net.cached('getPluginRegistry') || []),
+  mappings = ref(net.cached('getPluginMappings') || []),
   loading = ref(true),
   checking = ref(true),
   restart = ref('none'),

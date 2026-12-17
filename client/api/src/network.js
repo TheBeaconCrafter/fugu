@@ -3,11 +3,58 @@
 // plan as a background job (pass plan.hash so a changed network is refused).
 const enc = encodeURIComponent
 
+// The screen's list requests (overview, plugins, updates, blueprints, ...) keep their last answer, so a page
+// shown again can render it at once while it loads anew (stale-while-revalidate, see cached()). Calls of the same
+// list that overlap share one request. Every write through this client drops what is kept.
+const shared = (data) => (data === undefined ? data : structuredClone(data))
+
 export class NetworkApi {
   _api = null
+  _last = new Map()
+  _pending = new Map()
+  _generation = 0
 
   constructor(api) {
-    this._api = api
+    const write = (call) => {
+      this.forget()
+      return call.finally(() => this.forget())
+    }
+    this._api = {
+      get: (...args) => api.get(...args),
+      post: (...args) => write(api.post(...args)),
+      put: (...args) => write(api.put(...args)),
+      delete: (...args) => write(api.delete(...args))
+    }
+  }
+
+  // cached returns the last answer of a list request (method name and params as called), or undefined. It is
+  // a copy: changing it does not change what is kept.
+  cached(method, params = {}) {
+    return shared(this._last.get(method + JSON.stringify(params)))
+  }
+
+  // forget drops the kept answers; requests running now are not kept or shared any more.
+  forget() {
+    this._generation++
+    this._last.clear()
+    this._pending.clear()
+  }
+
+  async _list(method, url, params = {}) {
+    const key = method + JSON.stringify(params)
+    const pending = this._pending.get(key)
+    if (pending) return shared(await pending)
+    const generation = this._generation
+    const request = this._api.get(url, params).then((res) => {
+      if (generation === this._generation) this._last.set(key, shared(res.data))
+      return res.data
+    })
+    this._pending.set(key, request)
+    try {
+      return await request
+    } finally {
+      if (this._pending.get(key) === request) this._pending.delete(key)
+    }
   }
 
   // { enabled, actions, portRange }; works while the screen is disabled
@@ -18,8 +65,7 @@ export class NetworkApi {
 
   // { enabled, proxies, members, groups, externals, beaconlabs, warnings }
   async getOverview() {
-    const res = await this._api.get('/api/network')
-    return res.data
+    return this._list('getOverview', '/api/network')
   }
 
   async getMember(serverId) {
@@ -67,15 +113,13 @@ export class NetworkApi {
 
   // plugin matrix: { plugins: [{ id, name, servers: { [serverId]: { version, file } } }] }
   async getPlugins() {
-    const res = await this._api.get('/api/network/plugins')
-    return res.data
+    return this._list('getPlugins', '/api/network/plugins')
   }
 
   // newest compatible version per installed plugin: { checkedAt, items, plugins, warnings }
   // params: { servers, plugins, search } (servers/plugins comma-separated)
   async getPluginUpdates(params = {}) {
-    const res = await this._api.get('/api/network/plugins/updates', params)
-    return res.data
+    return this._list('getPluginUpdates', '/api/network/plugins/updates', params)
   }
 
   // where plugins come from, with candidates: queries [{ plugin, name, version, software, mc, serverId }]
@@ -86,14 +130,12 @@ export class NetworkApi {
 
   // the built-in per-software registry: [{ key, name, ids, notes, variants }]
   async getPluginRegistry() {
-    const res = await this._api.get('/api/network/plugins/registry')
-    return res.data
+    return this._list('getPluginRegistry', '/api/network/plugins/registry')
   }
 
   // remembered sources: [{ plugin, platform, source, id, asset, prerelease }]
   async getPluginMappings() {
-    const res = await this._api.get('/api/network/plugins/mappings')
-    return res.data
+    return this._list('getPluginMappings', '/api/network/plugins/mappings')
   }
 
   // data: { platform?, source, id, asset?, prerelease? }
@@ -185,8 +227,7 @@ export class NetworkApi {
   }
 
   async getConfigSets() {
-    const res = await this._api.get('/api/network/configsets')
-    return res.data
+    return this._list('getConfigSets', '/api/network/configsets')
   }
 
   async getConfigSet(id) {
@@ -216,7 +257,7 @@ export class NetworkApi {
   }
 
   async getExcluded() {
-    return (await this._api.get('/api/network/excluded')).data
+    return this._list('getExcluded', '/api/network/excluded')
   }
 
   async excludeServers(servers) {
@@ -228,7 +269,7 @@ export class NetworkApi {
   }
 
   async getAutoUpdate() {
-    return (await this._api.get('/api/network/autoupdate')).data
+    return this._list('getAutoUpdate', '/api/network/autoupdate')
   }
 
   async getBlueprintTemplates() {
@@ -240,8 +281,7 @@ export class NetworkApi {
   }
 
   async getBlueprints() {
-    const res = await this._api.get('/api/network/blueprints')
-    return res.data
+    return this._list('getBlueprints', '/api/network/blueprints')
   }
 
   async getBlueprint(id) {
@@ -323,7 +363,7 @@ export class NetworkApi {
   }
 
   async getNetworkNodes() {
-    return (await this._api.get('/api/network/nodes')).data
+    return this._list('getNetworkNodes', '/api/network/nodes')
   }
 
   async setNodeAddresses(id, data) {
@@ -331,8 +371,7 @@ export class NetworkApi {
   }
 
   async getAccess() {
-    const res = await this._api.get('/api/network/access')
-    return res.data
+    return this._list('getAccess', '/api/network/access')
   }
 
   // free ports per node: params { node, count }
@@ -361,8 +400,7 @@ export class NetworkApi {
 
   // params: { limit, active }
   async getJobs(params = {}) {
-    const res = await this._api.get('/api/network/jobs', params)
-    return res.data
+    return this._list('getJobs', '/api/network/jobs', params)
   }
 
   async getJob(id) {
