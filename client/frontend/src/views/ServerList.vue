@@ -48,9 +48,12 @@ function temporary(server) {
     when: b.expiresAt ? formatRelativeTime(b.expiresAt, locale.value) : '',
     time: b.emptyMinutes ? durationText(b.emptyMinutes, locale.value) : ''
   }
-  const title = [t('servers.TemporaryTitle')]
-  if (b.expiresAt) title.push(formatDateTime(b.expiresAt, locale.value))
-  if (b.emptyMinutes && b.key !== 'servers.TemporaryWhenEmpty') title.push(t('servers.TemporaryOrEmpty', params))
+  const title = []
+  if (b.key === 'servers.TemporaryPaused') title.push(t('servers.TemporaryDeletePaused'))
+  else if (b.expiresAt) {
+    title.push(t('servers.TemporaryDeletedIn', params), formatDateTime(b.expiresAt, locale.value))
+    if (b.emptyMinutes) title.push(t('servers.TemporaryOrEmpty', params))
+  } else if (b.emptyMinutes) title.push(t('servers.TemporaryDeletedWhenEmpty', params))
   return { text: t(b.key, params), title: title.join(' · '), soon: b.soon }
 }
 let loadingPage = false
