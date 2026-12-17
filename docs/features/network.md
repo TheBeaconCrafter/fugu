@@ -1060,10 +1060,15 @@ holds at most 200 files and 32 MB. A `PUT` without `files` keeps the stored
 files.
 
 `POST /blueprints/:id/import` (`{ server, files: [paths], plugins: [ids or file names], template? }`)
-copies files and plugins from an existing server into the blueprint. Jars go
-into the artifact cache (`source: artifact`). If the cache refuses a jar,
-the blueprint gets a `copy` reference pinned by sha256 instead, with a
-warning. The answer is `{ files, plugins, warnings, blueprint }`.
+copies files and plugins from an existing server into the blueprint. A
+plugin with a known download source (a remembered mapping or the built-in
+registry, see below) is added as that source (`modrinth`, `hangar` or
+`github`) on latest with `autoUpdate: true`, so new servers download it
+instead of copying the server's jar. Other jars go into the artifact cache
+(`source: artifact`). If the cache refuses a jar, the blueprint gets a
+`copy` reference pinned by sha256 instead, with a warning. An entry of the
+same plugin from another source (a jar copied before its source was known)
+is replaced. The answer is `{ files, plugins, warnings, blueprint }`.
 
 **Secrets in blueprint templates.** Blueprint file contents and config patch
 values may use `{{ secret "name" }}`. Spin-up checks at plan time that the
@@ -1364,8 +1369,10 @@ or `Fabric.jar`), ViaVersion / ViaBackwards / ViaRewind (Modrinth; Hangar on
 Spigot/Bukkit), Geyser (ids `geyser`, `geyser-spigot`, `geyser-velocity`, …),
 Floodgate (Hangar for Bukkit family and proxies, Modrinth for Fabric/NeoForge),
 FastAsyncWorldEdit, WorldEdit, spark (Fabric/Forge/NeoForge only; Paper
-bundles spark), BeaconLabsCore and BeaconLabsVelocityLink (GitHub, Paper and
-Purpur), BeaconLabsVelocity (GitHub, Velocity).
+bundles spark), BeaconLabsCore, BeaconLabsVelocityLink, BeaconLabsLobby and
+BeaconLabsMinigames (GitHub, Paper and Purpur), BeaconLabsVelocity,
+PufferLinkV and ViaServerConfig (GitHub, Velocity). The BeaconLabs plugins
+come from the releases of the `TheBeaconCrafter/<name>` repositories.
 
 ### Resolution order
 

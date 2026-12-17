@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/pufferpanel/pufferpanel/v3/network"
@@ -83,17 +84,18 @@ func TestBlueprintCRUD(t *testing.T) {
 	assert.ErrorIs(t, network.DeleteBlueprint(env.DB, bp.ID), network.ErrBlueprintNotFound)
 }
 
+// TestBlueprintImport imports a plugin without a known download source (ReefGuard): its jar is stored.
 func TestBlueprintImport(t *testing.T) {
 	env := networktest.NewEnv(t)
 	inv := testInventory()
-	jar := networktest.BukkitPlugin("LuckPerms", "5.4")
+	jar := networktest.BukkitPlugin("ReefGuard", "5.4")
 	inv.Detections = map[string]*network.Detection{
-		"lobby001": {Software: "paper", Plugins: []network.PluginInfo{{File: "plugins/LuckPerms-5.4.jar", ID: "luckperms", Name: "LuckPerms", Version: "5.4"}}},
+		"lobby001": {Software: "paper", Plugins: []network.PluginInfo{{File: "plugins/ReefGuard-5.4.jar", ID: "reefguard", Name: "ReefGuard", Version: "5.4"}}},
 	}
 	useInventory(t, inv)
 	env.Files.Put("lobby001", "server.properties", "motd=Lobby\n")
 	env.Files.Put("lobby001", "plugins/LuckPerms/config.yml", "server: {{ not a template\n")
-	env.Files.PutBytes("lobby001", "plugins/LuckPerms-5.4.jar", jar)
+	env.Files.PutBytes("lobby001", "plugins/ReefGuard-5.4.jar", jar)
 
 	// the artifact cache cannot be written: plugins are referenced on the server
 	blocked := t.TempDir() + "/file"
@@ -108,13 +110,13 @@ func TestBlueprintImport(t *testing.T) {
 	require.NoError(t, network.SaveBlueprint(env.DB, bp))
 
 	res, err := network.ImportBlueprint(context.Background(), env.Env, "lobby-like", network.BlueprintImportRequest{
-		Server: "lobby", Files: []string{"server.properties", "plugins/LuckPerms/config.yml"}, Plugins: []string{"LuckPerms"}, Template: true,
+		Server: "lobby", Files: []string{"server.properties", "plugins/LuckPerms/config.yml"}, Plugins: []string{"ReefGuard"}, Template: true,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"plugins/LuckPerms/config.yml", "server.properties"}, res.Files)
 	sum := sha256.Sum256(jar)
 	require.Len(t, res.Plugins, 1)
-	assert.Equal(t, network.BlueprintPlugin{Source: "copy", ID: "luckperms", Name: "LuckPerms", Version: "5.4", From: "lobby001", File: "plugins/LuckPerms-5.4.jar", SHA256: hex.EncodeToString(sum[:])}, res.Plugins[0])
+	assert.Equal(t, network.BlueprintPlugin{Source: "copy", ID: "reefguard", Name: "ReefGuard", Version: "5.4", From: "lobby001", File: "plugins/ReefGuard-5.4.jar", SHA256: hex.EncodeToString(sum[:])}, res.Plugins[0])
 	assert.Len(t, res.Warnings, 2, "invalid template stored plain + copy note")
 
 	spec, files, err := network.LoadBlueprint(env.DB, bp.ID)
@@ -128,7 +130,7 @@ func TestBlueprintImport(t *testing.T) {
 	// importing again replaces instead of duplicating; with a working artifact cache the jar goes there
 	store := &network.ArtifactStore{DB: env.DB, Dir: t.TempDir(), MaxBytes: 64 << 20}
 	network.ArtifactsFor = func(*network.Env) *network.ArtifactStore { return store }
-	res, err = network.ImportBlueprint(context.Background(), env.Env, strconv.Itoa(int(bp.ID)), network.BlueprintImportRequest{Server: "lobby001", Plugins: []string{"plugins/LuckPerms-5.4.jar"}})
+	res, err = network.ImportBlueprint(context.Background(), env.Env, strconv.Itoa(int(bp.ID)), network.BlueprintImportRequest{Server: "lobby001", Plugins: []string{"plugins/ReefGuard-5.4.jar"}})
 	require.NoError(t, err)
 	assert.Equal(t, "artifact", res.Plugins[0].Source)
 	assert.Equal(t, hex.EncodeToString(sum[:]), res.Plugins[0].SHA256)
@@ -146,4 +148,57 @@ func TestBlueprintImport(t *testing.T) {
 	assert.ErrorIs(t, err, network.ErrBlueprintNotFound)
 	_, err = network.ImportBlueprint(context.Background(), env.Env, "lobby-like", network.BlueprintImportRequest{Server: "lobby", Files: []string{"../../etc/passwd"}})
 	assert.Error(t, err)
+}
+
+// TestBlueprintImportUsesKnownSources: plugins with a known source (the built-in GitHub releases of the BeaconLabs
+// plugins, Modrinth for LuckPerms, a remembered mapping) are downloaded at spin-up instead of being copied from the
+// server, and re-importing replaces an entry copied before.
+func TestBlueprintImportUsesKnownSources(t *testing.T) {
+	env := networktest.NewEnv(t)
+	inv := testInventory()
+	inv.Detections = map[string]*network.Detection{
+		"lobby001": {Software: "paper", Plugins: []network.PluginInfo{
+			{File: "plugins/BeaconLabsCore-1.4.0.jar", ID: "beaconlabscore", Name: "BeaconLabsCore", Version: "1.4.0"},
+			{File: "plugins/BeaconLabsLobby-1.6.4.jar", ID: "beaconlabslobby", Name: "BeaconLabsLobby", Version: "1.6.4"},
+			{File: "plugins/LuckPerms-Bukkit-5.4.145.jar", ID: "luckperms", Name: "LuckPerms", Version: "5.4.145"},
+			{File: "plugins/ReefGuard-2.jar", ID: "reefguard", Name: "ReefGuard", Version: "2"},
+		}},
+	}
+	useInventory(t, inv)
+	for _, f := range inv.Detections["lobby001"].Plugins {
+		env.Files.PutBytes("lobby001", f.File, networktest.BukkitPlugin(f.Name, f.Version))
+	}
+	store := &network.ArtifactStore{DB: env.DB, Dir: t.TempDir(), MaxBytes: 64 << 20}
+	prevArt := network.ArtifactsFor
+	network.ArtifactsFor = func(*network.Env) *network.ArtifactStore { return store }
+	t.Cleanup(func() { network.ArtifactsFor = prevArt })
+	_, err := network.SavePluginMapping(env.DB, "reefguard", network.PluginMappingRequest{Source: "github", ID: "reef/ReefGuard", Asset: `^ReefGuard-.*\.jar$`}, 0)
+	require.NoError(t, err)
+
+	// an older blueprint that copied BeaconLabsCore from the lobby
+	bp := &network.BlueprintView{Name: "lobby-like", Spec: network.BlueprintSpec{Software: network.BlueprintSoftware{Type: "paper"},
+		Plugins: []network.BlueprintPlugin{{Source: "copy", ID: "beaconlabscore", Name: "BeaconLabsCore", Version: "1.4.0", From: "lobby001",
+			File: "plugins/BeaconLabsCore-1.4.0.jar", SHA256: strings.Repeat("a", 64)}}}}
+	require.NoError(t, network.SaveBlueprint(env.DB, bp))
+
+	res, err := network.ImportBlueprint(context.Background(), env.Env, "lobby-like", network.BlueprintImportRequest{
+		Server: "lobby", Plugins: []string{"BeaconLabsCore", "BeaconLabsLobby", "LuckPerms", "ReefGuard"},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, res.Warnings)
+	on := true
+	want := []network.BlueprintPlugin{
+		{Source: "github", ID: "TheBeaconCrafter/BeaconLabsCore", Asset: `^BeaconLabsCore-.*\.jar$`, Name: "BeaconLabsCore", AutoUpdate: &on},
+		{Source: "github", ID: "TheBeaconCrafter/BeaconLabsLobby", Asset: `^BeaconLabsLobby-.*\.jar$`, Name: "BeaconLabsLobby", AutoUpdate: &on},
+		{Source: "modrinth", ID: "luckperms", Name: "LuckPerms", AutoUpdate: &on},
+		{Source: "github", ID: "reef/ReefGuard", Asset: `^ReefGuard-.*\.jar$`, Name: "ReefGuard", AutoUpdate: &on},
+	}
+	assert.Equal(t, want, res.Plugins)
+	spec, _, err := network.LoadBlueprint(env.DB, bp.ID)
+	require.NoError(t, err)
+	assert.Equal(t, want, spec.Plugins, "the copied BeaconLabsCore is replaced, nothing is duplicated")
+	for _, p := range spec.Plugins {
+		assert.Empty(t, p.From, p.Name)
+		assert.Empty(t, p.SHA256, p.Name)
+	}
 }

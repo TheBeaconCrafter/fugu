@@ -126,6 +126,7 @@
   "preview": "Preview",
   "description": "Description",
   "import": "Import from server",
+  "importPluginsHint": "Plugins with a known source (Modrinth, Hangar, GitHub releases) are downloaded on latest and kept up to date. Other plugins are copied from this server.",
   "variables": "Template examples",
   "path": "File path",
   "key": "Key path",

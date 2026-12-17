@@ -751,7 +751,7 @@ func ImportBlueprint(ctx context.Context, env *Env, ref string, req BlueprintImp
 			if found == nil {
 				return nil, Invalid("plugin %s is not on %s", want, member.Name)
 			}
-			bp, warn, err := importPlugin(ctx, env, serverID, found)
+			bp, warn, err := importPlugin(ctx, env, serverID, det.Software, found)
 			if err != nil {
 				return nil, err
 			}
@@ -760,7 +760,9 @@ func ImportBlueprint(ctx context.Context, env *Env, ref string, req BlueprintImp
 			}
 			replaced := false
 			for i := range spec.Plugins {
-				if pluginKey(spec.Plugins[i]) == pluginKey(bp) || spec.Plugins[i].Source == PluginSourceCopy && strings.EqualFold(spec.Plugins[i].ID, bp.ID) {
+				// the same plugin from another source (a jar copied before its GitHub source was known) is replaced too
+				samePlugin := bp.Name != "" && normName(spec.Plugins[i].Name) == normName(bp.Name)
+				if pluginKey(spec.Plugins[i]) == pluginKey(bp) || samePlugin || spec.Plugins[i].Source == PluginSourceCopy && strings.EqualFold(spec.Plugins[i].ID, bp.ID) {
 					spec.Plugins[i] = bp
 					replaced = true
 				}
@@ -804,9 +806,20 @@ func pluginKey(p BlueprintPlugin) string {
 	return p.Source + "|" + strings.ToLower(p.ID) + "|" + p.SHA256
 }
 
-// importPlugin stores a plugin jar of a server in the panel artifact cache and returns the blueprint entry for
-// it. When the cache cannot take it, the entry references the jar on the server ("copy", pinned by sha256).
-func importPlugin(ctx context.Context, env *Env, serverID string, pi *PluginInfo) (BlueprintPlugin, string, error) {
+// importPlugin returns the blueprint entry for a plugin of a server. A plugin with a known download source (a
+// remembered mapping or the built-in registry: Modrinth, Hangar, GitHub releases) is downloaded from it at
+// spin-up, on latest and kept up to date, so the blueprint does not depend on the server. Otherwise the jar is
+// stored in the panel artifact cache; when the cache cannot take it, the entry references the jar on the server
+// ("copy", pinned by sha256).
+func importPlugin(ctx context.Context, env *Env, serverID, software string, pi *PluginInfo) (BlueprintPlugin, string, error) {
+	if res, err := ResolvePlugin(env.DB, PluginIdent{ID: pi.ID, Name: pi.Name, Software: software}); err != nil {
+		return BlueprintPlugin{}, "", err
+	} else if res.Source != nil && (res.By == ResolvedRemembered || res.By == ResolvedKnown) {
+		on := true
+		bp := BlueprintPlugin{Source: res.Source.Source, ID: res.Source.ID, Asset: res.Source.Asset, Prerelease: res.Source.Prerelease,
+			Name: pi.Name, AutoUpdate: &on}
+		return bp, "", nil
+	}
 	open := func() (io.ReadCloser, error) {
 		r, _, err := env.Files.Open(ctx, serverID, pi.File)
 		if err != nil {

@@ -261,6 +261,7 @@ function importFiles() {
         </template>
         <template v-if="plugins.length">
           <h3 class="nw-section-title">{{ l('plugins') }}</h3>
+          <p class="nw-meta">{{ l('importPluginsHint') }}</p>
           <label v-for="p in plugins" :key="p.id" class="nw-check"><input v-model="copy.plugins" type="checkbox" :value="p.id" />{{ p.name }}</label>
         </template>
       </div>
