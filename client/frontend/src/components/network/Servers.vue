@@ -107,6 +107,11 @@ const allChecked = computed(() => !!filtered.value.length && filtered.value.ever
 function toggleAll() {
   selected.value = allChecked.value ? [] : filtered.value.map((r) => r.serverId)
 }
+const memberFocus = ref('')
+function openMember(r, focus = '') {
+  memberFocus.value = focus
+  member.value = r
+}
 onMounted(() => {
   member.value = rows.value.find((r) => r.serverId === route.query.server)
 })
@@ -157,12 +162,12 @@ onMounted(() => {
             </button>
             <template v-else>{{ l(k) }}</template>
           </th>
-          <th v-if="edit" class="nw-menu"><span class="sr-only">{{ l('moreActions') }}</span></th>
+          <th class="nw-menu"><span class="sr-only">{{ l('moreActions') }}</span></th>
         </tr>
       </thead>
       <tbody v-for="[key, list] in inventoryGroups(filtered, grouping)" :key="key">
         <tr v-if="grouping" class="nw-group-row">
-          <th :colspan="columns.length + (edit ? 2 : 0)">
+          <th :colspan="columns.length + (edit ? 2 : 1)">
             <button
               type="button"
               class="nw-sort"
@@ -179,7 +184,7 @@ onMounted(() => {
           v-for="r in collapsed.has(key) ? [] : list"
           :key="r.serverId"
           :aria-selected="selected.includes(r.serverId)"
-          @click="member = r"
+          @click="openMember(r)"
         >
           <td v-if="edit" class="nw-check" @click.stop>
             <input v-model="selected" type="checkbox" :value="r.serverId" :aria-label="r.name" />
@@ -220,7 +225,7 @@ onMounted(() => {
               <span v-if="r.groups?.length > 2" class="nw-meta" :title="r.groups.join(', ')">+{{ r.groups.length - 2 }}</span>
             </span>
           </td>
-          <td v-if="edit" class="nw-menu"><ServerMenu :server="r" /></td>
+          <td class="nw-menu"><ServerMenu :server="r" @open="openMember" /></td>
         </tr>
       </tbody>
     </table>
@@ -250,7 +255,7 @@ onMounted(() => {
     <Btn v-else color="primary" :disabled="action === 'addGroup' && !group" @click="bulk">{{ l('review') }}</Btn>
   </div>
   <Exclusions />
-  <MemberDrawer v-if="member" :member="member" @close="member = null" />
+  <MemberDrawer v-if="member" :member="member" :focus="memberFocus" @close="member = null" />
 </template>
 <style scoped lang="scss">
 .nw-filters.nw-server-filters {

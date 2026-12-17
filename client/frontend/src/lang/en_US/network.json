@@ -175,7 +175,7 @@
   "noRules": "No access rules found. Check which servers are registered with a proxy.",
   "noBlueprints": "No blueprints yet. A blueprint saves settings for new servers.",
   "noConfigs": "No config sets yet. Create one to share files across servers.",
-  "noPlugins": "No plugins detected. Check the plugin folders on your servers.",
+  "noPlugins": "No plugins found.",
   "moreActions": "More actions",
   "exclude": "Exclude",
   "excludeAction": "Exclude from network",
@@ -199,9 +199,10 @@
   "autoUpdateNoPlugins": "This blueprint has no plugins.",
   "autoUpdateOwn": "Own setting",
   "autoUpdateReason": {
-    "copy": "Copied from a server, so it can't auto-update. Use a Modrinth, Hangar or GitHub source instead.",
+    "copy": "Copied from a server, so it can't auto-update. Use a Modrinth, Hangar, GitHub or registry source instead.",
     "file": "Fixed file, so it can't auto-update.",
-    "pinned": "Pinned to {version}. Set the version to latest to auto-update."
+    "pinned": "Pinned to {version}. Set the version to latest to auto-update.",
+    "input": "Version comes from the “{input}” spin-up input. Latest by default, so it auto-updates unless someone picks a version."
   },
   "autoUpdateEvery": "Checks every hour | Checks every {n} hours",
   "autoUpdateManual": "Automatic checks are off.",
@@ -265,7 +266,7 @@
   "attention": "Needs attention",
   "allClear": "Nothing needs attention.",
   "details": "Details",
-  "notOnProxy": "1 server is on no proxy | {count} servers are on no proxy",
+  "notOnProxy": "Not on any proxy, so players can only join it directly.",
   "show": "Show",
   "view": "View",
   "pluginDriftCount": "1 plugin runs different versions | {count} plugins run different versions",
@@ -537,5 +538,30 @@
     "7d": "7 days"
   },
   "shareHint": "People without an account get an invite email. The access goes when the server is torn down, and you can change it in the server's Users tab.",
-  "shared": "Shared {name} with {email}"
+  "shared": "Shared {name} with {email}",
+  "openServer": "Open server",
+  "onlinePlayers": "Online · {n} / {max} players",
+  "buildShort": "build {build}",
+  "jarFile": "Jar",
+  "address": "Address",
+  "memberRoles": {
+    "detected": "Detected",
+    "backend": "Backend",
+    "proxy": "Proxy",
+    "limbo": "Limbo",
+    "standalone": "Standalone"
+  },
+  "guessedSoftware": "The software was guessed from the files; set it in the settings if it is wrong.",
+  "addToProxy": "Add to proxy",
+  "addToMoreProxies": "Add to another proxy",
+  "addToWhich": "Proxies",
+  "joinsRightAway": "joinable right away",
+  "joinsAfterRestart": "joinable after a restart",
+  "proxyKey": "Name on the proxy",
+  "proxyKeyHint": "Lowercase letters, digits, - and _. Players use it with /server.",
+  "tryList": "Send players here when they join (try list)",
+  "restartProxiesLabel": "Restart proxies that need it",
+  "settings": "Settings",
+  "groupsHint": "Comma separated",
+  "proxy-register": "Add to proxy"
 }

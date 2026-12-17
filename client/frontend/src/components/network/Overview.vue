@@ -16,7 +16,7 @@ import {
 } from "@/utils/networkView";
 import { soonest } from "@/utils/networkTemporary";
 
-const { overview, excluded, rows, l, edit } = inject("network");
+const { overview, excluded, rows, l } = inject("network");
 const { t } = useI18n();
 const member = ref();
 const members = computed(() => new Map(rows.value.map((r) => [r.serverId, r])));
@@ -51,7 +51,11 @@ function proxyStats(p) {
     max: members.value.get(p.serverId)?.maxPlayers,
   };
 }
-const open = (id) => (member.value = members.value.get(id));
+const memberFocus = ref("");
+const open = (id, focus = "") => {
+  memberFocus.value = focus;
+  member.value = members.value.get(id);
+};
 </script>
 <template>
   <div class="nw-overview">
@@ -100,7 +104,7 @@ const open = (id) => (member.value = members.value.get(id));
                 .join(" · ")
             }}</span>
           </div>
-          <ServerMenu v-if="edit" :server="p" />
+          <ServerMenu :server="p" @open="(s, f) => open(s.serverId, f)" />
         </header>
         <dl class="nw-stats">
           <div>
@@ -303,7 +307,7 @@ const open = (id) => (member.value = members.value.get(id));
       </section>
     </div>
   </div>
-  <MemberDrawer v-if="member" :member="member" @close="member = null" />
+  <MemberDrawer v-if="member" :member="member" :focus="memberFocus" @close="member = null" />
 </template>
 <style scoped lang="scss">
 .nw-overview {

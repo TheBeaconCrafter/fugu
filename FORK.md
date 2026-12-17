@@ -315,6 +315,17 @@ add a note saying so.
   major version without `allowMajor` and never pick a release that lists
   other Minecraft versions.
 
+### Network server details
+
+- The network screen's server detail sheet is docked to the side, shows the
+  proxies the server is on with **Add to proxy** (new action
+  `proxy-register`), the facts in a compact grid, and folds plugins,
+  settings and key files away. The row menu gained details, open server
+  and add to proxy entries.
+- Blueprint auto-update counts registry (`auto`) and InfernalSuite plugins as
+  catalog plugins and follows versions taken from spin-up inputs that are
+  latest by default, as the panel already did.
+
 ### Server Software tab
 
 - New **Software** tab on server pages for supported Minecraft servers (Paper,

@@ -1,19 +1,28 @@
 <script setup>
-// overflow menu for one network server (proxy card, inventory row)
+// overflow menu for one network server (proxy card, inventory row): the
+// detail sheet, the server page, adding it to proxies, another like it and
+// leaving it out of the network screen
 import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import { canSpinAgain, spinAgainRoute } from '@/utils/networkCreate'
+import { missingProxies } from '@/utils/networkProxyAdd'
 const props = defineProps({ server: { type: Object, required: true } })
-const { l, exclude, has } = inject('network')
+const emit = defineEmits(['open'])
+const { l, exclude, has, edit, overview } = inject('network')
 const router = useRouter()
 const actions = computed(() => [
+  { label: l('details'), icon: 'general', action: () => emit('open', props.server, '') },
+  { label: l('openServer'), icon: 'server', action: () => router.push('/servers/view/' + (props.server.slug || props.server.serverId)) },
+  ...(edit && missingProxies(props.server, overview.value?.proxies || []).length
+    ? [{ label: l('addToProxy') + '…', icon: 'plus', action: () => emit('open', props.server, 'proxy') }]
+    : []),
   ...(canSpinAgain(props.server, has)
     ? [{ label: l('createAnother'), icon: 'duplicate', action: () => router.push(spinAgainRoute(props.server)) }]
     : []),
-  { label: l('excludeAction'), icon: 'eye-off', action: () => exclude(props.server) }
+  ...(edit ? [{ label: l('excludeAction'), icon: 'eye-off', class: 'danger', action: () => exclude(props.server) }] : [])
 ])
 </script>
 <template>
