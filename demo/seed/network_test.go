@@ -86,8 +86,9 @@ func TestSeededNetworkIsDetected(t *testing.T) {
 			map[string]string{"luckperms": "5.4.145", "placeholderapi": "2.11.6", "beaconlabscore": "1.3.0", "beaconlabslobby": "1.6.2", "beaconlabsvelocitylink": "1.1.2"}},
 		{NetworkSurvivalID, network.SoftwarePaper, "1.21.4", "232",
 			map[string]string{"luckperms": "5.4.145", "viaversion": "5.2.1", "spark": "1.10.119", "beaconlabsvelocitylink": "1.1.2"}},
-		{NetworkEventID, network.SoftwarePaper, "1.21.4", "232",
-			map[string]string{"luckperms": "5.4.145", "beaconlabsvelocitylink": "1.1.2"}},
+		{NetworkEventID, network.SoftwareASP, "1.21.4", "",
+			map[string]string{"luckperms": "5.4.145", "beaconlabsvelocitylink": "1.1.2", "aspaperplugin": "fbf3b28a711c8f67cbec1b5afd6f304eed563d7e",
+				"fancyholograms": "2.4.0"}},
 	}
 	for _, c := range cases {
 		t.Run(c.id, func(t *testing.T) {

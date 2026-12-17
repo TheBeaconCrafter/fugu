@@ -50,6 +50,21 @@ func paperJar(mc string) demoJar {
 	}}
 }
 
+// aspJar is an AdvancedSlimePaper server jar (a paperclip bundle of aspaper-<mc>.jar).
+func aspJar(mc string) demoJar {
+	return demoJar{Path: "server.jar", Entries: map[string]string{
+		"META-INF/MANIFEST.MF":   manifest("Main-Class", "io.papermc.paperclip.Main"),
+		"META-INF/versions.list": "0000\t" + mc + "\t" + mc + "/aspaper-" + mc + ".jar\n",
+	}}
+}
+
+// paperPlugin is a plugin jar with a paper-plugin.yml.
+func paperPlugin(file, name, version string) demoJar {
+	return demoJar{Path: "plugins/" + file, Entries: map[string]string{
+		"paper-plugin.yml": "name: " + name + "\nversion: '" + version + "'\nmain: demo.Plugin\napi-version: '1.21'\n",
+	}}
+}
+
 func bukkitPlugin(file, name, version string) demoJar {
 	return demoJar{Path: "plugins/" + file, Entries: map[string]string{
 		"plugin.yml": "name: " + name + "\nversion: '" + version + "'\nmain: demo.Plugin\napi-version: '1.21'\n",
@@ -94,10 +109,14 @@ func networkJars(serverID string) []demoJar {
 			bukkitPlugin("BeaconLabsVelocityLink-1.1.2.jar", "BeaconLabsVelocityLink", "1.1.2"),
 		}
 	case NetworkEventID:
+		// an AdvancedSlimePaper server: its build and the ASP plugin are matched by sha256, and it can switch to
+		// Paper or Purpur from the Software tab
 		return []demoJar{
-			paperJar("1.21.4"),
+			aspJar("1.21.4"),
 			bukkitPlugin("LuckPerms-Bukkit-5.4.145.jar", "LuckPerms", "5.4.145"),
 			bukkitPlugin("BeaconLabsVelocityLink-1.1.2.jar", "BeaconLabsVelocityLink", "1.1.2"),
+			paperPlugin("asp-plugin-4.2.0-SNAPSHOT.jar", "ASPaperPlugin", "fbf3b28a711c8f67cbec1b5afd6f304eed563d7e"),
+			paperPlugin("FancyHolograms-2.4.0.jar", "FancyHolograms", "2.4.0"),
 		}
 	}
 	return nil
