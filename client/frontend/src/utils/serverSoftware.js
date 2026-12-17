@@ -82,13 +82,15 @@ export function bigVersion(p) {
 }
 
 const ORDER = { update: 0, held: 1, error: 2, unknown: 3, current: 3 }
+// one collator for every comparison (localeCompare with options builds a new one per call)
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
 
 // Updates first, then held updates and unreadable files, then the rest; by name inside each group.
 export function sortPlugins(plugins) {
   return [...(plugins || [])].sort((a, b) => {
     const d = ORDER[pluginState(a)] - ORDER[pluginState(b)]
     if (d !== 0) return d
-    return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+    return nameCollator.compare(a.name || '', b.name || '')
   })
 }
 

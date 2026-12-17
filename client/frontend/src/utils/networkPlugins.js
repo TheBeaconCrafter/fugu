@@ -1,7 +1,12 @@
 // The plugin screen's views of GET /api/network/plugins: one row per plugin
 // with its versions and variants, and the plugins of one server.
 
-const numeric = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true })
+// one collator for every comparison: localeCompare with options builds a new one per call, which made sorting
+// a large network's lists take milliseconds (same order: localeCompare is defined by Intl.Collator)
+const numericCollator = new Intl.Collator('en', { numeric: true })
+const numeric = (a, b) => numericCollator.compare(String(a), String(b))
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base' })
+const localNumeric = new Intl.Collator(undefined, { numeric: true })
 
 // fileBase strips the version and extension from a jar name:
 // "LuckPerms-Bukkit-5.4.145.jar" → "LuckPerms-Bukkit"
@@ -40,7 +45,7 @@ export function pluginList(matrix, members = []) {
         variants: variantsOf(installs, software)
       }
     })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+    .sort((a, b) => nameCollator.compare(a.name, b.name))
 }
 
 // variantsOf groups installs by the software of their server: one logical
@@ -97,7 +102,7 @@ export function serverPlugins(list = [], members = []) {
         })
       return { ...m, plugins, behind: plugins.filter((p) => p.behind).length }
     })
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    .sort((a, b) => localNumeric.compare(a.name, b.name))
 }
 
 // targetsFor picks the servers an action starts with: an update targets the

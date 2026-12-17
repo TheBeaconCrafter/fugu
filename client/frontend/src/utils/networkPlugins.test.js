@@ -110,3 +110,22 @@ describe('targetsFor and pluginRequest', () => {
     })
   })
 })
+
+describe('sorting with shared collators', () => {
+  it('orders like localeCompare with the same options', () => {
+    const names = ['zeta', 'Alpha', 'alpha', 'Émile', 'emile', 'Plugin10', 'plugin9', 'Plugin 2', 'b', 'B', '_x', '1', '10', '2']
+    const matrix = { plugins: names.map((name, i) => ({ id: 'p' + i, name, installs: [{ serverId: 's' + i, version: `1.${i}.0` }] })) }
+    const members = names.map((name, i) => ({ serverId: 's' + i, name, software: 'paper' }))
+    const expected = [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+    expect(pluginList(matrix, members).map((p) => p.name)).toEqual(expected)
+    const byServer = [...names].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    expect(serverPlugins(pluginList(matrix, members), members).map((s) => s.name)).toEqual(byServer)
+  })
+
+  it('orders versions numerically', () => {
+    const installs = ['1.9.0', '1.10.0', '1.10.0', '1.2.0'].map((version, i) => ({ serverId: 's' + i, version }))
+    const [p] = pluginList({ plugins: [{ id: 'x', name: 'X', installs }] })
+    expect(p.newest).toBe('1.10.0')
+    expect(p.versions.map((v) => v.version)).toEqual(['1.10.0', '1.9.0', '1.2.0'])
+  })
+})

@@ -30,6 +30,10 @@ export function legacyTarget(to, flags) {
   if (to.params.tab) query.tab = to.params.tab
   return { path: '/network/beaconlabs', query, hash: to.hash }
 }
+// shared collators: localeCompare with options builds a new collator per call
+const numericCollator = new Intl.Collator('en', { numeric: true })
+const localNumeric = new Intl.Collator(undefined, { numeric: true })
+
 export const split = (value) =>
   value
     .split(',')
@@ -52,7 +56,7 @@ export function versionLines(rows) {
   }
   return Array.from(types, ([software, counts]) => ({
     software,
-    lines: [...counts].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
+    lines: [...counts].sort(([a], [b]) => numericCollator.compare(a, b))
   }))
 }
 
@@ -150,7 +154,7 @@ export function filterRows(rows, f, key = 'name', direction = 1) {
       )
     )
     .sort(
-      (a, b) => direction * String(a[key] ?? '').localeCompare(String(b[key] ?? ''), undefined, { numeric: true })
+      (a, b) => direction * localNumeric.compare(String(a[key] ?? ''), String(b[key] ?? ''))
     )
 }
 export function valid(name, port) {

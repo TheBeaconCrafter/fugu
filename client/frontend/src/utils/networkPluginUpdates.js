@@ -2,7 +2,9 @@
 // sources"): the updates list grouped per plugin, the plugin-update request,
 // remembered source mappings and the registry variant per server software.
 
-const numeric = (a, b) => String(a || '').localeCompare(String(b || ''), 'en', { numeric: true })
+// one collator for every comparison (localeCompare with options builds a new one per call)
+const numericCollator = new Intl.Collator('en', { numeric: true })
+const numeric = (a, b) => numericCollator.compare(String(a || ''), String(b || ''))
 // the number (5.5.95) is the same for every platform's build; the version name may carry it (v5.5.95-bukkit)
 const versionOf = (r) => r?.number || r?.version || ''
 

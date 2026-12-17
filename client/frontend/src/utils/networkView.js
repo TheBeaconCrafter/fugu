@@ -2,7 +2,10 @@
 // version drift per software, the attention list and server filters.
 import { filterRows } from './network'
 
-const numeric = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true })
+// one collator for every comparison: localeCompare with options builds a new one per call, which made sorting
+// a large network's lists take milliseconds (same order: localeCompare is defined by Intl.Collator)
+const numericCollator = new Intl.Collator('en', { numeric: true })
+const numeric = (a, b) => numericCollator.compare(String(a), String(b))
 
 // proxyLabels maps each proxy's server id to a short label for chips: its
 // BeaconLabs proxy id (EU, NA) when it has one, else the words that tell the
