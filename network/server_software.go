@@ -757,6 +757,16 @@ func DescribeServerPlan(plan *Plan, inv *Inventory, serverID string, req ServerS
 	if m != nil && m.Running != nil {
 		out.Running = *m.Running
 	}
+	if m != nil && req.Software != "" {
+		// the switch was asked for: the plan's "switches from" warning says nothing new
+		kept := out.Warnings[:0]
+		for _, w := range out.Warnings {
+			if !strings.HasPrefix(w, m.Name+" switches from ") {
+				kept = append(kept, w)
+			}
+		}
+		out.Warnings = kept
+	}
 	for _, s := range plan.Steps {
 		if s.Skip {
 			out.Notes = append(out.Notes, s.Notes...)

@@ -324,6 +324,7 @@ func TestSoftwareTabSwitchesBetweenPaperPurpurAndASP(t *testing.T) {
 	assert.Contains(t, strings.Join(plan.Warnings, " "), "switches from asp to paper")
 	described := network.DescribeServerPlan(plan, inv, "asp00001", req)
 	require.Len(t, described.Items, 1)
+	assert.Empty(t, described.Warnings, "a requested switch is not warned about")
 	assert.Equal(t, network.SoftwarePlanItem{Change: "software", Name: "paper", From: "ASP 26.3 build 11111111", To: "Paper 26.3 build 40"}, described.Items[0])
 
 	_, _, _, err = network.PlanForServer(context.Background(), env.Env, "asp00001", network.ServerSoftwareRequest{Kind: network.SoftwareKindSoftware, Software: "purpur"})
