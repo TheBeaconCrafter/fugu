@@ -39,32 +39,3 @@ func TestGrantServerSoftwareScopes(t *testing.T) {
 	assert.Equal(t, "login,server.users.edit,server.files.edit", scopesOf(globalRow), "global rows are left alone")
 	assert.Equal(t, "server.view,server.files.edit,server.users.edit,server.software.view,server.software.edit", scopesOf(already))
 }
-
-func TestGrantServerSoftwareScopesToUsers(t *testing.T) {
-	db := openTestDb(t, "file:"+filepath.Join(t.TempDir(), "perms.db")+"?_foreign_keys=0")
-	require.NoError(t, db.AutoMigrate(&models.Permissions{}))
-	server := "abcd1234"
-	insert := func(user uint, srv *string, raw string) uint {
-		require.NoError(t, db.Exec("INSERT INTO permissions (user_id, server_identifier, scopes) VALUES (?, ?, ?)", user, srv, raw).Error)
-		var id uint
-		require.NoError(t, db.Raw("SELECT MAX(id) FROM permissions").Scan(&id).Error)
-		return id
-	}
-	sub := insert(2, &server, "server.view,server.console")
-	viewOnly := insert(3, &server, "server.view,server.software.view")
-	noAccess := insert(4, &server, "server.console")
-	global := insert(5, nil, "login,server.view")
-
-	require.NoError(t, grantServerSoftwareScopesToUsers(db))
-	require.NoError(t, grantServerSoftwareScopesToUsers(db), "running it again changes nothing")
-
-	scopesOf := func(id uint) string {
-		var raw string
-		require.NoError(t, db.Raw("SELECT scopes FROM permissions WHERE id = ?", id).Scan(&raw).Error)
-		return raw
-	}
-	assert.Equal(t, "server.view,server.console,server.software.view,server.software.edit", scopesOf(sub))
-	assert.Equal(t, "server.view,server.software.view", scopesOf(viewOnly), "a choice made by hand is kept")
-	assert.Equal(t, "server.console", scopesOf(noAccess), "rows without server.view are left alone")
-	assert.Equal(t, "login,server.view", scopesOf(global), "global rows are left alone")
-}

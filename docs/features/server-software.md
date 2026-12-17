@@ -56,14 +56,7 @@ can't be updated here (`update.reason`: `installer`, `buildtools`; also
   `server.users.edit` and `server.files.edit` (the owner set); rows that would
   pass the 1000 character limit are skipped.
 - Admins (`admin`, `server.admin`) have them like every other server scope.
-- Users given access to a server: both scopes are part of the default access.
-  The first time someone gets access (`PUT /api/servers/:id/user/:email`), they
-  are added unless the request names either scope; a sharer who isn't an admin
-  can only hand them out when they hold them. They can be turned off in the
-  server's **Users** tab like every other scope. The migration
-  `fugu-software-20261217-user-scopes` adds both to existing per-server rows
-  with `server.view` that hold neither (rows with one of them were set by hand
-  and are left alone).
+- Sub-users only get them when they are ticked in the server's **Users** tab.
 - `backup: true` additionally needs `server.backup.create` (else 403
   `ErrServerSoftwareBackupDenied`); the dialog disables the switch then.
 

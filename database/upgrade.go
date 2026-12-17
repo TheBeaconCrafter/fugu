@@ -154,23 +154,6 @@ func createPluginMappings(db *gorm.DB) error {
 // server is created). Sub-users without those keep what they have; they are granted in the server Users tab.
 // Only scopes are added, so upstream PufferPanel reads the rows as before (it ignores unknown scopes).
 func grantServerSoftwareScopes(db *gorm.DB) error {
-	return addServerSoftwareScopes(db, func(have map[string]bool) bool {
-		return have["server.users.edit"] && have["server.files.edit"]
-	})
-}
-
-// grantServerSoftwareScopesToUsers gives both Software tab scopes to every user with access to a server
-// (server.view), since they are part of the default access now. Rows holding either scope already were set by
-// hand (view only) and are left alone.
-func grantServerSoftwareScopesToUsers(db *gorm.DB) error {
-	return addServerSoftwareScopes(db, func(have map[string]bool) bool {
-		return have["server.view"] && !have["server.software.view"] && !have["server.software.edit"]
-	})
-}
-
-// addServerSoftwareScopes adds server.software.view and server.software.edit to the per-server permission rows
-// grant picks. Only scopes are added, so upstream PufferPanel reads the rows as before.
-func addServerSoftwareScopes(db *gorm.DB, grant func(have map[string]bool) bool) error {
 	type row struct {
 		ID     uint
 		Scopes string
@@ -185,7 +168,7 @@ func addServerSoftwareScopes(db *gorm.DB, grant func(have map[string]bool) bool)
 		for _, s := range strings.Split(r.Scopes, ",") {
 			have[strings.TrimSpace(s)] = true
 		}
-		if !grant(have) {
+		if !have["server.users.edit"] || !have["server.files.edit"] {
 			continue
 		}
 		raw := r.Scopes
@@ -787,11 +770,6 @@ var migrations = [][]*gormigrate.Migration{
 			Rollback: func(db *gorm.DB) error {
 				return db.Migrator().DropTable(&models.ServerAccessExpiry{})
 			},
-		},
-		{
-			// Fugu 0.3.x: the Software tab scopes are part of every user's default access to a server
-			ID:      "fugu-software-20261217-user-scopes",
-			Migrate: grantServerSoftwareScopesToUsers,
 		},
 	},
 }

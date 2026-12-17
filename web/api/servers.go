@@ -822,11 +822,6 @@ func editServerUser(c *gin.Context) {
 		firstTimeAccess = true
 	}
 
-	//Fugu: the Software tab is part of the default access to a server; it can be turned off afterwards
-	if firstTimeAccess {
-		perms.Scopes = services.WithDefaultSoftwareScopes(perms.Scopes)
-	}
-
 	//update perms to match this "setup", but not stomp over what the user can't change
 	if scopes.ContainsScope(currentPerms.Scopes, scopes.ScopeServerAdmin) || scopes.ContainsScope(currentGlobalPerms.Scopes, scopes.ScopeServerAdmin) || scopes.ContainsScope(currentGlobalPerms.Scopes, scopes.ScopeAdmin) {
 		existing.Scopes = perms.Scopes

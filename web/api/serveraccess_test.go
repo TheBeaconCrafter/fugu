@@ -210,36 +210,3 @@ func TestAddTemporaryViews(t *testing.T) {
 	assert.Nil(t, list[1].Temporary.ExpiresAt)
 	assert.Nil(t, list[2].Temporary)
 }
-
-func TestNewAccessIncludesSoftwareScopes(t *testing.T) {
-	f := newAccessFixture(t)
-	has := func(email string, s *scopes.Scope) bool {
-		u := f.users(t)[email]
-		require.NotNil(t, u, email)
-		return scopes.ContainsScope(u.Scopes, s)
-	}
-
-	// a new user gets the Software tab with their access
-	w := f.call(t, f.admin, http.MethodPut, f.guest.Email, map[string]any{"scopes": []string{"server.view"}}, editServerUser)
-	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.True(t, has(f.guest.Email, scopes.ScopeServerSoftwareView))
-	assert.True(t, has(f.guest.Email, scopes.ScopeServerSoftwareEdit))
-	assert.True(t, has(f.guest.Email, scopes.ScopeServerView))
-
-	// and it can be turned off again
-	w = f.call(t, f.admin, http.MethodPut, f.guest.Email, map[string]any{"scopes": []string{"server.view"}}, editServerUser)
-	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.False(t, has(f.guest.Email, scopes.ScopeServerSoftwareView), "only the first access gets the default")
-	assert.False(t, has(f.guest.Email, scopes.ScopeServerSoftwareEdit))
-
-	// a request that decides about it is kept as it is
-	w = f.call(t, f.admin, http.MethodPut, "viewer@example.com", map[string]any{"scopes": []string{"server.view", "server.software.view"}}, editServerUser)
-	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.True(t, has("viewer@example.com", scopes.ScopeServerSoftwareView))
-	assert.False(t, has("viewer@example.com", scopes.ScopeServerSoftwareEdit))
-
-	// a sharer without the Software scopes can't hand them out
-	w = f.call(t, f.owner, http.MethodPut, "friend@example.com", map[string]any{"scopes": []string{"server.view"}}, editServerUser)
-	require.Equal(t, http.StatusNoContent, w.Code, w.Body.String())
-	assert.False(t, has("friend@example.com", scopes.ScopeServerSoftwareEdit))
-}

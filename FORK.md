@@ -342,11 +342,8 @@ add a note saying so.
 - New server scopes `server.software.view` and `server.software.edit`: part of
   the owner defaults for new servers; the additive migration
   `fugu-software-20261218-owner-scopes` grants them to existing owners (rows that
-  hold `server.users.edit` and `server.files.edit`). Users given access to a
-  server get both by default (added on first access unless the request names
-  either, still switchable in the Users tab); the migration
-  `fugu-software-20261217-user-scopes` adds them to existing rows with
-  `server.view` that hold neither. Applies, rollbacks and finalizes are
+  hold `server.users.edit` and `server.files.edit`). Sub-users get them only
+  when granted in the server's Users tab. Applies, rollbacks and finalizes are
   audited as `server.software.apply|rollback|finalize`.
 - The plugin install/update/remove actions accept an optional `backup` flag
   (also usable from the network screen).
