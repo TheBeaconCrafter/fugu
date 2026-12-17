@@ -1,11 +1,13 @@
 package servers
 
 import (
+	"errors"
 	"os/exec"
 	"testing"
 	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3"
+	"github.com/shirou/gopsutil/process"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -117,4 +119,11 @@ func BenchmarkTtyStats(b *testing.B) {
 			}
 		}
 	})
+}
+
+func TestResidentMemory(t *testing.T) {
+	assert.Equal(t, 0.0, residentMemory(nil, errors.New("process gone")))
+	assert.Equal(t, 0.0, residentMemory(nil, nil))
+	assert.Equal(t, 0.0, residentMemory(&process.MemoryInfoStat{RSS: 42}, errors.New("partial")))
+	assert.Equal(t, 1024.0, residentMemory(&process.MemoryInfoStat{RSS: 1024}, nil))
 }

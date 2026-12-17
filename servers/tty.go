@@ -130,11 +130,9 @@ func (t *tty) GetStatsImpl(environment *pufferpanel.Environment) (*pufferpanel.S
 		return nil, err
 	}
 
-	memMap, _ := pr.MemoryInfo()
-
 	stats := &pufferpanel.ServerStats{
 		Cpu:    cpu,
-		Memory: cast.ToFloat64(memMap.RSS),
+		Memory: residentMemory(pr.MemoryInfo()),
 	}
 
 	if !t.disableSpecialStats && environment.Server.Get().Stats.Type == "jcmd" {
@@ -181,6 +179,15 @@ var cpuSampleMaxAge = 30 * time.Second
 // kept instead, and a call within cpuSampleMaxAge of the previous sample reports the usage since that sample without
 // waiting (process.Percent(0), the same calculation). The first sample of a process, or one after a long gap, still
 // measures over one second.
+// residentMemory is the RSS from MemoryInfo, or 0 when it could not be read
+// (for example because the process exited between the CPU and memory reads).
+func residentMemory(info *process.MemoryInfoStat, err error) float64 {
+	if err != nil || info == nil {
+		return 0
+	}
+	return cast.ToFloat64(info.RSS)
+}
+
 func (t *tty) cpuPercent(pid int32) (*process.Process, float64, error) {
 	if t.cpuProc != nil && t.cpuProc.Pid == pid && time.Since(t.cpuSampleAt) < cpuSampleMaxAge {
 		cpu, err := t.cpuProc.Percent(0)
