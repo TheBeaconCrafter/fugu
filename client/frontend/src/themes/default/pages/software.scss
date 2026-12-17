@@ -220,6 +220,10 @@
 
 // switch software or move to a newer Minecraft version: one compact row per target, each with its own
 // action; the confirm dialog carries the warnings
+.software-target-tabs {
+  margin-top: var(--space-2);
+}
+
 .software-targets {
   list-style: none;
   margin: var(--space-2) 0 0;

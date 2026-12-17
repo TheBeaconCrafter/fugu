@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
 import SoftwareIcon from '@/components/network/SoftwareIcon.vue'
+import Segmented from '@/components/ui/Segmented.vue'
 import SoftwareConfirm from './software/SoftwareConfirm.vue'
 import PluginSearch from './software/PluginSearch.vue'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
@@ -33,6 +34,8 @@ const confirmOpen = ref(false)
 const action = ref(null)
 const searchOpen = ref(false)
 const versionOpen = ref(false)
+// newer Minecraft versions and other software are separate choices, one list at a time
+const targetTab = ref('version')
 let pollTimer = null
 let unmounted = false
 
@@ -316,7 +319,13 @@ onUnmounted(() => {
                 <span v-text="switches.length ? t('software.server.ChangeSoftwareOrVersion') : t('software.server.ChangeVersion')" />
                 <icon :name="versionOpen ? 'collapse' : 'expand'" />
               </button>
-              <ul v-if="versionOpen" class="software-targets">
+              <segmented
+                v-if="versionOpen && switches.length"
+                v-model="targetTab"
+                class="software-target-tabs"
+                :options="[{ value: 'version', label: t('software.server.TabVersion') }, { value: 'software', label: t('software.server.TabSoftware') }]"
+              />
+              <ul v-if="versionOpen && targetTab === 'software' && switches.length" class="software-targets">
                 <li v-for="o in switches" :key="o.software" class="software-target">
                   <software-icon :software="o.software" :size="18" />
                   <div class="software-target-text">
@@ -325,11 +334,13 @@ onUnmounted(() => {
                   </div>
                   <btn color="neutral" class="sm" :disabled="busy" @click="askSwitch(o)" v-text="t('software.server.Switch')" />
                 </li>
+              </ul>
+              <ul v-else-if="versionOpen" class="software-targets">
                 <li v-for="v in newer" :key="v.version" class="software-target">
                   <software-icon :software="view.software" :size="18" />
                   <div class="software-target-text">
                     <span class="software-target-name">
-                      {{ t('software.server.MinecraftTarget', { version: v.version }) }}
+                      {{ t('software.server.VersionTarget', { software: name, version: v.version }) }}
                       <span v-if="!v.stable" class="badge badge-warning" v-text="t('software.server.Preview')" />
                     </span>
                     <span class="software-target-sub text-subtle" v-text="t('software.server.VersionSub')" />
