@@ -61,6 +61,10 @@ Override the ports with `FUGU_DEMO_PORT=9090 make demo` (web) and
 | Creative Sandbox      | `fugu-demo-game`    | stopped              | Fake game server. Console shows one start/stop cycle        |
 | Crashy McCrashface    | `fugu-demo-crashy`  | crashed              | Starts, then "crashes" (exit code 1) after about 18 seconds |
 | Vanilla Minecraft     | `minecraft-java`    | not installed        | Real template. Install and start would download Minecraft  |
+| Network Proxy         | `minecraft-java`    | stopped              | Minecraft network: Velocity proxy listing the three below   |
+| Network Lobby         | `minecraft-java`    | stopped              | Minecraft network: Paper backend with plugins               |
+| Network Survival      | `minecraft-java`    | stopped              | Minecraft network: Paper backend with plugins               |
+| Build Event           | `minecraft-java`    | stopped              | Minecraft network: temporary Paper backend (7 days)         |
 | Terraria Night        | `terraria`          | not installed        | Real template, has no users (only the admin sees it)        |
 
 The states are those right after a start, once the warm-up below is done.
@@ -79,6 +83,14 @@ The seeder also creates:
   `eula.txt` on *Vanilla Minecraft* and `serverconfig.txt` on *Terraria
   Night*. They live in `demo/seed/files/<server id>/` and are only written
   when the server itself is created, so files you delete stay deleted.
+- a small Minecraft network for the network screens and the Software tab:
+  `velocity.toml` on *Network Proxy*, Paper version files on the three
+  backends, and small generated jars (the server jar and plugins such as
+  LuckPerms, ViaVersion and the BeaconLabs plugins, at slightly old versions
+  so updates show up). The jars hold only what Fugu reads (manifest, plugin
+  descriptors), so these servers never start: the demo image cannot run
+  Java anyway. *Build Event* is a temporary server that expires seven days
+  after seeding or after 30 minutes without players.
 
 All servers use the `standard` (host process) environment.
 

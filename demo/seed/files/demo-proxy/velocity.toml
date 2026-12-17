@@ -1,0 +1,33 @@
+# Velocity proxy of the Fugu demo network (seeded file, edit away).
+# The demo container cannot run Java, so this proxy never starts; the network
+# screen reads this file to find the backends.
+config-version = "2.7"
+bind = "0.0.0.0:25577"
+motd = "<#3fb8af>Fugu demo network"
+show-max-players = 200
+online-mode = true
+force-key-authentication = true
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+announce-forge = false
+kick-existing-players = false
+ping-passthrough = "DISABLED"
+
+[servers]
+lobby = "127.0.0.1:25566"
+survival = "127.0.0.1:25567"
+event = "127.0.0.1:25568"
+try = ["lobby"]
+
+[forced-hosts]
+"survival.fugu.local" = ["survival"]
+
+[advanced]
+compression-threshold = 256
+login-ratelimit = 3000
+connection-timeout = 5000
+read-timeout = 30000
+
+[query]
+enabled = false
+port = 25577

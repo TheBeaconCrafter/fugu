@@ -1,0 +1,3 @@
+# BeaconLabsCore (seeded demo config)
+server-name: lobby
+spawn-on-join: true

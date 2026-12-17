@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/config"
@@ -113,7 +114,7 @@ type Result struct {
 	Nodes       Counter
 	Servers     Counter
 	ServerFiles Counter
-	// ContentFiles counts the example files placed in server folders.
+	// ContentFiles counts the example files (and generated jars) placed in server folders.
 	ContentFiles Counter
 	Clients      Counter
 }
@@ -289,6 +290,46 @@ func Servers() []DemoServer {
 			},
 		},
 		{
+			ID:        NetworkProxyID,
+			Name:      "Network Proxy",
+			Template:  "minecraft-java",
+			AutoStart: false,
+			Variables: map[string]interface{}{"motd": "Fugu demo network", "eula": true, "port": 25577},
+			Users: map[string][]*scopes.Scope{
+				"operator": serverOwnerScopes,
+			},
+		},
+		{
+			ID:        NetworkLobbyID,
+			Name:      "Network Lobby",
+			Template:  "minecraft-java",
+			AutoStart: false,
+			Variables: map[string]interface{}{"motd": "Fugu network lobby", "eula": true, "port": 25566},
+			Users: map[string][]*scopes.Scope{
+				"operator": serverOwnerScopes,
+			},
+		},
+		{
+			ID:        NetworkSurvivalID,
+			Name:      "Network Survival",
+			Template:  "minecraft-java",
+			AutoStart: false,
+			Variables: map[string]interface{}{"motd": "Fugu network survival", "eula": true, "port": 25567},
+			Users: map[string][]*scopes.Scope{
+				"operator": serverOwnerScopes,
+			},
+		},
+		{
+			ID:        NetworkEventID,
+			Name:      "Build Event",
+			Template:  "minecraft-java",
+			AutoStart: false,
+			Variables: map[string]interface{}{"motd": "Build event (temporary)", "eula": true, "port": 25568},
+			Users: map[string][]*scopes.Scope{
+				"operator": serverOwnerScopes,
+			},
+		},
+		{
 			ID:        "demo-terraria",
 			Name:      "Terraria Night",
 			Template:  "terraria",
@@ -384,6 +425,9 @@ func Run(db *gorm.DB, opts Options) (*Result, error) {
 			return err
 		}
 		if err = seedServers(tx, templates, users, res); err != nil {
+			return err
+		}
+		if err = seedNetwork(tx, time.Now()); err != nil {
 			return err
 		}
 		return seedClient(tx, users["admin"], ClientSecret(opts.Password), res)
@@ -604,6 +648,9 @@ func seedServerFiles(templates map[string]*models.Template, res *Result) error {
 		// deleted from an existing demo server do not come back on restart
 		if err = writeContentFiles(filepath.Join(folder, ds.ID), ds.ID, &res.ContentFiles); err != nil {
 			return fmt.Errorf("writing example files for %s: %w", ds.ID, err)
+		}
+		if err = writeNetworkJars(filepath.Join(folder, ds.ID), ds.ID, &res.ContentFiles); err != nil {
+			return fmt.Errorf("writing jars for %s: %w", ds.ID, err)
 		}
 		// the CLI does not run servers, release what Load() started
 		if srv.Scheduler != nil {

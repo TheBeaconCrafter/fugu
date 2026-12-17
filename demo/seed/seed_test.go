@@ -72,7 +72,7 @@ func TestRun(t *testing.T) {
 	for _, ds := range Servers() {
 		names, err := ContentFiles(ds.ID)
 		require.NoError(t, err)
-		nContent += len(names)
+		nContent += len(names) + len(networkJars(ds.ID))
 	}
 	require.Greater(t, nContent, 0)
 

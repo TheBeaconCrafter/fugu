@@ -1,0 +1,6 @@
+# seeded for the Fugu demo: modern forwarding from the demo Velocity proxy
+proxies:
+  velocity:
+    enabled: true
+    online-mode: true
+    secret: fugu-demo-forwarding-secret
