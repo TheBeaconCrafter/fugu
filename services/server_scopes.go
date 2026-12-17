@@ -41,3 +41,13 @@ func DefaultServerUserScopes() []*scopes.Scope {
 		scopes.ScopeServerSoftwareEdit,
 	}
 }
+
+// WithDefaultSoftwareScopes adds the Software tab scopes to the scopes of a user getting access to a server for
+// the first time, unless the request already decides about them (either scope present).
+func WithDefaultSoftwareScopes(requested []*scopes.Scope) []*scopes.Scope {
+	if scopes.ContainsScope(requested, scopes.ScopeServerSoftwareView) || scopes.ContainsScope(requested, scopes.ScopeServerSoftwareEdit) {
+		return requested
+	}
+	out := append([]*scopes.Scope{}, requested...)
+	return append(out, scopes.ScopeServerSoftwareView, scopes.ScopeServerSoftwareEdit)
+}
