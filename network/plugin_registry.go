@@ -136,8 +136,11 @@ func (l *LogicalPlugin) Variant(software string) (*PluginVariant, string) {
 var (
 	knownPluginsOnce sync.Once
 	knownPlugins     []LogicalPlugin
-	reLogicalKey     = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,99}$`)
-	reNonAlnum       = regexp.MustCompile(`[^a-z0-9]+`)
+	// knownByID and knownByName index knownPlugins (the first entry wins): by key and descriptor id, and by
+	// normalized name and key. Lists resolve every installed plugin, so a scan with a regexp per entry added up.
+	knownByID    map[string]int
+	knownByName  map[string]int
+	reLogicalKey = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,99}$`)
 )
 
 // KnownPlugins returns the built-in registry.
@@ -146,24 +149,47 @@ func KnownPlugins() []LogicalPlugin {
 		if err := json.Unmarshal(knownPluginsJSON, &knownPlugins); err != nil {
 			panic("network: known_plugins.json: " + err.Error())
 		}
+		knownByID, knownByName = map[string]int{}, map[string]int{}
+		first := func(m map[string]int, k string, i int) {
+			if _, ok := m[k]; !ok {
+				m[k] = i
+			}
+		}
+		for i := range knownPlugins {
+			first(knownByID, knownPlugins[i].Key, i)
+			for _, id := range knownPlugins[i].IDs {
+				first(knownByID, id, i)
+			}
+			for _, n := range []string{normName(knownPlugins[i].Name), normName(knownPlugins[i].Key)} {
+				if n != "" {
+					first(knownByName, n, i)
+				}
+			}
+		}
 	})
 	return knownPlugins
 }
 
-func normName(s string) string { return reNonAlnum.ReplaceAllString(strings.ToLower(s), "") }
+// normName lowercases a name and drops everything but a-z and 0-9 ("Fancy Holograms" -> "fancyholograms").
+func normName(s string) string {
+	s = strings.ToLower(s)
+	b := make([]byte, 0, len(s))
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 'a' && c <= 'z' || c >= '0' && c <= '9' {
+			b = append(b, c)
+		}
+	}
+	return string(b)
+}
 
 // FindKnownPlugin finds a logical plugin by key, descriptor id or name.
 func FindKnownPlugin(ref string) *LogicalPlugin {
 	all := KnownPlugins()
-	l := strings.ToLower(strings.TrimSpace(ref))
-	n := normName(ref)
-	for i := range all {
-		if all[i].Key == l || containsString(all[i].IDs, l) {
-			return &all[i]
-		}
+	if i, ok := knownByID[strings.ToLower(strings.TrimSpace(ref))]; ok {
+		return &all[i]
 	}
-	for i := range all {
-		if n != "" && (normName(all[i].Name) == n || normName(all[i].Key) == n) {
+	if n := normName(ref); n != "" {
+		if i, ok := knownByName[n]; ok {
 			return &all[i]
 		}
 	}
@@ -227,10 +253,43 @@ func confidenceRank(c string) int {
 	return 0
 }
 
-// remembered returns the remembered mapping of a plugin for a server software.
-func rememberedMapping(db *gorm.DB, pluginID, software string) (*models.NetworkPluginMapping, string, error) {
+// pluginResolver resolves installed plugins to catalog sources (remembered mapping, built-in registry,
+// blueprints). One made by newPluginResolver reads the mappings and blueprints once, for lists and plans that
+// resolve hundreds of plugins; the zero value with only db set reads them per plugin, as a single lookup needs.
+type pluginResolver struct {
+	db *gorm.DB
+	// mappings holds every remembered mapping by plugin (nil: query per plugin).
+	mappings map[string][]models.NetworkPluginMapping
+	// blueprints are the stored blueprints' specs by name, parsed once on first use.
+	blueprints       []*BlueprintSpec
+	blueprintsOnce   sync.Once
+	blueprintsFailed bool
+}
+
+// newPluginResolver reads every remembered mapping now; the blueprints are read when a plugin first needs them.
+// When the mappings cannot be read, it queries them per plugin (and reports the error there).
+func newPluginResolver(db *gorm.DB) *pluginResolver {
+	r := &pluginResolver{db: db}
+	if db == nil {
+		return r
+	}
 	var rows []models.NetworkPluginMapping
-	if err := db.Where("plugin = ?", strings.ToLower(pluginID)).Find(&rows).Error; err != nil {
+	if err := db.Order("plugin, platform").Find(&rows).Error; err != nil {
+		return r
+	}
+	r.mappings = map[string][]models.NetworkPluginMapping{}
+	for _, row := range rows {
+		r.mappings[row.Plugin] = append(r.mappings[row.Plugin], row)
+	}
+	return r
+}
+
+// remembered returns the remembered mapping of a plugin for a server software.
+func (r *pluginResolver) remembered(pluginID, software string) (*models.NetworkPluginMapping, string, error) {
+	var rows []models.NetworkPluginMapping
+	if r.mappings != nil {
+		rows = r.mappings[strings.ToLower(pluginID)]
+	} else if err := r.db.Where("plugin = ?", strings.ToLower(pluginID)).Find(&rows).Error; err != nil {
 		return nil, "", err
 	}
 	for _, k := range append(PlatformKeys(software), "") {
@@ -243,18 +302,34 @@ func rememberedMapping(db *gorm.DB, pluginID, software string) (*models.NetworkP
 	return nil, "", nil
 }
 
-// blueprintRef finds a catalog plugin of a stored blueprint with this name.
-func blueprintRef(db *gorm.DB, ident PluginIdent) *PluginRef {
+// loadBlueprints reads and parses the stored blueprints (by name; broken ones are left out).
+func (r *pluginResolver) loadBlueprints() {
+	r.blueprintsOnce.Do(r.readBlueprints)
+}
+
+func (r *pluginResolver) readBlueprints() {
 	var rows []models.NetworkBlueprint
-	if db.Order("name").Find(&rows).Error != nil {
+	if r.db.Order("name").Find(&rows).Error != nil {
+		r.blueprintsFailed = true
+		return
+	}
+	for _, row := range rows {
+		var spec BlueprintSpec
+		if row.RawSpec == "" || json.Unmarshal([]byte(row.RawSpec), &spec) != nil {
+			continue
+		}
+		r.blueprints = append(r.blueprints, &spec)
+	}
+}
+
+// blueprintRef finds a catalog plugin of a stored blueprint with this name.
+func (r *pluginResolver) blueprintRef(ident PluginIdent) *PluginRef {
+	r.loadBlueprints()
+	if r.blueprintsFailed {
 		return nil
 	}
 	want := normName(firstNonEmpty(ident.Name, ident.ID))
-	for _, r := range rows {
-		var spec BlueprintSpec
-		if r.RawSpec == "" || json.Unmarshal([]byte(r.RawSpec), &spec) != nil {
-			continue
-		}
+	for _, spec := range r.blueprints {
 		if PlatformKeys(spec.Software.Type) != nil && ident.Software != "" && queryPlatform(spec.Software.Type) != queryPlatform(ident.Software) {
 			continue
 		}
@@ -270,8 +345,12 @@ func blueprintRef(db *gorm.DB, ident PluginIdent) *PluginRef {
 // ResolvePlugin finds the catalog source of an installed plugin on a server software without searching:
 // remembered mapping, built-in registry, blueprints. By is "none" when nothing matched.
 func ResolvePlugin(db *gorm.DB, ident PluginIdent) (PluginResolution, error) {
+	return (&pluginResolver{db: db}).resolve(ident)
+}
+
+func (r *pluginResolver) resolve(ident PluginIdent) (PluginResolution, error) {
 	id := strings.ToLower(firstNonEmpty(ident.ID, ident.Name))
-	m, platform, err := rememberedMapping(db, id, ident.Software)
+	m, platform, err := r.remembered(id, ident.Software)
 	if err != nil {
 		return PluginResolution{}, err
 	}
@@ -281,7 +360,7 @@ func ResolvePlugin(db *gorm.DB, ident PluginIdent) (PluginResolution, error) {
 	}
 	if m == nil && known != nil && known.Key != id {
 		// a mapping remembered under the logical key
-		if m, platform, err = rememberedMapping(db, known.Key, ident.Software); err != nil {
+		if m, platform, err = r.remembered(known.Key, ident.Software); err != nil {
 			return PluginResolution{}, err
 		}
 	}
@@ -307,7 +386,7 @@ func ResolvePlugin(db *gorm.DB, ident PluginIdent) (PluginResolution, error) {
 		}
 		return res, nil
 	}
-	if ref := blueprintRef(db, ident); ref != nil {
+	if ref := r.blueprintRef(ident); ref != nil {
 		res.By, res.Confidence, res.Source = ResolvedBlueprint, ConfidenceMedium, ref
 		return res, nil
 	}
@@ -392,13 +471,28 @@ func searchCandidates(ctx context.Context, env *Env, ident PluginIdent) ([]Plugi
 // confidence medium (low when two projects share the name). The candidates are returned either way (search
 // candidates only when a search ran).
 func ResolvePluginWithSearch(ctx context.Context, env *Env, ident PluginIdent) (PluginResolution, []PluginCandidate, []string, error) {
-	res, err := ResolvePlugin(env.DB, ident)
+	return (&pluginResolver{db: env.DB}).resolveWithSearch(ctx, env, ident)
+}
+
+func (r *pluginResolver) resolveWithSearch(ctx context.Context, env *Env, ident PluginIdent) (PluginResolution, []PluginCandidate, []string, error) {
+	res, err := r.resolve(ident)
 	if err != nil {
 		return res, nil, nil, err
 	}
-	if res.By != ResolvedNone || res.Logical != "" {
+	if !needsSearch(res) {
 		return res, nil, nil, nil
 	}
+	cands, warnings := searchResolve(ctx, env, ident, &res)
+	return res, cands, warnings, nil
+}
+
+// needsSearch reports whether a resolution without search found nothing a search could improve on.
+func needsSearch(res PluginResolution) bool {
+	return res.By == ResolvedNone && res.Logical == ""
+}
+
+// searchResolve searches the catalogs for an unresolved plugin and takes an exact match into res.
+func searchResolve(ctx context.Context, env *Env, ident PluginIdent, res *PluginResolution) ([]PluginCandidate, []string) {
 	cands, warnings := searchCandidates(ctx, env, ident)
 	if len(cands) > 0 && (cands[0].Match == "exact" || cands[0].Match == "slug") {
 		res.By, res.Confidence = ResolvedSearch, ConfidenceMedium
@@ -407,7 +501,7 @@ func ResolvePluginWithSearch(ctx context.Context, env *Env, ident PluginIdent) (
 		}
 		res.Source = &PluginRef{Source: cands[0].Source, ID: cands[0].ID}
 	}
-	return res, cands, warnings, nil
+	return cands, warnings
 }
 
 // PluginQueryFor is the catalog query of a resolved source on a server.
