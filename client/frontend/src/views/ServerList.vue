@@ -7,8 +7,9 @@ import Icon from '@/components/ui/Icon.vue'
 import CopyButton from '@/components/server/CopyButton.vue'
 import GameBanner from '@/components/server/GameBanner.vue'
 import StatusPill from '@/components/server/StatusPill.vue'
-import { clamp, formatBytes, formatPercent, serverAddress } from '@/utils/format'
-import { countByStatus, filterServers, meterLevel, nodesOf, STATUS_FILTERS } from '@/utils/serverList'
+import { clamp, formatBytes, formatDateTime, formatPercent, formatRelativeTime, serverAddress } from '@/utils/format'
+import { countByStatus, filterServers, meterLevel, nodesOf, STATUS_FILTERS, temporaryBadge } from '@/utils/serverList'
+import { durationText } from '@/utils/networkTemporary'
 import { debounce } from '@/utils/timing'
 import { nodeDisplayName, serverRouteId } from '@/utils/identity'
 
@@ -38,6 +39,20 @@ const node = ref('all')
 const view = ref(localStorage.getItem(VIEW_KEY) === 'table' ? 'table' : 'grid')
 
 let lastPage = 0
+
+// the "temporary" mark of servers the network screen tears down
+function temporary(server) {
+  const b = temporaryBadge(server)
+  if (!b) return null
+  const params = {
+    when: b.expiresAt ? formatRelativeTime(b.expiresAt, locale.value) : '',
+    time: b.emptyMinutes ? durationText(b.emptyMinutes, locale.value) : ''
+  }
+  const title = [t('servers.TemporaryTitle')]
+  if (b.expiresAt) title.push(formatDateTime(b.expiresAt, locale.value))
+  if (b.emptyMinutes && b.key !== 'servers.TemporaryWhenEmpty') title.push(t('servers.TemporaryWhenEmpty', params))
+  return { text: t(b.key, params), title: title.join(' · '), soon: b.soon }
+}
 let loadingPage = false
 let generation = 0
 let statusTimer = null
@@ -320,6 +335,9 @@ onUnmounted(() => {
                 <span class="truncate">{{ serverAddress(server) }}</span>
                 <copy-button class="above-link" :text="serverAddress(server)" :label="t('servers.CopyAddress')" />
               </span>
+              <span v-if="temporary(server)" :class="['badge', 'server-temp', temporary(server).soon ? 'badge-warning' : '']" :title="temporary(server).title">
+                <icon name="step-wait" /><span class="truncate">{{ temporary(server).text }}</span>
+              </span>
               <dl v-if="stats[server.id] && server.online === 'online'" class="usage-inline">
                 <div>
                   <dt v-text="t('servers.CPU')" />
@@ -362,6 +380,9 @@ onUnmounted(() => {
                   <div class="server-name-text">
                     <router-link :ref="setFirstEntry" :to="serverRoute(server)" :title="server.name">{{ server.name }}</router-link>
                     <span class="text-subtle">{{ server.type }}</span>
+                    <span v-if="temporary(server)" :class="['badge', 'server-temp', temporary(server).soon ? 'badge-warning' : '']" :title="temporary(server).title">
+                      <icon name="step-wait" /><span class="truncate">{{ temporary(server).text }}</span>
+                    </span>
                   </div>
                 </div>
               </td>

@@ -73,3 +73,19 @@ export function meterLevel(percent) {
   if (percent >= 70) return 'meter-warning'
   return ''
 }
+
+// temporaryBadge describes the "temporary" mark of a server the Minecraft
+// network screen tears down (server.temporary from the API), or null.
+// key/params are i18n: servers.TemporaryEnds {when}, TemporaryWhenEmpty
+// {time}, TemporaryPaused. soon is true within the last hour.
+export function temporaryBadge(server, now = Date.now()) {
+  const temp = server && server.temporary
+  if (!temp) return null
+  if (temp.paused) return { key: 'servers.TemporaryPaused', expiresAt: temp.expiresAt || null, soon: false }
+  const end = temp.expiresAt ? new Date(temp.expiresAt).getTime() : NaN
+  if (Number.isFinite(end)) {
+    return { key: 'servers.TemporaryEnds', expiresAt: temp.expiresAt, emptyMinutes: temp.emptyMinutes || 0, soon: end - now < 3600 * 1000 }
+  }
+  if (temp.emptyMinutes > 0) return { key: 'servers.TemporaryWhenEmpty', emptyMinutes: temp.emptyMinutes, soon: false }
+  return null
+}

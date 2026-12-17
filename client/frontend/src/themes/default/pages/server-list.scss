@@ -362,3 +362,17 @@ html[dir="rtl"] {
     }
   }
 }
+
+// servers the Minecraft network screen tears down: a quiet mark in the tile
+// facts and under the name in the table
+.badge.server-temp {
+  max-width: 100%;
+  min-width: 0;
+  margin-block: 2px;
+  .truncate {
+    min-width: 0;
+  }
+}
+.server-name-text .badge.server-temp {
+  align-self: flex-start;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countByStatus, filterServers, matchesNode, matchesQuery, meterLevel, nodeKey, nodesOf, normalizeQuery } from './serverList'
+import { countByStatus, filterServers, matchesNode, matchesQuery, meterLevel, nodeKey, nodesOf, normalizeQuery, temporaryBadge } from './serverList'
 
 const servers = [
   { id: 'aa11', name: 'Survival', type: 'minecraft-java', online: 'online', ip: '0.0.0.0', port: 25565, node: { id: 1, name: 'Local', publicHost: 'mc.example.com' } },
@@ -108,5 +108,25 @@ describe('countByStatus', () => {
 describe('meterLevel', () => {
   it.each([[0, ''], [69.9, ''], [70, 'meter-warning'], [90, 'meter-error'], [250, 'meter-error']])('%s', (v, expected) => {
     expect(meterLevel(v)).toBe(expected)
+  })
+})
+
+describe('temporaryBadge', () => {
+  const now = Date.UTC(2026, 11, 17, 12)
+  const iso = (ms) => new Date(ms).toISOString()
+  it('is null for permanent servers', () => {
+    expect(temporaryBadge({}, now)).toBeNull()
+    expect(temporaryBadge({ temporary: {} }, now)).toBeNull()
+  })
+  it('shows the end of the lifetime', () => {
+    const b = temporaryBadge({ temporary: { expiresAt: iso(now + 3 * 86400e3), emptyMinutes: 10 } }, now)
+    expect(b).toEqual({ key: 'servers.TemporaryEnds', expiresAt: iso(now + 3 * 86400e3), emptyMinutes: 10, soon: false })
+    expect(temporaryBadge({ temporary: { expiresAt: iso(now + 600e3) } }, now).soon).toBe(true)
+  })
+  it('shows the empty timeout when there is no lifetime', () => {
+    expect(temporaryBadge({ temporary: { emptyMinutes: 15 } }, now)).toEqual({ key: 'servers.TemporaryWhenEmpty', emptyMinutes: 15, soon: false })
+  })
+  it('says when the teardown is paused', () => {
+    expect(temporaryBadge({ temporary: { expiresAt: iso(now + 600e3), paused: true } }, now).key).toBe('servers.TemporaryPaused')
   })
 })
