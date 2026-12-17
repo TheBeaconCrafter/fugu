@@ -615,6 +615,9 @@ Races with the user are settled per server:
 - once a teardown step started deleting (`temporary.tearingDown: true`),
   changes and cancels answer `409 ErrNetworkTeardownRunning`.
 
+To share a temporary server, use **Share access…** in its countdown menu
+(see `server-access.md`); the classic server list marks temporary servers.
+
 ### Spin-up request
 
 `temporary` in a spin-up request (or blueprint default):

@@ -1,23 +1,29 @@
 <script setup>
 // The countdown of a temporary server ("goes in 8 min", "when empty for
 // 10 min") as a small button with its actions: extend, change, pause or
-// re-arm, make permanent and tear down now (the last two are confirmed).
+// re-arm, share access, make permanent and tear down now (the last two are
+// confirmed).
 import { computed, inject, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
 import Btn from '@/components/ui/Btn.vue'
 import Icon from '@/components/ui/Icon.vue'
+import TextField from '@/components/ui/TextField.vue'
 import LifetimeField from './LifetimeField.vue'
 import { EXTEND, changeRequest, choiceFromState, countdown, durationText, temporaryActions, temporaryValid } from '@/utils/networkTemporary'
+import { SHARE_DURATIONS, SHARE_ROLES, shareRequest } from '@/utils/networkShare'
 
 const props = defineProps({
   member: { type: Object, required: true },
   // re-rendered by the parent's clock so the countdown moves
   now: { type: Number, default: () => Date.now() }
 })
-const { net, l, edit, has, refresh, openJob } = inject('network')
+const { api, net, l, edit, has, refresh, openJob } = inject('network')
 const { t, locale } = useI18n()
+const toast = inject('toast', null)
 const can = edit && has('network.servers.create')
+// sharing goes through the server user API, which checks the server's own permissions
+const canShare = edit || has('server.users.edit')
 
 const state = computed(() => props.member.temporary)
 const left = computed(() => countdown(props.member, props.now))
@@ -41,12 +47,14 @@ const dialog = ref(),
   mode = ref(''),
   extend = ref(60),
   choice = ref({ preset: '', minutes: '', emptyMinutes: '' }),
+  share = ref({ email: '', role: 'play', duration: 'teardown' }),
   busy = ref(false),
   error = ref('')
 function show(m) {
   mode.value = m
   error.value = ''
   if (m === 'change' || m === 'rearm-values') choice.value = choiceFromState(state.value)
+  if (m === 'share') share.value = { email: '', role: 'play', duration: 'teardown' }
   nextTick(() => dialog.value?.showModal())
 }
 async function call(fn, close = true) {
@@ -73,18 +81,28 @@ async function rearm() {
     if (e.status === 400 || e.code === 'ErrInvalidRequest') show('rearm-values')
   }
 }
-const actions = computed(() =>
-  can
-    ? temporaryActions(state.value).map((a) => ({
-        label: l('temporaryAction.' + a),
-        icon: { extend: 'plus', change: 'edit', pause: 'cancel', rearm: 'play', permanent: 'lock', teardown: 'remove' }[a],
-        class: a === 'teardown' ? 'danger' : '',
-        action: () => (a === 'pause' ? call(() => net.cancelTemporary(id(), false)).catch(() => {}) : a === 'rearm' ? rearm() : show(a))
-      }))
-    : []
-)
+const actions = computed(() => {
+  const list = can ? temporaryActions(state.value) : []
+  if (canShare && !state.value?.tearingDown) list.splice(Math.max(0, list.indexOf('permanent')), 0, 'share')
+  return list.map((a) => ({
+    label: l('temporaryAction.' + a),
+    icon: { extend: 'plus', change: 'edit', pause: 'cancel', rearm: 'play', share: 'user-add', permanent: 'lock', teardown: 'remove' }[a],
+    class: a === 'teardown' ? 'danger' : '',
+    action: () => (a === 'pause' ? call(() => net.cancelTemporary(id(), false)).catch(() => {}) : a === 'rearm' ? rearm() : show(a))
+  }))
+})
+const shareBody = computed(() => shareRequest(share.value, { expiresAt: state.value?.expiresAt }))
+async function submitShare() {
+  const body = shareBody.value
+  if (!body) return
+  await call(() => api.server.updateUser(id(), body)).then(
+    () => toast?.success(t('network.shared', { email: body.email, name: props.member.name })),
+    () => {}
+  )
+}
 async function submit() {
   const m = mode.value
+  if (m === 'share') return submitShare()
   const run =
     m === 'extend'
       ? () => net.updateTemporary(id(), { extendMinutes: extend.value })
@@ -98,7 +116,11 @@ async function submit() {
   const res = await call(run).catch(() => null)
   if (m === 'teardown' && res?.id) openJob(res.id)
 }
-const ready = computed(() => !busy.value && (['change', 'rearm-values'].includes(mode.value) ? temporaryValid(choice.value) : true))
+const ready = computed(
+  () =>
+    !busy.value &&
+    (['change', 'rearm-values'].includes(mode.value) ? temporaryValid(choice.value) : mode.value === 'share' ? !!shareBody.value : true)
+)
 </script>
 <template>
   <span class="nw-temp" @click.stop>
@@ -135,6 +157,23 @@ const ready = computed(() => !busy.value && (['change', 'rearm-values'].includes
         </div>
         <p v-if="mode === 'extend' && !state?.expiresAt" class="nw-meta">{{ l('extendStartsNow') }}</p>
         <LifetimeField v-if="mode === 'change' || mode === 'rearm-values'" v-model="choice" />
+        <form v-if="mode === 'share'" class="nw-share" @submit.prevent="submit">
+          <text-field v-model="share.email" type="email" icon="email" :label="l('shareEmail')" autofocus />
+          <div class="nw-share-group" role="radiogroup" :aria-label="l('shareRole')">
+            <span class="nw-share-label">{{ l('shareRole') }}</span>
+            <button v-for="r in Object.keys(SHARE_ROLES)" :key="r" type="button" class="nw-toggle-chip" role="radio" :aria-checked="share.role === r" :aria-pressed="share.role === r" @click="share.role = r">
+              {{ l('shareRoles.' + r) }}
+            </button>
+          </div>
+          <p class="nw-meta nw-share-hint">{{ l('shareRoleHint.' + share.role) }}</p>
+          <div class="nw-share-group" role="radiogroup" :aria-label="l('shareFor')">
+            <span class="nw-share-label">{{ l('shareFor') }}</span>
+            <button v-for="d in SHARE_DURATIONS" :key="d" type="button" class="nw-toggle-chip" role="radio" :aria-checked="share.duration === d" :aria-pressed="share.duration === d" @click="share.duration = d">
+              {{ l('shareDurations.' + d) }}
+            </button>
+          </div>
+          <p class="nw-meta nw-share-hint">{{ l('shareHint') }}</p>
+        </form>
         <p v-if="mode === 'permanent'">{{ l('permanentBody') }}</p>
         <p v-if="mode === 'teardown'">{{ t('network.teardownBody', { name: member.name }) }}</p>
         <p v-if="error" class="nw-temp-error" role="alert">{{ error }}</p>
@@ -168,6 +207,25 @@ const ready = computed(() => !busy.value && (['change', 'rearm-values'].includes
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.nw-share {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nw-share-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.nw-share-label {
+  min-width: 5.5rem;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.nw-share-hint {
+  margin: -4px 0 0;
 }
 .nw-temp-error {
   color: var(--error);

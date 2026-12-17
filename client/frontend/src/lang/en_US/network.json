@@ -429,6 +429,7 @@
     "change": "Change…",
     "pause": "Pause teardown",
     "rearm": "Re-arm teardown",
+    "share": "Share access…",
     "permanent": "Make permanent…",
     "teardown": "Tear down now…"
   },
@@ -437,14 +438,16 @@
     "change": "Change when {name} goes",
     "rearm-values": "Re-arm {name}",
     "permanent": "Keep {name} for good?",
-    "teardown": "Tear down {name} now?"
+    "teardown": "Tear down {name} now?",
+    "share": "Share {name}"
   },
   "temporaryConfirm": {
     "extend": "Extend",
     "change": "Save",
     "rearm-values": "Re-arm",
     "permanent": "Make permanent",
-    "teardown": "Tear down now"
+    "teardown": "Tear down now",
+    "share": "Share"
   },
   "extendStartsNow": "The server has no fixed end yet, so the time counts from now.",
   "permanentBody": "The lifetime and the empty timeout are cleared and the server stays until you delete it. You can make it temporary again later.",
@@ -514,5 +517,25 @@
   "sourceRegistry": "Built-in source per software",
   "heldMajorTo": "{version} is a new major version",
   "pluginCurrent": "Up to date on every server.",
-  "inUse": "In use"
+  "inUse": "In use",
+  "shareEmail": "Email",
+  "shareRole": "They can",
+  "shareRoles": {
+    "view": "Watch",
+    "play": "Run it",
+    "manage": "Manage"
+  },
+  "shareRoleHint": {
+    "view": "See the console, status and usage.",
+    "play": "Start and stop it, type in the console, and read files over the browser or SFTP.",
+    "manage": "Also edit files and settings, reinstall it and make backups."
+  },
+  "shareFor": "For",
+  "shareDurations": {
+    "teardown": "Until teardown",
+    "1d": "1 day",
+    "7d": "7 days"
+  },
+  "shareHint": "People without an account get an invite email. The access goes when the server is torn down, and you can change it in the server's Users tab.",
+  "shared": "Shared {name} with {email}"
 }
