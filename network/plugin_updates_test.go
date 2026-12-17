@@ -356,3 +356,38 @@ func TestPluginUpgradeWithoutSource(t *testing.T) {
 	p = plan(t, f.Env, "plugin-install", map[string]any{"plugin": "luckperms", "selector": map[string]any{"servers": []string{"paper005"}}})
 	assert.Contains(t, planStep(p, "paper005").Changes[0].Summary, "install LuckPerms")
 }
+
+// TestBeaconLabsPluginsResolveToTheirGitHubReleases: every BeaconLabs plugin with jars in its GitHub releases is
+// known for the software it runs on, and the asset pattern matches the release asset names (as of v1.9.0 / 1.6.4).
+func TestBeaconLabsPluginsResolveToTheirGitHubReleases(t *testing.T) {
+	db := networktest.NewDB(t)
+	cases := []struct {
+		id, name, software, repo, asset string
+	}{
+		{"beaconlabscore", "BeaconLabsCore", network.SoftwarePaper, "TheBeaconCrafter/BeaconLabsCore", "BeaconLabsCore-1.3.1.jar"},
+		{"beaconlabsvelocitylink", "BeaconLabsVelocityLink", network.SoftwarePaper, "TheBeaconCrafter/BeaconLabsVelocityLink", "BeaconLabsVelocityLink-1.1.3.jar"},
+		{"beaconlabslobby", "BeaconLabsLobby", network.SoftwarePaper, "TheBeaconCrafter/BeaconLabsLobby", "BeaconLabsLobby-1.6.4.jar"},
+		{"beaconlabsminigames", "BeaconLabsMinigames", network.SoftwarePurpur, "TheBeaconCrafter/BeaconLabsMinigames", "BeaconLabsMinigames-1.1.5.jar"},
+		{"beaconlabsvelocity", "BeaconLabsVelocity", network.SoftwareVelocity, "TheBeaconCrafter/BeaconLabsVelocity", "beaconlabsvelocity-1.9.0.jar"},
+		{"pufferlinkv", "PufferLinkV", network.SoftwareVelocity, "TheBeaconCrafter/PufferLinkV", "PufferLinkV-1.1.2.jar"},
+		{"viaserverconfig", "ViaServerConfig", network.SoftwareVelocity, "TheBeaconCrafter/ViaServerConfig", "viaserverconfig-1.0.jar"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res, err := network.ResolvePlugin(db, network.PluginIdent{ID: c.id, Name: c.name, Software: c.software})
+			require.NoError(t, err)
+			require.NotNil(t, res.Source)
+			assert.Equal(t, network.ResolvedKnown, res.By)
+			assert.Equal(t, "github", res.Source.Source)
+			assert.Equal(t, c.repo, res.Source.ID)
+			assert.Regexp(t, res.Source.Asset, c.asset)
+		})
+	}
+	// the Paper plugins are not offered for a proxy, the proxy plugins not for Paper
+	res, err := network.ResolvePlugin(db, network.PluginIdent{ID: "beaconlabslobby", Software: network.SoftwareVelocity})
+	require.NoError(t, err)
+	assert.Nil(t, res.Source)
+	res, err = network.ResolvePlugin(db, network.PluginIdent{ID: "pufferlinkv", Software: network.SoftwarePaper})
+	require.NoError(t, err)
+	assert.Nil(t, res.Source)
+}

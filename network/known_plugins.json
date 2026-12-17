@@ -124,5 +124,37 @@
     "variants": [
       { "platforms": ["velocity"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsVelocity", "asset": "^beaconlabsvelocity-.*\\.jar$" }
     ]
+  },
+  {
+    "key": "beaconlabslobby",
+    "name": "BeaconLabsLobby",
+    "ids": ["beaconlabslobby"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsLobby", "asset": "^BeaconLabsLobby-.*\\.jar$" }
+    ]
+  },
+  {
+    "key": "beaconlabsminigames",
+    "name": "BeaconLabsMinigames",
+    "ids": ["beaconlabsminigames"],
+    "variants": [
+      { "platforms": ["paper", "purpur"], "source": "github", "id": "TheBeaconCrafter/BeaconLabsMinigames", "asset": "^BeaconLabsMinigames-.*\\.jar$" }
+    ]
+  },
+  {
+    "key": "pufferlinkv",
+    "name": "PufferLinkV",
+    "ids": ["pufferlinkv"],
+    "variants": [
+      { "platforms": ["velocity"], "source": "github", "id": "TheBeaconCrafter/PufferLinkV", "asset": "^PufferLinkV-.*\\.jar$" }
+    ]
+  },
+  {
+    "key": "viaserverconfig",
+    "name": "ViaServerConfig",
+    "ids": ["viaserverconfig"],
+    "variants": [
+      { "platforms": ["velocity"], "source": "github", "id": "TheBeaconCrafter/ViaServerConfig", "asset": "^viaserverconfig-.*\\.jar$" }
+    ]
   }
 ]
