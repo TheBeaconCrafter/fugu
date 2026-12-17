@@ -539,6 +539,31 @@ Two more optional fields (Fugu 0.2.x):
 Rolling back a spin-up job undoes the steps newest first: groups, access,
 unregister (runtime and velocity.toml), and finally stop and delete the server.
 
+## Adding a server to proxies
+
+Action `proxy-register` adds servers that already exist to proxies' server
+lists, with the same step a spin-up uses (velocity.toml or config.yml, then
+`labsvelocity servers register` when BeaconLabsVelocity 1.9.0+ runs, else
+the restart policy). In the UI: a server's detail sheet → **Add to proxy**,
+or its row menu → **Add to proxy…**.
+
+```jsonc
+{ "selector": { "servers": ["event001"] },
+  "proxies": ["Proxy NA"],      // server ids or names; empty: every proxy
+  "name": "event",              // key in the server list (one server only)
+  "try": false,                 // also add it to the try list
+  "restartProxies": "when-empty" } // none (default), restart, when-empty
+```
+
+Without `name` the server's proxy name is used, else one made from its name
+(`Build Event` → `build-event`). Proxies the server is already on are
+skipped with a warning, proxies themselves are left out, and a name already
+used for another server on a proxy is refused (`400`). The address is picked
+like a spin-up's (node addresses, loopback on the same node). Each step can
+be rolled back (the entry is removed again, runtime unregister included).
+The server must accept the proxy's forwarding (Paper: `proxies.velocity` in
+`config/paper-global.yml`); the plan says so for modern forwarding.
+
 ## Free ports
 
 `GET /api/network/ports?node=<ref>&count=10` (`network.view`, count ≤ 200,

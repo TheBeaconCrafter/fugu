@@ -892,35 +892,46 @@ func planRegister(ctx context.Context, env *Env, inv *Inventory, r *spinUpResolv
 	var warnings []string
 	bh := addressBookFor(ctx, env, inv).BackendAddress(r.proxyNode(inv, p), r.node, r.port)
 	addr := bh.Address
-	st := PlanStep{ServerID: p.ServerID, Name: "register on " + p.Name, Changes: []Change{}}
-	if bh.Source != AddrSourceLoopback {
-		st.Notes = append(st.Notes, fmt.Sprintf("%s reaches %s at %s (%s)", p.Name, r.node.Name, addr, bh.Source))
-	}
 	if bh.Guess {
 		warnings = append(warnings, fmt.Sprintf("%s: no address is known for reaching %s from the proxy's node, %s is a guess; "+
 			"set the node's addresses (PUT /api/network/nodes/%d/addresses)", p.Name, r.node.Name, addr, r.node.ID))
 	}
 	spec := registerStep{Name: r.req.Name, Address: addr, Software: p.Software, Try: r.req.Try, ForcedHosts: r.req.ForcedHosts, Restart: r.req.RestartProxies}
+	st, w, err := planRegisterEntry(ctx, env, p, spec)
+	if err != nil {
+		return st, nil, err
+	}
+	if bh.Source != AddrSourceLoopback {
+		st.Notes = append([]string{fmt.Sprintf("%s reaches %s at %s (%s)", p.Name, r.node.Name, addr, bh.Source)}, st.Notes...)
+	}
+	return st, append(warnings, w...), nil
+}
+
+// planRegisterEntry plans adding spec.Name at spec.Address to a proxy's server list (spin-up, proxy-register):
+// the file change, and the runtime register command or the restart the proxy needs.
+func planRegisterEntry(ctx context.Context, env *Env, p ProxyView, spec registerStep) (PlanStep, []string, error) {
+	var warnings []string
+	st := PlanStep{ServerID: p.ServerID, Name: "register on " + p.Name, Changes: []Change{}}
 	switch p.Software {
 	case SoftwareVelocity:
 		data, _, err := readVelocity(ctx, env, p.ServerID)
 		if err != nil {
 			return st, nil, fmt.Errorf("reading velocity.toml of %s: %w", p.Name, err)
 		}
-		after, notes := VelocityRegister(data, r.req.Name, addr, r.req.Try, r.req.ForcedHosts)
+		after, notes := VelocityRegister(data, spec.Name, spec.Address, spec.Try, spec.ForcedHosts)
 		st.Changes = append(st.Changes, diffChange(velocityToml, strings.Join(notes, "; "), data, after))
 		spec.Runtime = p.BeaconLabs != nil && p.BeaconLabs.RuntimeRegister
-		if r.req.Try || len(r.req.ForcedHosts) > 0 {
+		if spec.Try || len(spec.ForcedHosts) > 0 {
 			st.Notes = append(st.Notes, "the try list and forced hosts apply after the proxy restarts (Velocity cannot change them at runtime)")
 		}
 	case SoftwareBungeeCord, SoftwareWaterfall:
-		st.Changes = append(st.Changes, Change{Kind: "file", Path: "config.yml", Summary: fmt.Sprintf("servers.%s.address = %s", r.req.Name, addr)})
+		st.Changes = append(st.Changes, Change{Kind: "file", Path: "config.yml", Summary: fmt.Sprintf("servers.%s.address = %s", spec.Name, spec.Address)})
 	default:
 		return st, nil, Invalid("%s is not a Velocity or BungeeCord proxy", p.Name)
 	}
 	switch {
 	case spec.Runtime && p.Running:
-		st.Commands = append(st.Commands, fmt.Sprintf("labsvelocity servers register %s %s", r.req.Name, addr))
+		st.Commands = append(st.Commands, fmt.Sprintf("labsvelocity servers register %s %s", spec.Name, spec.Address))
 	case !p.Running:
 		st.Notes = append(st.Notes, "the proxy is stopped: the server is joinable once it starts")
 	case spec.Restart == "restart":
