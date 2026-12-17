@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pufferpanel/pufferpanel/v3/audit"
+	"github.com/pufferpanel/pufferpanel/v3/middleware"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 )
 
@@ -47,6 +48,11 @@ func netAudit(spec netAuditSpec) gin.HandlerFunc {
 		if len(spec.request) > 0 || spec.targetFrom != "" || spec.actionOf != nil {
 			reqBody = peekBody(c)
 		}
+		// the name is looked up first, so a delete still says what it removed
+		var name string
+		if spec.targetParam != "" {
+			name = audit.TargetName(middleware.GetDatabase(c), spec.targetType, c.Param(spec.targetParam))
+		}
 		var tee *teeWriter
 		if len(spec.response) > 0 || spec.targetParam == "" {
 			tee = &teeWriter{ResponseWriter: c.Writer}
@@ -59,9 +65,13 @@ func netAudit(spec netAuditSpec) gin.HandlerFunc {
 		if c.Writer.Status() >= http.StatusBadRequest {
 			return
 		}
-		e := audit.Entry{Action: spec.action, TargetType: spec.targetType, Details: map[string]interface{}{}}
+		e := audit.Entry{Action: spec.action, TargetType: spec.targetType, TargetName: name, Details: map[string]interface{}{}}
 		if spec.targetParam != "" {
 			e.TargetId = c.Param(spec.targetParam)
+			// a rename records the new name; a delete keeps the one looked up before
+			if fresh := audit.TargetName(middleware.GetDatabase(c), spec.targetType, e.TargetId); fresh != "" {
+				e.TargetName = fresh
+			}
 		}
 		for _, q := range spec.query {
 			if v := c.Query(q); v != "" {

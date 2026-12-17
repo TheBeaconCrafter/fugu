@@ -12,6 +12,13 @@ const (
 	TargetBackupTarget  = "backup.target"
 	TargetResticProfile = "restic.profile"
 	TargetNetwork       = "network"
+
+	TargetNetworkBlueprint = "network.blueprint"
+	TargetNetworkConfigSet = "network.configset"
+	TargetNetworkArtifact  = "network.artifact"
+	TargetNetworkGroup     = "network.group"
+	TargetNetworkSecret    = "network.secret"
+	TargetNetworkPlugin    = "network.plugin"
 )
 
 // TargetName looks up the current display name of a target, so an entry still says which server, node or user it
@@ -61,6 +68,19 @@ func TargetName(db *gorm.DB, targetType, targetId string) string {
 		if id, ok := numeric(); ok {
 			pluck(&models.ResticProfile{}, "id", id, "name")
 		}
+	case TargetNetworkBlueprint:
+		if id, ok := numeric(); ok {
+			pluck(&models.NetworkBlueprint{}, "id", id, "name")
+		}
+	case TargetNetworkConfigSet:
+		if id, ok := numeric(); ok {
+			pluck(&models.NetworkConfigSet{}, "id", id, "name")
+		}
+	case TargetNetworkArtifact:
+		pluck(&models.NetworkArtifact{}, "sha256", targetId, "name")
+	case TargetNetworkGroup, TargetNetworkSecret, TargetNetworkPlugin:
+		// these are addressed by their name
+		return truncate(targetId, 255)
 	}
 	if len(names) == 0 {
 		return ""

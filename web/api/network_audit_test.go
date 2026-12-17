@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,4 +85,56 @@ func TestNetAudit(t *testing.T) {
 	last := secrets[len(secrets)-1]
 	assert.Equal(t, "velocity-forwarding-secret", last.TargetId)
 	assert.NotContains(t, last.Details, "hunter2")
+}
+
+// TestNetAudit_TargetNames: a delete records the name the target had, a rename the new name, and targets
+// addressed by name are named after it.
+func TestNetAudit_TargetNames(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := database.GetConnection()
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&models.AuditLog{}, &models.NetworkBlueprint{}))
+	bp := models.NetworkBlueprint{Name: "audit-names-bp", RawSpec: "{}"}
+	require.NoError(t, db.Create(&bp).Error)
+
+	r := gin.New()
+	r.Use(func(c *gin.Context) { c.Set("db", db) })
+	r.PUT("/blueprints/:id",
+		netAudit(netAuditSpec{action: network.AuditBlueprintUpdate, targetType: network.AuditTargetBlueprint, targetParam: "id"}),
+		func(c *gin.Context) {
+			db.Model(&models.NetworkBlueprint{}).Where("id = ?", c.Param("id")).Update("name", "audit-names-renamed")
+			c.Status(http.StatusNoContent)
+		})
+	r.DELETE("/blueprints/:id",
+		netAudit(netAuditSpec{action: network.AuditBlueprintDelete, targetType: network.AuditTargetBlueprint, targetParam: "id"}),
+		func(c *gin.Context) {
+			db.Delete(&models.NetworkBlueprint{}, c.Param("id"))
+			c.Status(http.StatusNoContent)
+		})
+	r.DELETE("/groups/:name",
+		netAudit(netAuditSpec{action: network.AuditGroupDelete, targetType: network.AuditTargetGroup, targetParam: "name"}),
+		func(c *gin.Context) { c.Status(http.StatusNoContent) })
+
+	send := func(method, path string) {
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+		require.Equal(t, http.StatusNoContent, w.Code)
+	}
+	last := func(action string) models.AuditLog {
+		rows := auditRows(t, action)
+		require.NotEmpty(t, rows)
+		return rows[len(rows)-1]
+	}
+	id := strconv.FormatUint(uint64(bp.ID), 10)
+
+	send(http.MethodPut, "/blueprints/"+id)
+	assert.Equal(t, "audit-names-renamed", last(network.AuditBlueprintUpdate).TargetName)
+
+	send(http.MethodDelete, "/blueprints/"+id)
+	got := last(network.AuditBlueprintDelete)
+	assert.Equal(t, id, got.TargetId)
+	assert.Equal(t, "audit-names-renamed", got.TargetName, "the name survives the delete")
+
+	send(http.MethodDelete, "/groups/lobby")
+	assert.Equal(t, "lobby", last(network.AuditGroupDelete).TargetName)
 }

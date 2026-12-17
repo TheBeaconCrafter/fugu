@@ -68,12 +68,12 @@ const (
 	AuditTargetServer    = audit.TargetServer
 	AuditTargetNode      = audit.TargetNode
 	AuditTargetJob       = "network.job"
-	AuditTargetGroup     = "network.group"
-	AuditTargetBlueprint = "network.blueprint"
-	AuditTargetConfigSet = "network.configset"
-	AuditTargetSecret    = "network.secret"
-	AuditTargetArtifact  = "network.artifact"
-	AuditTargetPlugin    = "network.plugin"
+	AuditTargetGroup     = audit.TargetNetworkGroup
+	AuditTargetBlueprint = audit.TargetNetworkBlueprint
+	AuditTargetConfigSet = audit.TargetNetworkConfigSet
+	AuditTargetSecret    = audit.TargetNetworkSecret
+	AuditTargetArtifact  = audit.TargetNetworkArtifact
+	AuditTargetPlugin    = audit.TargetNetworkPlugin
 	AuditTargetNetwork   = "network"
 )
 
