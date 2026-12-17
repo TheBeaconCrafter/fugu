@@ -156,7 +156,7 @@ watch(adding, (v) => v && nextTick(() => dialog.value?.querySelector('.nw-member
             <label v-for="p in missing" :key="p.serverId" class="nw-check-row">
               <input v-model="addForm.proxies" type="checkbox" :value="p.serverId" />
               <span>{{ p.name }}</span>
-              <span class="nw-meta">{{ p.running ? (p.beaconlabs?.runtimeRegister ? l('joinsRightAway') : l('joinsAfterRestart')) : l('offline') }}</span>
+              <span class="nw-meta">{{ p.running ? (p.beaconlabs?.runtimeRegister ? l('joinsRightAway') : l('joinsAfterRestart')) : l('joinsOnStart') }}</span>
             </label>
           </fieldset>
           <label class="nw-field">
@@ -299,9 +299,12 @@ watch(adding, (v) => v && nextTick(() => dialog.value?.querySelector('.nw-member
   min-width: 0;
   flex: 1 1 auto;
   p {
-    display: flex;
-    align-items: center;
-    gap: 6px;
+    margin: 2px 0 0;
+  }
+  .nw-dot {
+    display: inline-block;
+    vertical-align: middle;
+    margin: -2px 6px 0 0;
   }
 }
 .nw-member-open {
@@ -482,5 +485,8 @@ watch(adding, (v) => v && nextTick(() => dialog.value?.querySelector('.nw-member
 }
 .nw-member-foot-hint {
   font-size: var(--text-xs);
+  @media (max-width: 600px) {
+    display: none;
+  }
 }
 </style>
