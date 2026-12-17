@@ -51,6 +51,8 @@ function proxyStats(p) {
     max: members.value.get(p.serverId)?.maxPlayers,
   };
 }
+// one open state for every proxy card, so the side-by-side cards stay level
+const serversOpen = ref(false);
 const memberFocus = ref("");
 const open = (id, focus = "") => {
   memberFocus.value = focus;
@@ -133,7 +135,12 @@ const open = (id, focus = "") => {
         <p v-if="p.error" class="nw-proxy-error" :title="p.error">
           {{ firstLine(p.error) }}
         </p>
-        <details v-if="p.servers?.length" class="nw-disclosure">
+        <details
+          v-if="p.servers?.length"
+          class="nw-disclosure"
+          :open="serversOpen"
+          @toggle="serversOpen = $event.target.open"
+        >
           <summary>{{ l("showServers") }}</summary>
           <ul class="nw-proxy-servers">
             <li v-for="e in p.servers" :key="e.name">
