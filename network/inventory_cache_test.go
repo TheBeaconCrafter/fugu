@@ -269,3 +269,72 @@ func TestCachedInventoryServesOldBuildAfterBoundedWait(t *testing.T) {
 	}
 	f.release = nil
 }
+
+// TestCachedInventoryRetriesUndetectedServers: a build in which a server could not be detected (its daemon was
+// starting) is fresh only for InventoryRetry, doubling for every such build in a row up to InventoryFresh; a
+// build without failures is fresh for InventoryFresh again.
+func TestCachedInventoryRetriesUndetectedServers(t *testing.T) {
+	var failing atomic.Bool
+	failing.Store(true)
+	var count atomic.Int32
+	prev := BuildInventory
+	BuildInventory = func(ctx context.Context, env *Env) (*Inventory, error) {
+		n := count.Add(1)
+		d := &Detection{Software: SoftwarePaper}
+		if failing.Load() {
+			d = &Detection{Software: SoftwareUnknown, Error: "reading the server definition: file not found"}
+		}
+		return &Inventory{Warnings: []Warning{{Message: string(rune('0' + n))}}, Detections: map[string]*Detection{"lobby": d}}, nil
+	}
+	resetInventoryCache()
+	t.Cleanup(func() {
+		waitForBuild(t)
+		BuildInventory = prev
+		resetInventoryCache()
+	})
+	ctx := context.Background()
+	fresh := func() time.Duration {
+		invCache.mu.Lock()
+		defer invCache.mu.Unlock()
+		return invCache.freshFor()
+	}
+
+	if s, _ := CachedInventory(ctx, &Env{}); buildNo(s) != "1" {
+		t.Fatalf("first build %q", buildNo(s))
+	}
+	if got := fresh(); got != InventoryRetry {
+		t.Fatalf("fresh for %v after a failed detection, want %v", got, InventoryRetry)
+	}
+	// younger than the retry interval: served as is
+	if s, _ := CachedInventory(ctx, &Env{}); buildNo(s) != "1" || count.Load() != 1 {
+		t.Fatalf("built again within the retry interval (%d builds)", count.Load())
+	}
+	// older than the retry interval but well within InventoryFresh: a new build starts
+	age(InventoryRetry + time.Millisecond)
+	_, _ = CachedInventory(ctx, &Env{})
+	waitForBuild(t)
+	if count.Load() != 2 {
+		t.Fatalf("%d builds, want a retry", count.Load())
+	}
+	if got := fresh(); got != 2*InventoryRetry {
+		t.Fatalf("second failing build fresh for %v, want %v", got, 2*InventoryRetry)
+	}
+
+	// the daemon is up: the next build is fresh for InventoryFresh again
+	failing.Store(false)
+	age(2*InventoryRetry + time.Millisecond)
+	_, _ = CachedInventory(ctx, &Env{})
+	waitForBuild(t)
+	if got := fresh(); got != InventoryFresh {
+		t.Fatalf("fresh for %v after a good build, want %v", got, InventoryFresh)
+	}
+}
+
+func TestRetryAfterIsCapped(t *testing.T) {
+	inv := &Inventory{}
+	for failing, want := range map[int]time.Duration{0: InventoryFresh, 1: InventoryRetry, 2: 2 * InventoryRetry, 3: 4 * InventoryRetry, 4: InventoryFresh, 50: InventoryFresh} {
+		if got := retryAfter(inv, failing); got != min(want, InventoryFresh) {
+			t.Errorf("retryAfter(%d) = %v, want %v", failing, got, want)
+		}
+	}
+}

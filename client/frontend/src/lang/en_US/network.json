@@ -291,6 +291,8 @@
   "byServer": "By server",
   "updatesReady": "1 update for {servers} servers | {n} updates for {servers} servers",
   "upToDate": "Everything is up to date",
+  "uncheckedServers": "1 server couldn't be checked | {count} servers couldn't be checked",
+  "uncheckedHint": "Its plugins couldn't be read. Fugu tries again in a few seconds.",
   "checkedAgo": "Newest compatible versions, checked {when}",
   "newestCompatible": "Newest compatible versions",
   "comparedInstalled": "Compared with the newest version installed on your servers",

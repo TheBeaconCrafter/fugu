@@ -14,6 +14,11 @@ import (
 var (
 	// InventoryFresh is how long a build is served without starting a new one.
 	InventoryFresh = 15 * time.Second
+	// InventoryRetry is how long a build in which a server could not be detected (its daemon was starting or
+	// unreachable) is served without starting a new one, so the network does not show servers as unknown for
+	// InventoryFresh after a restart. It doubles with every such build in a row, up to InventoryFresh, so an
+	// offline node does not make the network rebuild every few seconds.
+	InventoryRetry = 2 * time.Second
 	// InventoryMaxAge is the oldest build served while a new one runs; an older one is waited for.
 	InventoryMaxAge = 10 * time.Minute
 	// InventoryBuildTimeout bounds a shared build, which no single request owns.
@@ -44,6 +49,44 @@ type inventoryCache struct {
 	building chan struct{}
 	err      error
 	errGen   uint64
+	// fresh is how long the cached build is served without starting a new one (InventoryFresh, or a retry
+	// interval when a server could not be detected); failing counts such builds in a row.
+	fresh   time.Duration
+	failing int
+}
+
+// freshFor is how long the cached build is fresh. c.mu is held.
+func (c *inventoryCache) freshFor() time.Duration {
+	if c.fresh <= 0 || c.fresh > InventoryFresh {
+		return InventoryFresh
+	}
+	return c.fresh
+}
+
+// retryAfter is how long a build is fresh: InventoryFresh, or after the n-th build in a row in which a server
+// could not be detected, InventoryRetry doubled n-1 times (at most InventoryFresh).
+func retryAfter(inv *Inventory, failing int) time.Duration {
+	if inv == nil || failing == 0 {
+		return InventoryFresh
+	}
+	d := InventoryRetry
+	for i := 1; i < failing && d < InventoryFresh; i++ {
+		d *= 2
+	}
+	return min(d, InventoryFresh)
+}
+
+// undetected reports whether a server of the inventory could not be detected.
+func undetected(inv *Inventory) bool {
+	if inv == nil {
+		return false
+	}
+	for _, d := range inv.Detections {
+		if d != nil && d.Error != "" {
+			return true
+		}
+	}
+	return false
 }
 
 var invCache = &inventoryCache{}
@@ -60,7 +103,7 @@ func InvalidateInventory() {
 func WarmInventory(env *Env) {
 	invCache.mu.Lock()
 	defer invCache.mu.Unlock()
-	if invCache.inv != nil && invCache.invGen == invCache.gen && time.Since(invCache.at) < InventoryFresh {
+	if invCache.inv != nil && invCache.invGen == invCache.gen && time.Since(invCache.at) < invCache.freshFor() {
 		return
 	}
 	invCache.startLocked(env)
@@ -77,7 +120,7 @@ func CachedInventory(ctx context.Context, env *Env) (InventorySnapshot, error) {
 		c.mu.Lock()
 		current := c.inv != nil && c.invGen == c.gen
 		age := time.Since(c.at)
-		if current && age < InventoryFresh {
+		if current && age < c.freshFor() {
 			s := InventorySnapshot{Inventory: c.inv, BuiltAt: c.at, Refreshing: c.building != nil}
 			c.mu.Unlock()
 			return s, nil
@@ -153,6 +196,12 @@ func (c *inventoryCache) startLocked(env *Env) chan struct{} {
 			// counts as current when nothing changed meanwhile
 			c.inv, c.at, c.invGen = inv, time.Now(), gen
 			c.err = nil
+			if undetected(inv) {
+				c.failing++
+			} else {
+				c.failing = 0
+			}
+			c.fresh = retryAfter(inv, c.failing)
 		} else {
 			c.err, c.errGen = err, gen
 		}
@@ -168,5 +217,6 @@ func resetInventoryCache() {
 	invCache.mu.Lock()
 	defer invCache.mu.Unlock()
 	invCache.inv, invCache.err, invCache.at = nil, nil, time.Time{}
+	invCache.fresh, invCache.failing = 0, 0
 	invCache.gen++
 }

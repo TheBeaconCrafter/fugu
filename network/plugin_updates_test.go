@@ -391,3 +391,26 @@ func TestBeaconLabsPluginsResolveToTheirGitHubReleases(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, res.Source)
 }
+
+// TestListPluginUpdatesReportsUncheckedServers: a server whose detection failed (its daemon was starting) is
+// listed as unchecked instead of counting as a server without updates.
+func TestListPluginUpdatesReportsUncheckedServers(t *testing.T) {
+	env := networktest.NewEnv(t)
+	inv := &network.Inventory{
+		Members: []network.MemberView{{ServerID: "lobby001", Name: "Lobby", Software: network.SoftwareUnknown}, {ServerID: "surv0001", Name: "Survival", Software: network.SoftwarePaper}},
+		Detections: map[string]*network.Detection{
+			"lobby001": {Software: network.SoftwareUnknown, Error: "reading the server definition: file not found"},
+			"surv0001": {Software: network.SoftwarePaper},
+		},
+	}
+	out, err := network.ListPluginUpdates(context.Background(), env.Env, inv, network.PluginUpdatesOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, out.Items)
+	assert.Equal(t, []network.UncheckedServer{{ServerID: "lobby001", Server: "Lobby", Message: "reading the server definition: file not found"}}, out.Unchecked)
+
+	// a server filter applies to them too
+	out, err = network.ListPluginUpdates(context.Background(), env.Env, inv, network.PluginUpdatesOptions{Servers: []string{"surv0001"}})
+	require.NoError(t, err)
+	assert.Empty(t, out.Unchecked)
+	assert.NotNil(t, out.Unchecked, "an empty list, not null")
+}

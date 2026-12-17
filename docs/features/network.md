@@ -127,7 +127,12 @@ changing anything. Every write action has a plan endpoint the UI shows first.
 The network pages (overview, members, groups, plugin matrix) read a shared
 inventory snapshot (`network/inventory_cache.go`): a build younger than 15 s
 is served as is, an older one (up to 10 min) is served while a new build runs
-in the background, and only an older or missing one is waited for.
+in the background, and only an older or missing one is waited for. A build
+in which a server could not be detected (its daemon was still starting or
+is unreachable) is served as is for only 2 s (`InventoryRetry`), doubling
+with every such build in a row up to 15 s, so servers do not show as
+unknown for long after a restart and an offline node does not cause a
+rebuild every few seconds.
 Concurrent requests share one build. `GET /api/network` adds `detectedAt`
 and `refreshing`; while `refreshing` is true the screen loads the overview
 again every 3 s. Job steps, rollbacks, member and group changes, key file
@@ -1423,6 +1428,10 @@ descriptor ids, names or registry keys) narrow the list; `search` (default
 plugins per call). Every installed plugin and mod on every non-excluded
 member is listed. Catalog lookups are shared between servers with the same
 plugin, software and Minecraft version.
+Members whose detection failed are not counted as up to date: they are
+listed in `unchecked` (`[{ serverId, server, message }]`), and the Plugins
+screen says how many servers could not be checked and looks again every 5 s
+(six times at most).
 
 ```jsonc
 {

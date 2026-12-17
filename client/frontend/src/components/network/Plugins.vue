@@ -44,15 +44,29 @@ const selected = computed(() => list.value.find((p) => p.id === selectedId.value
 const byServer = computed(() => serverPlugins(list.value, rows.value))
 const grouped = computed(() => groupUpdates(updates.value))
 const ready = computed(() => grouped.value.ready)
+// servers whose plugins could not be read (their daemon was starting or unreachable)
+const unchecked = computed(() => updates.value?.unchecked || [])
 const members = computed(() => new Map(rows.value.map((r) => [r.serverId, r])))
 
-async function loadUpdates() {
+// while servers could not be checked (their daemon was starting), look again a few times
+const RECHECK_MS = 5000,
+  RECHECKS = 6
+let recheckTimer,
+  rechecks = 0
+async function loadUpdates(again = false) {
+  clearTimeout(recheckTimer)
+  if (!again) rechecks = 0
   checking.value = true
   await run(async () => {
     updates.value = await net.getPluginUpdates()
   })
   checking.value = false
+  if (unchecked.value.length && rechecks < RECHECKS) {
+    rechecks++
+    recheckTimer = setTimeout(() => loadUpdates(true), RECHECK_MS)
+  }
 }
+onUnmounted(() => clearTimeout(recheckTimer))
 async function loadSources() {
   await run(async () => {
     const [r, m] = await Promise.all([net.getPluginRegistry(), net.getPluginMappings()])
@@ -184,7 +198,9 @@ const heldCount = computed(() => grouped.value.held.length)
                   ? l('checkingUpdates')
                   : ready.length
                     ? t('network.updatesReady', { n: ready.length, servers: grouped.servers }, ready.length)
-                    : l('upToDate')
+                    : unchecked.length
+                      ? t('network.uncheckedServers', unchecked.length)
+                      : l('upToDate')
               }}
             </h2>
             <span class="nw-meta">{{ checking && updates ? l('checkingUpdates') : checked ? t('network.checkedAgo', { when: checked }) : l('newestCompatible') }}</span>
@@ -233,7 +249,18 @@ const heldCount = computed(() => grouped.value.held.length)
           </li>
         </ul>
         <p v-else-if="checking && !updates" class="nw-empty">{{ l('checkingHint') }}</p>
-        <p v-else-if="!heldCount && !grouped.sources.length" class="nw-empty">{{ l('pluginsCurrent') }}</p>
+        <p v-else-if="!heldCount && !grouped.sources.length && !unchecked.length" class="nw-empty">{{ l('pluginsCurrent') }}</p>
+        <ul v-if="unchecked.length" class="nw-rows" data-shot="unchecked">
+          <li v-for="u in unchecked" :key="u.serverId" class="nw-held-row">
+            <div class="nw-row-main">
+              <span class="nw-row-title">
+                <span>{{ u.server || name(u.serverId) }}</span>
+                <span class="nw-meta nw-ellipsis">{{ l('uncheckedHint') }}</span>
+              </span>
+              <span class="nw-meta nw-ellipsis" :title="u.message">{{ u.message }}</span>
+            </div>
+          </li>
+        </ul>
       </div>
 
       <details v-if="heldCount" class="nw-panel nw-disclosure nw-held" data-shot="held">

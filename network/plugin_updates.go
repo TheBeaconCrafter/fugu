@@ -86,6 +86,16 @@ type PluginUpdates struct {
 	Items     []PluginUpdateInfo    `json:"items"`
 	Plugins   []PluginUpdateSummary `json:"plugins"`
 	Warnings  []string              `json:"warnings"`
+	// Unchecked lists the servers whose plugins could not be read (their detection failed, e.g. while the
+	// node's daemon starts), so "nothing to update" is not claimed for them.
+	Unchecked []UncheckedServer `json:"unchecked"`
+}
+
+// UncheckedServer is a server whose plugins could not be read.
+type UncheckedServer struct {
+	ServerID string `json:"serverId"`
+	Server   string `json:"server"`
+	Message  string `json:"message"`
 }
 
 // PluginUpdatesOptions filter the updates list.
@@ -194,7 +204,7 @@ func classifyUpdate(it *PluginUpdateInfo, cands []*CatalogPluginVersion) {
 // ListPluginUpdates builds the updates list. Catalog lookups are shared by servers with the same plugin,
 // software and Minecraft version (and cached by the catalog for 10 minutes).
 func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts PluginUpdatesOptions) (*PluginUpdates, error) {
-	out := &PluginUpdates{CheckedAt: env.now().UTC(), Items: []PluginUpdateInfo{}, Plugins: []PluginUpdateSummary{}, Warnings: []string{}}
+	out := &PluginUpdates{CheckedAt: env.now().UTC(), Items: []PluginUpdateInfo{}, Plugins: []PluginUpdateSummary{}, Warnings: []string{}, Unchecked: []UncheckedServer{}}
 	only := map[string]bool{}
 	for _, id := range opts.Servers {
 		if id = strings.TrimSpace(id); id != "" {
@@ -211,6 +221,10 @@ func ListPluginUpdates(ctx context.Context, env *Env, inv *Inventory, opts Plugi
 		}
 		d := inv.Detections[m.ServerID]
 		if d == nil {
+			continue
+		}
+		if d.Error != "" {
+			out.Unchecked = append(out.Unchecked, UncheckedServer{ServerID: m.ServerID, Server: m.Name, Message: d.Error})
 			continue
 		}
 		mc := m.Version
