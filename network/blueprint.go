@@ -663,7 +663,9 @@ func SaveBlueprint(db *gorm.DB, v *BlueprintView) error {
 	})
 }
 
-// DeleteBlueprint removes a blueprint and its files. Servers spun up from it keep running.
+// DeleteBlueprint removes a blueprint and its files. Servers spun up from it keep running; their link
+// to it is cleared, because SQLite may give the id to the next blueprint and they would then follow
+// that blueprint's plugin auto-update.
 func DeleteBlueprint(db *gorm.DB, id uint) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		res := tx.Delete(&models.NetworkBlueprint{}, id)
@@ -672,6 +674,9 @@ func DeleteBlueprint(db *gorm.DB, id uint) error {
 		}
 		if res.RowsAffected == 0 {
 			return ErrBlueprintNotFound
+		}
+		if err := tx.Model(&models.NetworkMember{}).Where("blueprint_id = ?", id).Update("blueprint_id", nil).Error; err != nil {
+			return err
 		}
 		return tx.Where("blueprint_id = ?", id).Delete(&models.NetworkBlueprintFile{}).Error
 	})

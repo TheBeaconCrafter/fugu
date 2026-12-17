@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/network/networktest"
 	"github.com/stretchr/testify/assert"
@@ -78,7 +79,19 @@ func TestBlueprintCRUD(t *testing.T) {
 	assert.Error(t, network.SaveBlueprint(env.DB, &network.BlueprintView{Name: "x", Spec: network.BlueprintSpec{Software: network.BlueprintSoftware{Type: "paper"}}, Files: []network.BlueprintFileView{{Path: "a", Content: strp("{{ .X"), Template: true}}}))
 	assert.Error(t, network.SaveBlueprint(env.DB, &network.BlueprintView{Name: "minigame-temp", Spec: network.BlueprintSpec{Software: network.BlueprintSoftware{Type: "paper"}}}), "duplicate name")
 
+	// servers made from it keep running but lose the link, so a new blueprint that gets the same id
+	// never takes them over
+	other := uint(999)
+	require.NoError(t, env.DB.Create(&models.NetworkMember{ServerID: "made0001", Role: network.RoleBackend, BlueprintID: &bp.ID}).Error)
+	require.NoError(t, env.DB.Create(&models.NetworkMember{ServerID: "other001", Role: network.RoleBackend, BlueprintID: &other}).Error)
+
 	require.NoError(t, network.DeleteBlueprint(env.DB, bp.ID))
+	var made, kept models.NetworkMember
+	require.NoError(t, env.DB.First(&made, "server_id = ?", "made0001").Error)
+	assert.Nil(t, made.BlueprintID)
+	require.NoError(t, env.DB.First(&kept, "server_id = ?", "other001").Error)
+	require.NotNil(t, kept.BlueprintID)
+	assert.Equal(t, other, *kept.BlueprintID)
 	_, _, err = network.LoadBlueprint(env.DB, bp.ID)
 	assert.ErrorIs(t, err, network.ErrBlueprintNotFound)
 	assert.ErrorIs(t, network.DeleteBlueprint(env.DB, bp.ID), network.ErrBlueprintNotFound)
