@@ -258,6 +258,41 @@ export function poll(load, receive, fail, delay = 1500) {
   }
 }
 
+// pollVisible is poll that pauses while the page is hidden (document.visibilityState) and loads at once when
+// the page is shown again. The first load happens either way.
+export function pollVisible(load, receive, fail, delay = 1500, doc = globalThis.document) {
+  let timer,
+    stopped = false,
+    paused = false
+  const hidden = () => doc?.visibilityState === 'hidden'
+  async function tick(first) {
+    if (stopped) return
+    if (!first && hidden()) {
+      paused = true
+      return
+    }
+    try {
+      const item = await load()
+      if (!stopped && receive(item)) timer = setTimeout(tick, delay)
+    } catch (e) {
+      if (!stopped) fail(e)
+    }
+  }
+  const shown = () => {
+    if (paused && !stopped && !hidden()) {
+      paused = false
+      tick()
+    }
+  }
+  doc?.addEventListener?.('visibilitychange', shown)
+  tick(true)
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+    doc?.removeEventListener?.('visibilitychange', shown)
+  }
+}
+
 // loadOverview loads the overview and, while the panel reports a detection
 // running in the background (`refreshing`), loads it again every `delay` ms
 // (at most `tries` times) so the page catches up without a reload. Returns

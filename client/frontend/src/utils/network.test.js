@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   latestCatalogVersion,
   splitPlan,
@@ -17,6 +17,7 @@ import {
   active,
   poll,
   loadOverview,
+  pollVisible,
   valid,
   visiblePages,
   legacyTarget
@@ -429,4 +430,71 @@ it('latestCatalogVersion prefers the version the backend marks as latest', () =>
   expect(latestCatalogVersion([{ version: '1.21.4' }, { version: '1.21.3' }])).toEqual({ version: '1.21.4' })
   expect(latestCatalogVersion([])).toBeUndefined()
   expect(latestCatalogVersion(null)).toBeUndefined()
+})
+
+describe('pollVisible', () => {
+  const fakeDocument = () => {
+    const doc = new EventTarget()
+    doc.visibilityState = 'visible'
+    doc.show = (state) => {
+      doc.visibilityState = state
+      doc.dispatchEvent(new Event('visibilitychange'))
+    }
+    return doc
+  }
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('polls while visible, pauses while hidden and loads at once when shown again', async () => {
+    vi.useFakeTimers()
+    try {
+      const doc = fakeDocument()
+      const load = vi.fn(async () => 'jobs')
+      const receive = vi.fn(() => true)
+      const stop = pollVisible(load, receive, vi.fn(), 5000, doc)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(load).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(load).toHaveBeenCalledTimes(2)
+      doc.show('hidden')
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(load).toHaveBeenCalledTimes(2)
+      doc.show('visible')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(load).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(load).toHaveBeenCalledTimes(4)
+      stop()
+      doc.show('hidden')
+      doc.show('visible')
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(load).toHaveBeenCalledTimes(4)
+      expect(receive).toHaveBeenCalledWith('jobs')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('loads once when started hidden and stops on errors like poll', async () => {
+    const doc = fakeDocument()
+    doc.visibilityState = 'hidden'
+    const fail = vi.fn()
+    const load = vi.fn(async () => {
+      throw new Error('down')
+    })
+    pollVisible(load, () => true, fail, 10, doc)
+    await flush()
+    expect(load).toHaveBeenCalledTimes(1)
+    expect(fail).toHaveBeenCalledTimes(1)
+    doc.show('visible')
+    await flush()
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('works without a document', async () => {
+    const load = vi.fn(async () => 1)
+    const stop = pollVisible(load, () => false, vi.fn(), 10, undefined)
+    await flush()
+    expect(load).toHaveBeenCalledTimes(1)
+    stop()
+  })
 })

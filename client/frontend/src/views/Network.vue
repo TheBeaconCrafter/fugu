@@ -3,7 +3,7 @@ import { computed, nextTick, ref, provide, inject, onUnmounted, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { featureFlags } from '@/plugins/featureFlags'
-import { poll, active, loadOverview } from '@/utils/network'
+import { active, loadOverview, pollVisible } from '@/utils/network'
 import BeaconLabs from './BeaconLabs.vue'
 import PlanReview from '@/components/network/PlanReview.vue'
 import JobProgress from '@/components/network/JobProgress.vue'
@@ -117,7 +117,8 @@ watch(
     if (!enabled) return
     refresh()
     loadExcluded()
-    stop = poll(
+    // the job list is not asked for while the page is hidden; it loads at once when the page is shown again
+    stop = pollVisible(
       () => net.getJobs({ limit: 50 }),
       (data) => {
         jobs.value = data || []
