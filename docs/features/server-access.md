@@ -64,3 +64,40 @@ Upstream PufferPanel ignores the table, so time-limited access stays while
 only an upstream panel runs and is removed once a Fugu panel runs again.
 Open websocket or SFTP sessions are not cut off, the same as when access is
 removed by hand.
+
+## Backup limits
+
+A server user can be limited in how many backups they keep and how much space
+their backups take. Limits apply per user and per server, and only to the
+backups that user starts (the manual backup form and "Run backup now"):
+scheduled backups and backups made by other users don't count. Nobody but an
+admin can change their own limits.
+
+- **Server → Users**: open a user to see "No backup limit" or "Keeps up to 3
+  backups, 2 GB in total" and **Change** it: the number of backups and the
+  space in GB. An empty field means no limit.
+- **Server → Backups**: a limited user sees their limit under the backup form.
+
+A new backup is refused while the user already keeps their number of backups
+(`400 ErrBackupUserLimitReached`), or while their backups take at least their
+space limit (`400 ErrBackupStorageLimitReached`): the size of a backup isn't
+known before it is made, so the last one may go over. Deleting a backup frees
+its place. Only backups still on the node count; archives that a backup
+schedule moved to a remote target and removed from the node don't. The sizes
+come from the node when a backup starts, so a node that can't be reached
+stops the backup with an error rather than letting it through.
+
+`PUT /api/servers/{id}/user/{email}` takes `maxBackups` and
+`maxBackupStorageMb` (a value sets the limit, `0` removes it, leaving the field
+out keeps it; negative values are `400`). Changing your own limits is `403`
+unless you have the global `admin` or `server.admin` scope.
+`GET /api/servers/{id}/user` returns both per user when set, and
+`GET /api/servers/{id}?perms` returns the caller's own in `permissions`.
+
+The limits are stored in `fugu_server_user_limits` and who started which
+backup in `fugu_backup_owners` (migration `fugu-limits-20261218-backups`).
+Removing the user from the server, the access running out, or deleting the
+server or the user removes the limits. Backups started with an API client
+count for the client's owner. Upstream PufferPanel ignores both tables, so it
+enforces no limits and records no owners for the backups it makes.
+

@@ -313,6 +313,18 @@ func getServer(c *gin.Context) {
 		if response.HandleError(c, err, http.StatusInternalServerError) {
 			return
 		}
+
+		//Fugu: the caller's own backup limits
+		limit, err := (&services.ServerLimits{DB: db}).Limit(server.Identifier, u.ID)
+		if response.HandleError(c, err, http.StatusInternalServerError) {
+			return
+		}
+		if limit.MaxBackups > 0 {
+			perms.MaxBackups = &limit.MaxBackups
+		}
+		if limit.MaxBackupStorageMB > 0 {
+			perms.MaxBackupStorageMb = &limit.MaxBackupStorageMB
+		}
 	}
 
 	d := &models.GetServerResponse{
@@ -716,6 +728,12 @@ func getServerUsers(c *gin.Context) {
 		return
 	}
 
+	//Fugu: per-user backup limits
+	limits, err := (&services.ServerLimits{DB: db}).Limits(server.Identifier)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+
 	data := make([]*models.UserPermissionsView, 0)
 	for k, v := range users {
 		view := &models.UserPermissionsView{
@@ -726,6 +744,9 @@ func getServerUsers(c *gin.Context) {
 		}
 		if end, ok := expiries[k.ID]; ok {
 			view.ExpiresAt = &end
+		}
+		if l, ok := limits[k.ID]; ok {
+			view.MaxBackups, view.MaxBackupStorageMb = l.MaxBackups, l.MaxBackupStorageMB
 		}
 		data = append(data, view)
 	}
@@ -843,6 +864,17 @@ func editServerUser(c *gin.Context) {
 		return
 	}
 
+	//Fugu: per-user backup limits
+	if firstTimeAccess {
+		//limits left by an upstream panel removing the access must not carry over to the new access
+		if response.HandleError(c, (&services.ServerLimits{DB: db}).ClearLimits(server.Identifier, user.ID), http.StatusInternalServerError) {
+			return
+		}
+	}
+	if !applyBackupLimits(c, &services.ServerLimits{DB: db}, server.Identifier, user.ID, currentUser.ID, perms, isAdmin) {
+		return
+	}
+
 	if response.HandleError(c, db.Commit().Error, http.StatusInternalServerError) {
 		return
 	}
@@ -908,6 +940,10 @@ func removeServerUser(c *gin.Context) {
 
 	//Fugu: the end of time-limited access goes with the access
 	err = (&services.ServerAccess{DB: db}).ClearExpiry(server.Identifier, user.ID)
+	if response.HandleError(c, err, http.StatusInternalServerError) {
+		return
+	}
+	err = (&services.ServerLimits{DB: db}).ClearLimits(server.Identifier, user.ID)
 	if response.HandleError(c, err, http.StatusInternalServerError) {
 		return
 	}
@@ -1097,6 +1133,11 @@ func createBackup(c *gin.Context) {
 		}
 	}
 
+	//Fugu: the caller's own backup limits on this server
+	if !checkBackupLimits(c, db, server) {
+		return
+	}
+
 	resolvedPath := "/daemon/server/" + url.PathEscape(server.Identifier) + "/backup/create"
 	if c.Request.URL.RawQuery != "" {
 		resolvedPath += "?" + c.Request.URL.RawQuery
@@ -1127,6 +1168,7 @@ func createBackup(c *gin.Context) {
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
 	}
+	recordBackupOwner(c, db, backup)
 
 	c.Status(http.StatusNoContent)
 }

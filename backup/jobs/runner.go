@@ -554,6 +554,12 @@ func (r *Runner) runServerBackup(ctx context.Context, run *jobRun, policy *model
 	}
 	rid := record.ID
 	run.job.LocalBackupID = &rid
+	if run.job.Trigger == models.BackupJobTriggerManual && run.job.UserID != nil {
+		// per-user backup limits count the backups a user started (docs/features/server-access.md)
+		if err := (&services.ServerLimits{DB: r.DB}).RecordBackupOwner(record, *run.job.UserID); err != nil {
+			run.warn("recording who started the backup failed: %s", err)
+		}
+	}
 	run.save()
 
 	state, err := r.waitForArchive(ctx, client, fugu, serverId, servers.BackupOpBackup, fileName)

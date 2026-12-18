@@ -48,6 +48,8 @@
   "ErrNoCommand": "No command could be determined to be used for this server",
   "ErrBackupInProgress": "The server is currently performing a backup or restore. Please wait for this process to complete",
   "ErrBackupServerRunning": "The server is currently running. Please stop the server before doing backups or restores",
+  "ErrBackupUserLimitReached": "Your backup limit on this server is {max}. Delete one of your backups first.",
+  "ErrBackupStorageLimitReached": "Your backups on this server use your {max} MB. Delete one of them first.",
   "ErrContainerNotUnique": "Multiple containers found",
   "ErrNoContainerNoneFound": "No container found",
   "ErrNoMountFound": "No mount found",

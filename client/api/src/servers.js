@@ -523,6 +523,9 @@ class Server {
     this._scopes = serverData.permissions.scopes
     // Fugu: when the viewer's own access ends (unset: permanent)
     this.accessExpiresAt = serverData.permissions.expiresAt || null
+    // Fugu: the viewer's own backup limits on the server (0: none)
+    this.maxBackups = serverData.permissions.maxBackups || 0
+    this.maxBackupStorageMb = serverData.permissions.maxBackupStorageMb || 0
     // Fugu: when the Minecraft network screen tears the server down (unset: not temporary)
     this.temporary = serverData.server.temporary || null
     this._api = api

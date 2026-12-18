@@ -26,7 +26,7 @@ func newAccessDB(t *testing.T) *gorm.DB {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	require.NoError(t, db.AutoMigrate(&models.Node{}, &models.Server{}, &models.User{}, &models.Permissions{}, &models.Client{}, &models.ServerAccessExpiry{}))
+	require.NoError(t, db.AutoMigrate(&models.Node{}, &models.Server{}, &models.User{}, &models.Permissions{}, &models.Client{}, &models.ServerAccessExpiry{}, &models.ServerUserLimit{}))
 	return db
 }
 
@@ -93,6 +93,8 @@ func TestServerAccessExpire(t *testing.T) {
 	require.NoError(t, sa.SetExpiry("S1", keeper.ID, &later, keeper.ID))
 	// a stale end whose access is already gone
 	require.NoError(t, sa.SetExpiry("S9", guest.ID, &soon, keeper.ID))
+	two := 2
+	require.NoError(t, (&ServerLimits{DB: db}).SetLimits("S1", guest.ID, &two, nil))
 
 	expired, err := sa.Expire(now)
 	require.NoError(t, err)
@@ -124,4 +126,7 @@ func TestServerAccessExpire(t *testing.T) {
 	assert.Zero(t, clients)
 	assert.Zero(t, clientPerms)
 	assert.Equal(t, int64(1), rows, "only the keeper's end is left")
+	var limits int64
+	require.NoError(t, db.Model(&models.ServerUserLimit{}).Count(&limits).Error)
+	assert.Zero(t, limits, "the guest's backup limits go with the access")
 }

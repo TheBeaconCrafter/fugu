@@ -427,6 +427,42 @@ func TestServerBackupRunningServer(t *testing.T) {
 	})
 }
 
+func TestManualBackupRecordsWhoStartedIt(t *testing.T) {
+	node := newFakeNode(true)
+	r := newRunner(t, node)
+	srv := createServer(t)
+	savePolicy(t, &models.BackupPolicy{Scope: models.BackupPolicyScopeServer, ServerID: srv, KeepLocal: true})
+
+	uid := uint(42)
+	job, err := r.TriggerServerBackup(srv, models.BackupJobTriggerManual, &uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	j := getJob(t, job.ID)
+	if j.Status != models.BackupJobStatusSuccess || j.LocalBackupID == nil {
+		t.Fatalf("unexpected job %+v", j)
+	}
+	owned, err := (&services.ServerLimits{DB: testDB}).OwnedBackups(srv, uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(owned) != 1 || owned[0].ID != *j.LocalBackupID {
+		t.Fatalf("the backup should count for user %d: %+v", uid, owned)
+	}
+
+	// a backup nobody started (schedule, upstream panel) counts for no one
+	other := runBackup(t, r, srv)
+	if other.Status != models.BackupJobStatusSuccess {
+		t.Fatalf("job failed: %s", other.Error)
+	}
+	var n int64
+	testDB.Model(&models.BackupOwner{}).Where("backup_id = ?", *other.LocalBackupID).Count(&n)
+	if n != 0 {
+		t.Fatal("an unowned backup got an owner")
+	}
+}
+
 func TestLocalRetention(t *testing.T) {
 	node := newFakeNode(true)
 	r := newRunner(t, node)

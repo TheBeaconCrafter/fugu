@@ -8,10 +8,12 @@ import TextField from '@/components/ui/TextField.vue'
 import Toggle from '@/components/ui/Toggle.vue'
 import UserAvatar from '@/components/user/UserAvatar.vue'
 import { accessChoices, accessEnd, accessRequest, endsSoon, localInputValue } from '@/utils/serverAccess'
+import { hasLimits, limitFields, parseLimits, storageLabel } from '@/utils/backupLimits'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
 
 const { t, te, locale } = useI18n()
 const toast = inject('toast')
+const api = inject('api')
 
 const users = ref(null)
 const newEmail = ref('')
@@ -108,6 +110,41 @@ async function saveAccess(user, end) {
   toast.success(t('servers.Access.Updated'))
 }
 
+// per-user backup limits (docs/features/server-access.md); nobody but an admin changes their own
+const isAdmin = api.auth.hasScope('admin') || api.auth.hasScope('server.admin')
+const selfEmail = ref(null)
+
+function canEditLimits(user) {
+  return props.server.hasScope('server.users.edit') && (isAdmin || (selfEmail.value !== null && user.email !== selfEmail.value))
+}
+
+function limitsText(user) {
+  if (!hasLimits(user)) return t('servers.Limits.None')
+  const n = user.maxBackups || 0
+  const size = storageLabel(user.maxBackupStorageMb)
+  if (n && size) return t('servers.Limits.Both', { n, size }, n)
+  if (n) return t('servers.Limits.Count', { n }, n)
+  if (size) return t('servers.Limits.Storage', { size })
+  return t('servers.Limits.None')
+}
+
+function editLimits(user) {
+  user.limitsEdit = limitFields(user)
+}
+
+async function saveLimits(user) {
+  const limits = parseLimits(user.limitsEdit)
+  if (!limits) {
+    toast.error(t('servers.Limits.Invalid'))
+    return
+  }
+  await props.server.updateUser({ email: user.email, scopes: grantedScopes(user), ...limits })
+  user.maxBackups = limits.maxBackups
+  user.maxBackupStorageMb = limits.maxBackupStorageMb
+  user.limitsEdit = null
+  toast.success(t('servers.Limits.Updated'))
+}
+
 function grantedCount(user) {
   return Object.values(user.scopes).filter(Boolean).length
 }
@@ -136,6 +173,7 @@ async function loadUsers() {
     })
     user.scopes = scopes
     user.accessEdit = null
+    user.limitsEdit = null
     return user
   })
 }
@@ -150,6 +188,13 @@ function permissionDisabled(scope) {
 
 onMounted(async () => {
   loadUsers()
+  if (!isAdmin && props.server.hasScope('server.users.edit')) {
+    try {
+      selfEmail.value = ((await api.self.get()) || {}).email || ''
+    } catch {
+      selfEmail.value = null
+    }
+  }
 })
 </script>
 
@@ -192,14 +237,17 @@ onMounted(async () => {
         </button>
         <div v-if="user.open" class="user-permissions">
           <div class="user-access">
-            <span class="user-access-text">
+            <component
+              :is="server.hasScope('server.users.edit') && !user.accessEdit ? 'button' : 'span'"
+              :type="server.hasScope('server.users.edit') && !user.accessEdit ? 'button' : undefined"
+              class="user-access-text"
+              :title="server.hasScope('server.users.edit') && !user.accessEdit ? t('servers.Access.Change') : undefined"
+              @click="server.hasScope('server.users.edit') && !user.accessEdit && editAccess(user)"
+            >
               <icon name="step-wait" />
               <template v-if="user.expiresAt">{{ t('servers.Access.EndsAt', { when: relative(user.expiresAt), date: absolute(user.expiresAt) }) }}</template>
               <template v-else>{{ t('servers.Access.Permanent') }}</template>
-            </span>
-            <template v-if="server.hasScope('server.users.edit') && !user.accessEdit">
-              <btn variant="text" @click="editAccess(user)">{{ t('servers.Access.Change') }}</btn>
-            </template>
+            </component>
           </div>
           <form v-if="user.accessEdit" class="inline-form access-edit" @submit.prevent="saveAccess(user, endOf(user.accessEdit.choice, user.accessEdit.until))">
             <dropdown v-model="user.accessEdit.choice" class="access-choice" :options="choiceOptions" label-prop="label" :label="t('servers.Access.Label')" />
@@ -207,6 +255,24 @@ onMounted(async () => {
             <btn @click="user.accessEdit = null">{{ t('servers.Access.Cancel') }}</btn>
             <btn color="primary" @click="saveAccess(user, endOf(user.accessEdit.choice, user.accessEdit.until))">{{ t('servers.Access.Save') }}</btn>
           </form>
+          <div class="user-access user-limits">
+            <component
+              :is="canEditLimits(user) && !user.limitsEdit ? 'button' : 'span'"
+              :type="canEditLimits(user) && !user.limitsEdit ? 'button' : undefined"
+              class="user-access-text"
+              :title="canEditLimits(user) && !user.limitsEdit ? t('servers.Access.Change') : undefined"
+              @click="canEditLimits(user) && !user.limitsEdit && editLimits(user)"
+            >
+              <icon name="backup" />{{ limitsText(user) }}
+            </component>
+          </div>
+          <form v-if="user.limitsEdit" class="inline-form access-edit limits-edit" @submit.prevent="saveLimits(user)">
+            <text-field v-model="user.limitsEdit.backups" class="limit-field" inputmode="numeric" :label="t('servers.Limits.Backups')" />
+            <text-field v-model="user.limitsEdit.storageGb" class="limit-field" inputmode="decimal" :label="t('servers.Limits.StorageGb')" />
+            <btn @click="user.limitsEdit = null">{{ t('servers.Access.Cancel') }}</btn>
+            <btn color="primary" @click="saveLimits(user)">{{ t('servers.Access.Save') }}</btn>
+          </form>
+          <p v-if="user.limitsEdit" class="limits-hint text-subtle" v-text="t('servers.Limits.Hint')" />
           <div class="permission-grid">
             <toggle
               v-for="perm in perms"

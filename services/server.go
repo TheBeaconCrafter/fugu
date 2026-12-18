@@ -118,6 +118,16 @@ func (ss *Server) Delete(id string) error {
 		return err
 	}
 
+	// Fugu: per-user backup limits and who made which backup
+	err = ss.DB.Delete(&models.ServerUserLimit{}, "server_id = ?", id).Error
+	if err != nil {
+		return err
+	}
+	err = ss.DB.Delete(&models.BackupOwner{}, "server_id = ?", id).Error
+	if err != nil {
+		return err
+	}
+
 	// Fugu: the network screen's settings for the server
 	err = ss.DB.Delete(&models.NetworkMember{}, "server_id = ?", id).Error
 	if err != nil {

@@ -365,6 +365,14 @@ add a note saying so.
   `fugu_server_access_expiries` through the migration
   `fugu-access-20261218-expiry`.
 - The server list marks servers the network screen tears down.
+- Per-user backup limits on a server, set in its Users tab: how many backups a
+  user may keep and how much space their backups may take. Both backup routes
+  (`POST /api/servers/{id}/backup/create` and `.../backups/jobs`) refuse a new
+  backup at the limit with `400 ErrBackupUserLimitReached` or
+  `ErrBackupStorageLimitReached`. Additive fields `maxBackups` /
+  `maxBackupStorageMb` on `Permissions` and server users; new tables
+  `fugu_server_user_limits` and `fugu_backup_owners` through the migration
+  `fugu-limits-20261218-backups`.
 
 ### Restic backups and network backups
 

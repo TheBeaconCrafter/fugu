@@ -356,6 +356,10 @@ models BackupJobView.Trigger string json:"trigger"
 models BackupJobView.UserID *uint json:"userId"
 models BackupJobView.Verified bool json:"verified"
 models BackupJobView.Warnings []string json:"warnings"
+models BackupOwner.BackupID uint json:"backupId" gorm:"column:backup_id;primaryKey;autoIncrement:false"
+models BackupOwner.CreatedAt time.Time json:"createdAt"
+models BackupOwner.ServerID string json:"serverId" gorm:"column:server_id;size:20;not null;index"
+models BackupOwner.UserID uint json:"userId" gorm:"column:user_id;not null;index"
 models BackupPolicy.CommandDelaySeconds int gorm:"column:command_delay_seconds;not null;default:0"
 models BackupPolicy.CreatedAt time.Time
 models BackupPolicy.Enabled bool gorm:"column:enabled;not null;default:false"
@@ -603,6 +607,8 @@ models PasswordResetTokenInfo.ExpiresAt *time.Time json:"expiresAt,omitempty"
 models PasswordResetTokenInfo.Purpose string json:"purpose,omitempty"
 models PasswordResetTokenInfo.Valid bool json:"valid"
 models PermissionView.ExpiresAt *time.Time json:"expiresAt,omitempty"
+models PermissionView.MaxBackupStorageMb *int64 json:"maxBackupStorageMb,omitempty"
+models PermissionView.MaxBackups *int json:"maxBackups,omitempty"
 models PermissionView.Permanent bool json:"permanent,omitempty"
 models PermissionView.Scopes []*scopes.Scope json:"scopes"
 models PermissionView.ServerIdentifier string json:"serverIdentifier,omitempty"
@@ -716,6 +722,11 @@ models ServerSlugRequest.Slug string json:"slug"
 models ServerTemporaryView.EmptyMinutes int json:"emptyMinutes,omitempty"
 models ServerTemporaryView.ExpiresAt *time.Time json:"expiresAt,omitempty"
 models ServerTemporaryView.Paused bool json:"paused,omitempty"
+models ServerUserLimit.MaxBackupStorageMB int64 json:"maxBackupStorageMb" gorm:"column:max_backup_storage_mb;not null;default:0"
+models ServerUserLimit.MaxBackups int json:"maxBackups" gorm:"column:max_backups;not null;default:0"
+models ServerUserLimit.ServerID string json:"serverId" gorm:"column:server_id;primaryKey;size:20"
+models ServerUserLimit.UpdatedAt time.Time json:"updatedAt"
+models ServerUserLimit.UserID uint json:"userId" gorm:"column:user_id;primaryKey;autoIncrement:false"
 models ServerUserView.Scopes []string json:"scopes"
 models ServerUserView.Username string json:"username"
 models ServerView.BannerUrl string json:"bannerUrl,omitempty"
@@ -848,6 +859,8 @@ models UserEmailActionResponse.Sent bool json:"sent"
 models UserPermissionsView.Avatar *AvatarRef json:"avatar,omitempty"
 models UserPermissionsView.Email string json:"email"
 models UserPermissionsView.ExpiresAt *time.Time json:"expiresAt,omitempty"
+models UserPermissionsView.MaxBackupStorageMb int64 json:"maxBackupStorageMb,omitempty"
+models UserPermissionsView.MaxBackups int json:"maxBackups,omitempty"
 models UserPermissionsView.Scopes []*scopes.Scope json:"scopes"
 models UserPermissionsView.Username string json:"username,omitempty"
 models UserProfile.Avatar AvatarInfo json:"avatar"
@@ -1107,6 +1120,7 @@ services Profile.DB *gorm.DB
 services Role.DB *gorm.DB
 services Server.DB *gorm.DB
 services ServerAccess.DB *gorm.DB
+services ServerLimits.DB *gorm.DB
 services ServerSearch.Name string
 services ServerSearch.NodeId uint
 services ServerSearch.NodeName string

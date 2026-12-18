@@ -199,6 +199,17 @@
     "Updated": "Access updated",
     "PickFuture": "Pick a time in the future"
   },
+  "Limits": {
+    "None": "No backup limit",
+    "Count": "Keeps up to {n} backup | Keeps up to {n} backups",
+    "Storage": "Backups up to {size}",
+    "Both": "Keeps up to {n} backup, {size} in total | Keeps up to {n} backups, {size} in total",
+    "Backups": "Backups",
+    "StorageGb": "Space (GB)",
+    "Hint": "Counts the backups this user starts. Leave a field empty for no limit.",
+    "Updated": "Backup limits updated",
+    "Invalid": "Enter a whole number of backups and a size in GB"
+  },
   "TemporaryEnds": "Temporary · ends {when}",
   "TemporaryWhenEmpty": "Temporary · ends when empty for {time}",
   "TemporaryOrEmpty": "or sooner when empty for {time}",

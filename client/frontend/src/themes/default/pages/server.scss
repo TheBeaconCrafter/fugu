@@ -1116,6 +1116,26 @@ button.item-row {
     align-items: center;
     gap: var(--space-1);
   }
+  // the line itself opens its editor: plain text that underlines on hover
+  button.user-access-text {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    &:hover {
+      color: var(--fg);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
   .icon::before {
     color: var(--fg-subtle);
   }
@@ -1129,6 +1149,25 @@ button.item-row {
   > .button {
     margin: 0;
   }
+}
+
+// per-user backup limits: same row and editor as the access end
+.inline-form .input-field-wrapper.limit-field {
+  flex: 0 1 9rem;
+}
+
+.limits-edit {
+  margin-bottom: 0;
+}
+
+.limits-hint {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.backup-limit {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xs);
 }
 
 .permission-grid {

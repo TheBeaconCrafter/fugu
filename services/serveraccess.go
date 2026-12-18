@@ -116,6 +116,9 @@ func (sa *ServerAccess) Expire(now time.Time) ([]ExpiredAccess, error) {
 			if err := tx.Where("user_id = ? AND server_id = ?", r.UserID, r.ServerID).Delete(&models.Client{}).Error; err != nil {
 				return err
 			}
+			if err := tx.Where("server_id = ? AND user_id = ?", r.ServerID, r.UserID).Delete(&models.ServerUserLimit{}).Error; err != nil {
+				return err
+			}
 			return tx.Where("server_id = ? AND user_id = ?", r.ServerID, r.UserID).Delete(&models.ServerAccessExpiry{}).Error
 		})
 		if err != nil {

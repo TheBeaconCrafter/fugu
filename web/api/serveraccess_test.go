@@ -43,7 +43,8 @@ func newAccessFixture(t *testing.T) *accessFixture {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	require.NoError(t, db.AutoMigrate(&models.Node{}, &models.Server{}, &models.User{}, &models.Permissions{}, &models.Client{},
-		&models.UserAvatar{}, &models.UserSetting{}, &models.ServerAccessExpiry{}, &models.NetworkMember{}))
+		&models.UserAvatar{}, &models.UserSetting{}, &models.ServerAccessExpiry{}, &models.NetworkMember{},
+		&models.ServerUserLimit{}, &models.BackupOwner{}, &models.Backup{}))
 
 	f := &accessFixture{db: db, server: &models.Server{Identifier: "S1", Name: "event", Type: "minecraft-java"}}
 	require.NoError(t, db.Create(f.server).Error)

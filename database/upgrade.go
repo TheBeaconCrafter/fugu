@@ -50,6 +50,8 @@ var fuguObjects = []interface{}{
 	&models.ResticProfile{},
 	&models.ResticRun{},
 	&models.ServerAccessExpiry{},
+	&models.ServerUserLimit{},
+	&models.BackupOwner{},
 }
 
 // networkTables are the tables of the network screen and restic backups, in creation order.
@@ -771,7 +773,29 @@ var migrations = [][]*gormigrate.Migration{
 				return db.Migrator().DropTable(&models.ServerAccessExpiry{})
 			},
 		},
+		{
+			// Fugu 0.3.x: per-user backup limits on a server (docs/features/server-access.md)
+			ID:      "fugu-limits-20261218-backups",
+			Migrate: createBackupLimits,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.ServerUserLimit{}, &models.BackupOwner{})
+			},
+		},
 	},
+}
+
+// createBackupLimits creates the tables of per-user backup limits and backup owners.
+func createBackupLimits(db *gorm.DB) error {
+	m := db.Migrator()
+	for _, t := range []interface{}{&models.ServerUserLimit{}, &models.BackupOwner{}} {
+		if m.HasTable(t) {
+			continue
+		}
+		if err := m.CreateTable(t); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // createServerAccessExpiries creates the table of time-limited server access.

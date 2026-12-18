@@ -84,6 +84,17 @@ var ErrBackupLimitReached = func(max int) *Error {
 	return CreateError("this server already has ${max} backups, delete one first", "ErrBackupLimitReached").Metadata(map[string]interface{}{"max": max})
 }
 
+// ErrBackupUserLimitReached is returned when a user already keeps as many backups of a server as their limit
+// allows (Fugu).
+var ErrBackupUserLimitReached = func(max int) *Error {
+	return CreateError("your backup limit on this server is ${max}, delete one of your backups first", "ErrBackupUserLimitReached").Metadata(map[string]interface{}{"max": max})
+}
+
+// ErrBackupStorageLimitReached is returned when a user's backups of a server take their storage limit (Fugu).
+var ErrBackupStorageLimitReached = func(maxMB int64) *Error {
+	return CreateError("your backups on this server use your ${max} MB, delete one of them first", "ErrBackupStorageLimitReached").Metadata(map[string]interface{}{"max": maxMB})
+}
+
 func CreateErrMissingScope(scope scopes.Scope) *Error {
 	return CreateError(ErrMissingScope.Message, ErrMissingScope.Code).Metadata(map[string]interface{}{"scope": scope})
 }

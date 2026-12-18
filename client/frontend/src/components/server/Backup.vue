@@ -8,6 +8,7 @@ import JobTable from '@/components/backup/JobTable.vue'
 import RestoreDialog from '@/components/backup/RestoreDialog.vue'
 import ServerBackupSchedule from '@/components/backup/ServerBackupSchedule.vue'
 import { formatDateTime, formatRelativeTime } from '@/utils/format'
+import { storageLabel } from '@/utils/backupLimits'
 
 const { t, locale } = useI18n()
 const api = inject('api')
@@ -40,6 +41,15 @@ const restoring = ref(false)
 const canView = computed(() => props.server.hasScope('server.backup.view'))
 const canCreate = computed(() => props.server.hasScope('server.backup.create'))
 const canRestore = computed(() => props.server.hasScope('server.backup.restore'))
+// the viewer's own backup limits on this server (docs/features/server-access.md)
+const ownLimit = computed(() => {
+  const n = props.server.maxBackups || 0
+  const size = storageLabel(props.server.maxBackupStorageMb)
+  if (n && size) return t('backup.YourLimitBoth', { n, size }, n)
+  if (n) return t('backup.YourLimitCount', { n }, n)
+  if (size) return t('backup.YourLimitStorage', { size })
+  return ''
+})
 const canStop = computed(() => props.server.hasScope('server.stop') && props.server.hasScope('server.start'))
 const jobRunning = computed(() => (jobs.value || []).some(j => j.status === 'running'))
 let pollTimer = null
@@ -186,6 +196,7 @@ async function deleteBackup(backup) {
             <icon :name="backupRunning ? 'loading' : 'plus'" :spin="backupRunning" />{{ t('backup.Create') }}
           </btn>
         </form>
+        <p v-if="ownLimit && canCreate" class="backup-limit text-subtle" v-text="ownLimit" />
 
         <ul v-if="backups === null" class="item-list" aria-busy="true">
           <li v-for="i in 3" :key="i" class="item-row"><span class="skeleton" style="width: 50%" /></li>

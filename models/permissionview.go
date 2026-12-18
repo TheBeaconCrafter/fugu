@@ -16,6 +16,12 @@ type PermissionView struct {
 	///api/servers/{id}?perms returns when the caller's own access ends in ExpiresAt.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Permanent bool       `json:"permanent,omitempty"`
+
+	//Fugu: per-user backup limits (docs/features/server-access.md). When editing a server user, a value sets the
+	//limit, 0 removes it, and leaving the field out keeps it. GET /api/servers/{id}?perms returns the caller's own
+	//limits.
+	MaxBackups         *int   `json:"maxBackups,omitempty"`
+	MaxBackupStorageMb *int64 `json:"maxBackupStorageMb,omitempty"`
 } //@name Permissions
 
 func FromPermission(p *Permissions) *PermissionView {
@@ -38,4 +44,8 @@ type UserPermissionsView struct {
 	Avatar *AvatarRef `json:"avatar,omitempty"`
 	// ExpiresAt is when the user's access to the server ends (Fugu addition, absent for permanent access).
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// MaxBackups and MaxBackupStorageMb are the user's backup limits on the server (Fugu addition, absent when
+	// unlimited).
+	MaxBackups         int   `json:"maxBackups,omitempty"`
+	MaxBackupStorageMb int64 `json:"maxBackupStorageMb,omitempty"`
 }

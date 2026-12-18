@@ -761,7 +761,11 @@ func getServerBackupJob(c *gin.Context) {
 // @Security OAuth2Application[server.backup.create]
 func runServerBackup(c *gin.Context) {
 	server := getServerFromGin(c)
-	job, err := backupRunner(c).TriggerServerBackup(server.Identifier, models.BackupJobTriggerManual, currentUserId(c))
+	//Fugu: the caller's own backup limits on this server
+	if !checkBackupLimits(c, middleware.GetDatabase(c), server) {
+		return
+	}
+	job, err := backupRunner(c).TriggerServerBackup(server.Identifier, models.BackupJobTriggerManual, backupActor(c))
 	if err != nil {
 		handleBackupError(c, err)
 		return
