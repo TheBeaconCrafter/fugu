@@ -230,6 +230,28 @@ func templateSoftware(def *pufferpanel.Server) string {
 	return ""
 }
 
+// templateLauncher is the software the definition's modlauncher variable names ("" when none or unknown).
+func templateLauncher(def *pufferpanel.Server) string {
+	if def == nil {
+		return ""
+	}
+	v, ok := def.Variables["modlauncher"]
+	if !ok {
+		return ""
+	}
+	switch s := strings.ToLower(strings.TrimSpace(cast.ToString(v.Value))); s {
+	case SoftwarePaper, SoftwarePurpur, SoftwareFolia, SoftwareSpigot, SoftwareFabric, SoftwareForge, SoftwareNeoForge:
+		return s
+	}
+	return ""
+}
+
+// paperConfig reports whether a server folder has Paper's config/paper-global.yml.
+func paperConfig(ctx context.Context, env *Env, serverID string) bool {
+	_, err := env.Files.Stat(ctx, serverID, "config/paper-global.yml")
+	return err == nil
+}
+
 // jarNameSoftware reads software and version from a jar file name (paper-1.21.4-232.jar).
 func jarNameSoftware(name string) (software, version, build string) {
 	base := path.Base(name)
@@ -560,11 +582,19 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 		setSoftware(SoftwareNanoLimbo, "settings.yml")
 	case has("purpur.yml"):
 		setSoftware(SoftwarePurpur, "purpur.yml")
-	case has("libraries") && d.Software == SoftwareUnknown:
-		if _, err := env.Files.Stat(ctx, serverID, "libraries/net/neoforged"); err == nil {
-			setSoftware(SoftwareNeoForge, "libraries/net/neoforged")
-		} else if _, err := env.Files.Stat(ctx, serverID, "libraries/net/minecraftforge"); err == nil {
-			setSoftware(SoftwareForge, "libraries/net/minecraftforge")
+	}
+	// the launcher the template installed (the Minecraft: Java Edition template's modlauncher variable) is
+	// surer than the files below: Paper keeps NeoForged's remapping tools in libraries/net/neoforged
+	if d.Software == SoftwareUnknown {
+		setSoftware(templateLauncher(def), "template variable modlauncher")
+	}
+	if d.Software == SoftwareUnknown && has("libraries") {
+		// the loader's own folder, not libraries/net/neoforged or libraries/net/minecraftforge alone: Paper puts
+		// NeoForged and Forge tools there too
+		if _, err := env.Files.Stat(ctx, serverID, "libraries/net/neoforged/neoforge"); err == nil {
+			setSoftware(SoftwareNeoForge, "libraries/net/neoforged/neoforge")
+		} else if _, err := env.Files.Stat(ctx, serverID, "libraries/net/minecraftforge/forge"); err == nil {
+			setSoftware(SoftwareForge, "libraries/net/minecraftforge/forge")
 		}
 	}
 	if d.Software == SoftwareUnknown {
@@ -573,6 +603,9 @@ func DetectServer(ctx context.Context, env *Env, serverID string) *Detection {
 			setSoftware(SoftwareFabric, "fabric files")
 		case has("config") && has("version_history.json"):
 			setSoftware(SoftwarePaper, "version_history.json")
+		case has("config") && has("spigot.yml") && paperConfig(ctx, env, serverID):
+			// Paper 1.19+ keeps its settings in config/ and no version_history.json in the root
+			setSoftware(SoftwarePaper, "config/paper-global.yml")
 		case has("spigot.yml"):
 			setSoftware(SoftwareSpigot, "spigot.yml")
 		case has("config.yml") && d.Software == SoftwareUnknown:

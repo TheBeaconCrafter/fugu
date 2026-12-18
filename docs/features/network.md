@@ -157,7 +157,11 @@ Per member, cached (invalidated by file size/mtime and on job completion):
 2. Marker files: `velocity.toml` (Velocity), `config.yml` + `BungeeCord.jar`
    or `waterfall.yml`, `config/paper-global.yml` (Paper), `purpur.yml`,
    `fabric-server-launcher.properties`, `settings.yml` + `NanoLimbo*.jar`,
-   `libraries/net/minecraftforge`, `libraries/net/neoforged`.
+   the template's `modlauncher` variable (Minecraft: Java Edition template),
+   `libraries/net/minecraftforge/forge`, `libraries/net/neoforged/neoforge`
+   (the loader folders: Paper keeps NeoForged's remapping tools in
+   `libraries/net/neoforged`), then `spigot.yml`. These only count when the
+   jar names no software (missing, or unreadable on a slow node).
 3. Version: `version_history.json` (Paper/Purpur `currentVersion`), the first
    64 KB of `logs/latest.log` ("Starting minecraft server version",
    "This server is running Paper version", "Booting up Velocity"), Fabric

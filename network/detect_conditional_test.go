@@ -92,6 +92,56 @@ func TestDetectWithConditionalTemplate(t *testing.T) {
 	}
 }
 
+// TestDetectPaperWhenTheJarCannotBeRead covers a Paper 26 server whose jar could not be downloaded in time (a
+// slow node): Paper keeps NeoForged's remapping tools in libraries/net/neoforged and no version_history.json in
+// its root, which must not read as NeoForge or Spigot.
+func TestDetectPaperWhenTheJarCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	paper26 := func(env *networktest.Env) {
+		env.Files.Put("s", "server.jar", "jar")
+		env.Files.Put("s", "spigot.yml", "x")
+		env.Files.Put("s", "bukkit.yml", "x")
+		env.Files.Put("s", "config/paper-global.yml", "x")
+		env.Files.Put("s", "libraries/net/neoforged/AutoRenamingTool/2.0.3/AutoRenamingTool-2.0.3.jar", "x")
+		env.Files.Put("s", "libraries/net/neoforged/srgutils/1.0.9/srgutils-1.0.9.jar", "x")
+	}
+	cases := []struct {
+		name, modlauncher string
+		setup             func(env *networktest.Env)
+		software          string
+	}{
+		{"the template says paper", "paper", paper26, network.SoftwarePaper},
+		{"paper's config folder without a template hint", "", paper26, network.SoftwarePaper},
+		{"spigot.yml alone is spigot", "", func(env *networktest.Env) {
+			env.Files.Put("s", "server.jar", "jar")
+			env.Files.Put("s", "spigot.yml", "x")
+			env.Files.Put("s", "bukkit.yml", "x")
+		}, network.SoftwareSpigot},
+		{"a real neoforge install", "", func(env *networktest.Env) {
+			env.Files.Put("s", "server.jar", "jar")
+			env.Files.Put("s", "libraries/net/neoforged/neoforge/21.1.77/neoforge-21.1.77-universal.jar", "x")
+		}, network.SoftwareNeoForge},
+		{"a real forge install", "", func(env *networktest.Env) {
+			env.Files.Put("s", "server.jar", "jar")
+			env.Files.Put("s", "libraries/net/minecraftforge/forge/1.20.1-47.4.0/forge-1.20.1-47.4.0-universal.jar", "x")
+		}, network.SoftwareForge},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			env := networktest.NewEnv(t)
+			addServer(env, "s", "S", nodeNA, 25565, "minecraft-java", minecraftJavaTemplate(c.modlauncher))
+			c.setup(env)
+			if env.Files.Fail == nil {
+				env.Files.Fail = map[string]error{}
+			}
+			env.Files.Fail["s:server.jar"] = context.DeadlineExceeded
+			d := network.DetectServer(ctx, env.Env, "s")
+			assert.Equal(t, c.software, d.Software, d.Sources)
+			assert.Equal(t, "1.20.1", d.Version, d.Sources)
+		})
+	}
+}
+
 func TestBeaconLabsConfigWithSurrogateEscapes(t *testing.T) {
 	// real configs contain emoji written as UTF-16 surrogate escapes, which SnakeYAML accepts
 	cfg, err := network.ParseBeaconLabsConfig([]byte("prefix: \"\\uD83D\\uDE00 BeaconLabs\"\nlobby-server: lobby\nlimbo-server: limbo\nredis:\n  proxy-id: na\n"))
