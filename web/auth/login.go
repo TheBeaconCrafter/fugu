@@ -55,6 +55,7 @@ func LoginPost(c *gin.Context) {
 		userSession := sessions.Default(c)
 		userSession.Set("user", result.User.Email)
 		userSession.Set("time", time.Now().Unix())
+		userSession.Set("otpAttempts", 0)
 		userSession.Set("passkeyLogin", sessionDataJson)
 		err = userSession.Save()
 		if response.HandleError(c, err, http.StatusInternalServerError) {
@@ -81,6 +82,7 @@ func OtpPost(c *gin.Context) {
 	userSession := sessions.Default(c)
 	email, _ := userSession.Get("user").(string)
 	timestamp, _ := userSession.Get("time").(int64)
+	attempts, _ := userSession.Get("otpAttempts").(int)
 
 	if email == "" {
 		response.HandleError(c, pufferpanel.ErrInvalidSession, http.StatusBadRequest)
@@ -94,9 +96,20 @@ func OtpPost(c *gin.Context) {
 		return
 	}
 
-	user, err := us.ValidOtp(email, request.Token)
+	// After five wrong codes the current code is burned and the session
+	// ends, so a second-factor code can't be guessed by repetition.
+	lockout := attempts >= 5
+	user, err := us.ValidOtp(email, request.Token, lockout)
 	if err != nil {
 		recordFailedLogin(c, email, "otp")
+	}
+	if errors.Is(err, pufferpanel.ErrInvalidCredentials) {
+		if lockout {
+			userSession.Clear()
+		} else {
+			userSession.Set("otpAttempts", attempts+1)
+		}
+		_ = userSession.Save()
 	}
 	if response.HandleError(c, err, http.StatusBadRequest) {
 		return
