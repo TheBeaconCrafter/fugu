@@ -237,6 +237,13 @@ export function switchOptions(view) {
   return list.filter(o => o && o.software && o.software !== view.software)
 }
 
+// True when the software can't be updated here but can move to another (Spigot to Paper): only the
+// software list is offered then.
+export function switchOnly(view) {
+  const update = (view && view.update) || {}
+  return !update.supported && switchOptions(view).length > 0
+}
+
 // Why the server software can't be updated here, as a software.server.reason key, or ''.
 export function updateReason(update) {
   if (!update) return ''

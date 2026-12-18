@@ -240,9 +240,15 @@ type SoftwareSwitchOption struct {
 // switchFamily is software that runs the same plugins and worlds, so a server can move between them.
 var switchFamily = []string{SoftwarePaper, SoftwarePurpur, SoftwareASP}
 
-// SoftwareSwitchable reports whether a server on software from can switch to software to.
+// SoftwareSwitchable reports whether a server on software from can switch to software to. Spigot servers can
+// move to the family (Paper runs Spigot plugins and worlds) but not back: Spigot is built with BuildTools.
 func SoftwareSwitchable(from, to string) bool {
-	return from != to && containsString(switchFamily, from) && containsString(switchFamily, to)
+	return from != to && containsString(switchFamily, to) && (containsString(switchFamily, from) || from == SoftwareSpigot)
+}
+
+// canSwitch reports whether a server on software can switch to another software here.
+func canSwitch(software string) bool {
+	return containsString(switchFamily, software) || software == SoftwareSpigot
 }
 
 // SoftwareSwitchOptions lists the software a server can switch to with the build each installs for its
@@ -485,7 +491,7 @@ func BuildServerSoftwareView(ctx context.Context, env *Env, serverID string, sea
 		switchDone := make(chan struct{})
 		go func() {
 			defer close(switchDone)
-			if softwareUpdateReason(m.Software) == "" && VersionNumber(m.Version) != "" {
+			if canSwitch(m.Software) && VersionNumber(m.Version) != "" {
 				switchTo = SoftwareSwitchOptions(ctx, env, m.Software, m.Version)
 			}
 		}()
@@ -494,7 +500,8 @@ func BuildServerSoftwareView(ctx context.Context, env *Env, serverID string, sea
 		if v.Build == "" {
 			v.Build = v.Update.InstalledBuild
 		}
-		if v.Update.Supported {
+		if v.Update.Supported || m.Software == SoftwareSpigot {
+			// Spigot itself can't be updated here, but it can move to Paper, Purpur or ASP
 			v.Update.Switch = switchTo
 		}
 	}()
@@ -601,14 +608,16 @@ func SoftwareActionRequest(ctx context.Context, env *Env, serverID string, req S
 		if m == nil {
 			return "", nil, ErrNotFound
 		}
-		if r := softwareUpdateReason(m.Software); r != "" {
+		to := strings.ToLower(strings.TrimSpace(req.Software))
+		switching := to != "" && to != m.Software
+		if r := softwareUpdateReason(m.Software); r != "" && !(switching && canSwitch(m.Software)) {
 			return "", nil, ErrSoftwareUnsupported
 		}
 		target := m.Software
 		var version, build string
-		if to := strings.ToLower(strings.TrimSpace(req.Software)); to != "" && to != m.Software {
+		if switching {
 			if !SoftwareSwitchable(m.Software, to) {
-				return "", nil, Invalid("%s can't be switched to %s here; only Paper, Purpur and ASP can be switched between", SoftwareDisplayName(m.Software), to)
+				return "", nil, Invalid("%s can't be switched to %s here; Paper, Purpur and ASP can be switched between, and Spigot can move to them", SoftwareDisplayName(m.Software), to)
 			}
 			target = to
 			if version, build, err = switchTarget(ctx, env, to, m.Version, req); err != nil {

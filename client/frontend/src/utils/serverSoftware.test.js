@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   softwareStatusRetry,
   bigVersion, canReview, compactNumber, defaultRestart, installRequest, isMods, planItems, samePlan, softwareErrorKey, updateReason, isProxy, jobError, jobProgress, jobState, jobTitle, nextVersion, pluginState,
-  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, shortVersion, sortPlugins, switchOptions,
+  pluginsRequest, removeRequest, reviewJob, showSoftwareTab, softwareLabel, softwareName, softwareRequest, shortVersion, sortPlugins, switchOnly, switchOptions,
   updatablePlugins, updateLabel, versionLabel, withChoices
 } from './serverSoftware'
 
@@ -196,6 +196,16 @@ describe('updateLabel', () => {
     expect(updateLabel({ version: '3.4.0', update: { available: true, latest: { version: '3.4.1' } } })).toBe('3.4.1')
     expect(updateLabel({ version: '26.3', update: { available: false, latest: { version: '26.3', build: '123' } } })).toBe('')
     expect(updateLabel(null)).toBe('')
+  })
+})
+
+describe('switchOnly', () => {
+  it('offers only the software list when the software cannot be updated but can switch', () => {
+    const spigot = { software: 'spigot', update: { supported: false, reason: 'buildtools', switch: [{ software: 'paper', version: '26.3', build: '40' }] } }
+    expect(switchOnly(spigot)).toBe(true)
+    expect(switchOnly({ ...spigot, update: { ...spigot.update, switch: [] } })).toBe(false)
+    expect(switchOnly({ software: 'paper', update: { supported: true, switch: [{ software: 'purpur', version: '26.3' }] } })).toBe(false)
+    expect(switchOnly(null)).toBe(false)
   })
 })
 

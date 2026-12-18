@@ -9,7 +9,8 @@ plugin actions (`docs/features/network.md`) to a single server:
   130), or change to a newer Minecraft version after a plain warning about
   worlds and plugins;
 - switch between Paper, Purpur and AdvancedSlimePaper (ASP), which run the
-  same plugins and worlds, on the server's Minecraft version;
+  same plugins and worlds, on the server's Minecraft version; Spigot servers
+  can move to any of them (not back);
 - see every plugin (mods on Fabric, Forge and NeoForge) with its update status,
   update one or all of them, update a held major release on purpose ("8.0 is a
   big update and may break things. Update anyway"), remove one, or search and
@@ -40,7 +41,7 @@ Software updates come from the download catalogs for Paper, Purpur, ASP
 (InfernalSuite; builds matched by the jar's sha256), Folia, Velocity, Waterfall
 and Fabric. Forge and NeoForge (installer) and Spigot
 (BuildTools) show their plugins or mods but explain why the software itself
-can't be updated here (`update.reason`: `installer`, `buildtools`; also
+can't be updated here (Spigot still offers the switch to Paper, Purpur or ASP) (`update.reason`: `installer`, `buildtools`; also
 `unavailable` and `unknown-version`).
 
 ## Permissions
@@ -92,7 +93,7 @@ listed or reachable here; other jobs answer 404 `ErrNetworkJobNotFound`.
   "version": "1.21.5",          // software: target version, empty = newest of the current line
   "build": "7",                 // software: optional build
   "newMinecraft": true,         // software: allow another Minecraft line (never older)
-  "software": "purpur",         // software: switch to paper, purpur or asp (from one of them), on the
+  "software": "purpur",         // software: switch to paper, purpur or asp (from one of them or spigot), on the
                                 //   installed Minecraft version unless "version" says otherwise
   "plugins": ["luckperms"],     // plugins: ids from the view, or
   "all": true,                  //   every plugin with an update
@@ -131,7 +132,8 @@ listed or reachable here; other jobs answer 404 `ErrNetworkJobNotFound`.
 ```
 
 `update.switch` lists the software the server can switch to (Paper, Purpur
-and ASP, the ones with a build for its Minecraft version). A switch replaces the
+and ASP, the ones with a build for its Minecraft version; also filled for
+Spigot, whose `update.supported` is false). A switch replaces the
 jar like an update and keeps plugins, worlds and settings; when the server's
 install steps download the old software, the plan says that a reinstall brings
 it back.

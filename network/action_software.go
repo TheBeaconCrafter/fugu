@@ -220,6 +220,8 @@ func installsSoftware(def *pufferpanel.Server, software string) bool {
 		return strings.Contains(s, "purpurmc.org")
 	case SoftwareASP:
 		return strings.Contains(s, "infernalsuite")
+	case SoftwareSpigot:
+		return strings.Contains(s, "buildtools") || strings.Contains(s, "spigotmc.org")
 	}
 	return false
 }

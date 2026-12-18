@@ -332,7 +332,7 @@ func TestSoftwareTabSwitchesBetweenPaperPurpurAndASP(t *testing.T) {
 	assert.Contains(t, err.Error(), "Purpur has no build for Minecraft 26.3 yet")
 	_, _, _, err = network.PlanForServer(context.Background(), env.Env, "asp00001", network.ServerSoftwareRequest{Kind: network.SoftwareKindSoftware, Software: "velocity"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "only Paper, Purpur and ASP")
+	assert.Contains(t, err.Error(), "Paper, Purpur and ASP can be switched between")
 	_, _, _, err = network.PlanForServer(context.Background(), env.Env, "asp00001", network.ServerSoftwareRequest{Kind: network.SoftwareKindSoftware, Software: "paper", Version: "1.21.4"})
 	require.Error(t, err, "going back is refused")
 
@@ -341,4 +341,41 @@ func TestSoftwareTabSwitchesBetweenPaperPurpurAndASP(t *testing.T) {
 	assert.False(t, network.SoftwareSwitchable("paper", "paper"))
 	assert.False(t, network.SoftwareSwitchable("paper", "folia"))
 	assert.False(t, network.SoftwareSwitchable("velocity", "waterfall"))
+	assert.True(t, network.SoftwareSwitchable("spigot", "paper"), "Spigot can move to Paper")
+	assert.False(t, network.SoftwareSwitchable("paper", "spigot"), "but nothing moves to Spigot")
+}
+
+func TestSpigotServerCanSwitchToPaper(t *testing.T) {
+	network.InvalidateDetection()
+	env := networktest.NewEnv(t)
+	env.Servers.Add(&models.Server{Identifier: "spig0001", Name: "Lobby", Type: "minecraft-java"},
+		&pufferpanel.Server{Execution: pufferpanel.Execution{Command: "java -jar spigot.jar nogui"}})
+	env.Files.PutBytes("spig0001", "spigot.jar", networktest.PaperJar("spigot", "26.3"))
+	cs := aspCatalog(t, aspOld, aspNew)
+	paperJar := networktest.PaperJar("paper", "26.3")
+	cs.Set("/v3/projects/paper/versions/26.3/builds", []byte(fmt.Sprintf(`[{"id":40,"channel":"STABLE","downloads":{"server:default":{"name":"paper-26.3-40.jar","checksums":{"sha256":"%s"},"size":%d,"url":"BASE/dl/paper-26.3-40.jar"}}}]`,
+		sha256Hex(paperJar), len(paperJar))))
+	cs.Set("/dl/paper-26.3-40.jar", paperJar)
+	catalog := network.NewCatalog(network.CatalogURLs{InfernalSuite: cs.URL, PaperMC: cs.URL, Purpur: cs.URL, Modrinth: cs.URL})
+	network.CatalogFor = func(*network.Env) *network.Catalog { return catalog }
+
+	v, err := network.BuildServerSoftwareView(context.Background(), env.Env, "spig0001", false)
+	require.NoError(t, err)
+	assert.Equal(t, network.SoftwareSpigot, v.Software)
+	assert.False(t, v.Update.Supported, "Spigot itself is not updated here")
+	assert.Equal(t, network.SoftwareUpdateBuildTools, v.Update.Reason)
+	require.NotEmpty(t, v.Update.Switch)
+	assert.Equal(t, "paper", v.Update.Switch[0].Software)
+	assert.Equal(t, "26.3", v.Update.Switch[0].Version)
+
+	req := network.ServerSoftwareRequest{Kind: network.SoftwareKindSoftware, Software: "paper"}
+	plan, _, _, err := network.PlanForServer(context.Background(), env.Env, "spig0001", req)
+	require.NoError(t, err)
+	require.Len(t, plan.Steps, 1)
+	require.False(t, plan.Steps[0].Skip, plan.Steps[0].Notes)
+	assert.Equal(t, "spigot 26.3 → paper 26.3 (build 40)", plan.Steps[0].Changes[0].Summary)
+
+	// updating Spigot in place stays unsupported
+	_, _, _, err = network.PlanForServer(context.Background(), env.Env, "spig0001", network.ServerSoftwareRequest{Kind: network.SoftwareKindSoftware})
+	assert.ErrorIs(t, err, network.ErrSoftwareUnsupported)
 }

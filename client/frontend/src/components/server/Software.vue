@@ -13,7 +13,7 @@ import { formatDateTime, formatRelativeTime } from '@/utils/format'
 import {
   bigVersion, canReview, defaultRestart, installRequest, isJobRunning, isMods, jobError, jobProgress, jobState, jobTitle,
   nextVersion, pluginState, pluginsRequest, removeRequest, reviewJob, softwareErrorKey, softwareName, softwareRequest,
-  shortVersion, sortPlugins, switchOptions, updateLabel, updateReason, versionLabel
+  shortVersion, sortPlugins, switchOnly as isSwitchOnly, switchOptions, updateLabel, updateReason, versionLabel
 } from '@/utils/serverSoftware'
 
 const { t, locale } = useI18n()
@@ -48,6 +48,8 @@ const updateTo = computed(() => updateLabel(view.value))
 const reason = computed(() => updateReason(view.value && view.value.update))
 const newer = computed(() => update.value.newer || [])
 const switches = computed(() => switchOptions(view.value))
+// Spigot can't be updated here but can move to Paper: then only the software list is shown
+const switchOnly = computed(() => isSwitchOnly(view.value))
 const plugins = computed(() => sortPlugins(view.value && view.value.plugins))
 const jobs = computed(() => (view.value && view.value.jobs) || [])
 const running = computed(() => isJobRunning(job.value))
@@ -314,18 +316,18 @@ onUnmounted(() => {
 
             <p v-if="reason" class="software-server-reason text-muted" v-text="t('software.server.reason.' + reason, { name, message: update.error })" />
 
-            <div v-if="canEdit && update.supported" class="software-version">
+            <div v-if="canEdit && (update.supported || switchOnly)" class="software-version">
               <button type="button" class="software-version-toggle" :aria-expanded="versionOpen" @click="toggleVersions()">
-                <span v-text="switches.length ? t('software.server.ChangeSoftwareOrVersion') : t('software.server.ChangeVersion')" />
+                <span v-text="switchOnly ? t('software.server.ChangeSoftware') : switches.length ? t('software.server.ChangeSoftwareOrVersion') : t('software.server.ChangeVersion')" />
                 <icon :name="versionOpen ? 'collapse' : 'expand'" />
               </button>
               <segmented
-                v-if="versionOpen && switches.length"
+                v-if="versionOpen && switches.length && !switchOnly"
                 v-model="targetTab"
                 class="software-target-tabs"
                 :options="[{ value: 'version', label: t('software.server.TabVersion') }, { value: 'software', label: t('software.server.TabSoftware') }]"
               />
-              <ul v-if="versionOpen && targetTab === 'software' && switches.length" class="software-targets">
+              <ul v-if="versionOpen && (targetTab === 'software' || switchOnly) && switches.length" class="software-targets">
                 <li v-for="o in switches" :key="o.software" class="software-target">
                   <software-icon :software="o.software" :size="18" />
                   <div class="software-target-text">
