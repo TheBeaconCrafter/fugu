@@ -108,6 +108,9 @@ func RegisterServerRoutes(e *gin.RouterGroup) {
 		// Fugu additions, advertised through the "fugu-backups" feature
 		l.GET("/:serverId/backup/status", middleware.ResolveServerNode, getBackupStatus)
 		l.PUT("/:serverId/backup/upload", middleware.ResolveServerNode, uploadBackup)
+		// Fugu additions, advertised through the "fugu-move" feature
+		l.GET("/:serverId/scheduler", middleware.ResolveServerNode, getScheduler)
+		l.PUT("/:serverId/scheduler", middleware.ResolveServerNode, putScheduler)
 
 		l.HEAD("/:serverId/query", middleware.ResolveServerNode, canQueryServer)
 		l.GET("/:serverId/query", middleware.ResolveServerNode, queryServer)
@@ -447,7 +450,8 @@ func getServerTask(c *gin.Context) {
 
 	var result *pufferpanel.ServerTask
 
-	for _, v := range server.Scheduler.Tasks {
+	// Fugu: return the requested task (upstream returned whichever task the map yielded last)
+	if v, ok := server.Scheduler.Tasks[c.Param("taskId")]; ok {
 		result = &pufferpanel.ServerTask{
 			Task: v,
 			//IsRunning: server.Scheduler.IsTaskRunning(k),

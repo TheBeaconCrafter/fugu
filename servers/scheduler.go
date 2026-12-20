@@ -207,3 +207,58 @@ func _executeTask(serverId string, id string) {
 func (s *Scheduler) GetExecutor() gocron.Scheduler {
 	return s.scheduler
 }
+
+// SchedulerState is a server's scheduled tasks and scheduler settings (Fugu: moved along with a server, see
+// docs/features/server-move.md). It is the content of the <id>.cron file.
+type SchedulerState struct {
+	Tasks           map[string]pufferpanel.Task `json:"tasks"`
+	Timezone        string                      `json:"timezone,omitempty"`
+	ConcurrentLimit uint                        `json:"concurrentLimit"`
+	LimitMode       string                      `json:"limitMode"`
+} //@name FuguSchedulerState
+
+// Export returns a copy of the tasks and settings.
+func (s *Scheduler) Export() SchedulerState {
+	tasks := make(map[string]pufferpanel.Task, len(s.Tasks))
+	for k, v := range s.Tasks {
+		tasks[k] = v
+	}
+	return SchedulerState{Tasks: tasks, Timezone: s.Timezone, ConcurrentLimit: s.ConcurrentLimit, LimitMode: s.LimitMode}
+}
+
+// Replace swaps every task and setting for st and saves them. The new schedule is built (and so validated)
+// before the running one is stopped, so an invalid state leaves the scheduler as it was.
+func (s *Scheduler) Replace(st SchedulerState) error {
+	next := &Scheduler{
+		serverId:        s.serverId,
+		Tasks:           make(map[string]pufferpanel.Task, len(st.Tasks)),
+		Timezone:        st.Timezone,
+		ConcurrentLimit: st.ConcurrentLimit,
+		LimitMode:       st.LimitMode,
+	}
+	if next.Timezone == "" {
+		next.Timezone = "Local"
+	}
+	for k, v := range st.Tasks {
+		next.Tasks[k] = v
+	}
+	if err := next.Init(); err != nil {
+		if next.scheduler != nil {
+			_ = next.scheduler.Shutdown()
+		}
+		return err
+	}
+	started := s.scheduler != nil
+	if s.scheduler != nil {
+		_ = s.scheduler.Shutdown()
+	}
+	s.scheduler = next.scheduler
+	s.Tasks = next.Tasks
+	s.Timezone = next.Timezone
+	s.ConcurrentLimit = next.ConcurrentLimit
+	s.LimitMode = next.LimitMode
+	if started {
+		s.scheduler.Start()
+	}
+	return s.Save()
+}
