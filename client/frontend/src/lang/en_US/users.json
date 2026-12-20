@@ -677,7 +677,10 @@
       "user_session_revoke": "Session ended",
       "user_sessions_revoke": "Signed out everywhere",
       "user_status_change": "Status changed",
-      "user_update": "User updated"
+      "user_update": "User updated",
+      "server_move": "Server moved to another node",
+      "server_move_rollback": "Server moved back",
+      "server_move_cleanup": "Old copy of a moved server removed"
     },
     "targetType": {
       "user": "User",

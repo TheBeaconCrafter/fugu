@@ -216,5 +216,53 @@
   "TemporaryPaused": "Temporary · teardown paused",
   "TemporaryDeletedIn": "Will be deleted {when}",
   "TemporaryDeletedWhenEmpty": "Will be deleted when empty for {time}",
-  "TemporaryDeletePaused": "Deletion is paused"
+  "TemporaryDeletePaused": "Deletion is paused",
+  "move": {
+    "Title": "Move to another node",
+    "Description": "Copies the server with its files, tasks and backups to another node and switches the panel to the copy. The copy on this node stays, stopped, so the move can be rolled back.",
+    "TargetNode": "Node",
+    "StartAfter": "Start on the new node",
+    "start": {
+      "auto": "If it was running",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "Check": "Check",
+    "Move": "Move",
+    "NoOtherNode": "There is no other node to move to.",
+    "Ready": "Ready to move to {node}",
+    "NotReady": "The server cannot be moved now",
+    "Copies": "{n} backup(s) are copied along.",
+    "KeepsOld": "The copy on {node} stays, stopped and with its tasks off, until you remove it.",
+    "Confirm": "Move {name} to {node}? The server is stopped during the copy and players are disconnected.",
+    "Started": "Move started",
+    "Moving": "Moving from {from} to {to}",
+    "RollingBack": "Moving back from {from} to {to}",
+    "OfSize": "of {size}",
+    "BackupsCopied": "{n}/{total} backups copied",
+    "History": "Moves",
+    "MoveLine": "#{id} {from} → {to}",
+    "RollbackLine": "#{id} rollback {from} → {to}",
+    "status": {
+      "running": "Running",
+      "success": "Done",
+      "failed": "Failed"
+    },
+    "state": {
+      "parked": "old copy kept on {node}",
+      "stale": "old copy on {node} is parked when the node is back",
+      "restored": "moved back to {node}",
+      "replaced": "old copy on {node} replaced by a later move",
+      "removed": "old copy on {node} removed"
+    },
+    "Log": "Log",
+    "Rollback": "Move back",
+    "ForceRollback": "Move back anyway",
+    "ConfirmRollback": "Switch the server back from {from} to the copy kept on {to}? Changes made on {from} since the move are not carried back.",
+    "ConfirmForce": "{from} does not answer. Switch the server back to the copy on {to} anyway? The copy on {from} is stopped and parked once the node is back.",
+    "RollbackStarted": "Moving back",
+    "Cleanup": "Remove the old copy",
+    "ConfirmCleanup": "Delete the old copy on {node} with the move's archive and the backups copied from there? The move cannot be rolled back afterwards.",
+    "CleanedUp": "Old copy removed"
+  }
 }

@@ -103,5 +103,13 @@
   "ErrBeaconLabsDaemon": "Could not reach the proxy server",
   "ErrServerSoftwareUnsupported": "This server's software can't be managed here",
   "ErrServerSoftwareBusy": "Another change is still running on this server",
-  "ErrServerSoftwareBackupDenied": "You are not allowed to take a backup of this server"
+  "ErrServerSoftwareBackupDenied": "You are not allowed to take a backup of this server",
+  "ErrServerMoving": "The server is being moved to another node, try again when the move finished",
+  "ErrMoveRunning": "A move of this server is already running",
+  "ErrMoveSameNode": "The server is already on that node",
+  "ErrMoveNotPossible": "The server cannot be moved: {reason}",
+  "ErrMoveNodeUnsupported": "{node} cannot take part in a move; update it to a Fugu version with server moves",
+  "ErrMoveNodeUnreachable": "{node} does not answer",
+  "ErrMoveNotReversible": "The move cannot be rolled back: {reason}",
+  "ErrMoveCleanupRefused": "The old copy cannot be removed: {reason}"
 }

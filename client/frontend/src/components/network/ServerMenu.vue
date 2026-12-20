@@ -1,7 +1,8 @@
 <script setup>
 // overflow menu for one network server (proxy card, inventory row): the
 // detail sheet, the server page, adding it to proxies, another like it and
-// leaving it out of the network screen
+// leaving it out of the network screen; panel admins can also move it to
+// another node
 import { computed, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import ContextMenu from '@/components/ui/ContextMenu.vue'
@@ -22,6 +23,7 @@ const actions = computed(() => [
   ...(canSpinAgain(props.server, has)
     ? [{ label: l('createAnother'), icon: 'duplicate', action: () => router.push(spinAgainRoute(props.server)) }]
     : []),
+  ...(edit && has('admin') ? [{ label: l('moveAction'), icon: 'node', action: () => emit('open', props.server, 'move') }] : []),
   ...(edit ? [{ label: l('excludeAction'), icon: 'eye-off', class: 'danger', action: () => exclude(props.server) }] : [])
 ])
 </script>

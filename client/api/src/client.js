@@ -15,6 +15,7 @@ import { BackupApi } from './backups'
 import { StatusApi } from './status'
 import { NetworkApi } from './network'
 import { ResticApi } from './restic'
+import { MoveApi } from './moves'
 
 export class ApiClient {
   _axios = null
@@ -33,6 +34,7 @@ export class ApiClient {
   status = null
   network = null
   restic = null
+  move = null
 
   constructor(
     host,
@@ -58,6 +60,7 @@ export class ApiClient {
     this.status = new StatusApi(this)
     this.network = new NetworkApi(this)
     this.restic = new ResticApi(this)
+    this.move = new MoveApi(this)
   }
 
   _handleError(e) {

@@ -570,5 +570,14 @@
   "restartProxiesLabel": "Restart proxies that need it",
   "settings": "Settings",
   "groupsHint": "Comma separated",
-  "proxy-register": "Add to proxy"
+  "proxy-register": "Add to proxy",
+  "move": "Move to another node",
+  "moveAction": "Move to another node…",
+  "moveTitle": "Move to another node",
+  "moveHint": "Copies the server with files, tasks and backups, switches the panel to the copy and points the proxies at its new address. The old copy stays stopped for moving back (roll the job back).",
+  "moveNode": "Node",
+  "moveStart": "Start on the new node",
+  "moveStartAuto": "If it was running",
+  "moveKeepAddresses": "Leave the proxies' server lists alone",
+  "moveNoNode": "There is no other node."
 }

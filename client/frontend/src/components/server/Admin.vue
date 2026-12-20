@@ -9,6 +9,7 @@ import Loader from '../ui/Loader.vue'
 import Overlay from '@/components/ui/Overlay.vue'
 import Tab from '@/components/ui/Tab.vue'
 import Tabs from '@/components/ui/Tabs.vue'
+import Move from './Move.vue'
 
 import Variables from '@/components/template/Variables.vue'
 import Install from '@/components/template/Install.vue'
@@ -17,6 +18,7 @@ import RunConfig from '@/components/template/RunConfig.vue'
 import ServerEnvironment from '@/components/template/ServerEnvironment.vue'
 
 const { t } = useI18n()
+const api = inject('api')
 const toast = inject('toast')
 const events = inject('events')
 const router = useRouter()
@@ -30,6 +32,8 @@ const edit = ref("")
 const editorOpen = ref(false)
 const serverJson = ref(null)
 const deleting = ref(false)
+// Fugu: moving to another node is for panel admins only (docs/features/server-move.md)
+const canMove = api.auth.hasScope('admin')
 
 function editDefinition() {
   edit.value = JSON.stringify(def.value, undefined, 4)
@@ -91,6 +95,7 @@ onMounted(async () => {
         <btn v-hotkey="'a e'" class="header-action" @click="editDefinition()"><icon name="edit" />{{ t('servers.EditDefinition') }}</btn>
       </div>
     </section>
+    <move v-if="canMove" :server="server" />
     <section v-if="server.hasScope('server.delete')" class="card admin-row danger-zone">
       <div class="card-header">
         <div class="card-heading">

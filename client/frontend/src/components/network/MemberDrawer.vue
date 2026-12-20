@@ -11,14 +11,16 @@ import Icon from '@/components/ui/Icon.vue'
 import { split, diff } from '@/utils/network'
 import { shortVersion } from '@/utils/serverSoftware'
 import { isProxyMember, missingProxies, needsRestart, proxyKey, proxyRegisterRequest, validProxyName } from '@/utils/networkProxyAdd'
+import { moveTargets, networkMoveRequest } from '@/utils/serverMove'
 
 const props = defineProps({
   member: { type: Object, required: true },
-  // 'proxy' opens the sheet with the add-to-proxy form shown
+  // 'proxy' opens the sheet with the add-to-proxy form shown, 'move' with the
+  // move form
   focus: { type: String, default: '' }
 })
 const emit = defineEmits(['close'])
-const { overview, net, exclude, run, l, edit, preview, plan } = inject('network')
+const { overview, net, exclude, run, l, edit, preview, plan, has, api } = inject('network')
 const { t } = useI18n()
 const id = props.member.serverId
 
@@ -73,6 +75,26 @@ function reviewAdd() {
   plan('proxy-register', addRequest.value)
 }
 
+// --- move to another node (panel admins only, docs/features/server-move.md)
+const canMove = edit && has('admin')
+const moving = ref(false)
+const nodes = ref([])
+const moveForm = ref({ nodeId: '', start: 'auto', keepAddresses: false, restart: 'none' })
+const targets = computed(() => moveTargets(nodes.value, props.member.nodeId))
+const moveRequest = computed(() => networkMoveRequest(props.member, moveForm.value))
+function startMove() {
+  moving.value = true
+  if (!nodes.value.length)
+    run(async () => {
+      nodes.value = (await api.node.list()) || []
+    })
+}
+function reviewMove() {
+  if (!moveRequest.value) return
+  emit('close')
+  plan('move', moveRequest.value)
+}
+
 // --- settings
 const initial = { role: props.member.role || '', proxyName: props.member.proxyName || '', groups: props.member.groups || [], notes: props.member.notes || '' }
 const form = ref({ ...initial, groups: [...initial.groups] })
@@ -110,6 +132,7 @@ function save() {
 onMounted(() => {
   dialog.value.showModal()
   if (props.focus === 'proxy' && edit && missing.value.length) startAdd()
+  if (props.focus === 'move' && canMove) startMove()
   run(async () => {
     detail.value = await net.getMember(id)
   })
@@ -179,6 +202,50 @@ watch(adding, (v) => v && nextTick(() => dialog.value?.querySelector('.nw-member
           <div class="nw-member-actions">
             <Btn @click="adding = false">{{ l('cancel') }}</Btn>
             <Btn color="primary" :disabled="!addRequest" @click="reviewAdd">{{ l('review') }}</Btn>
+          </div>
+        </form>
+      </section>
+
+      <section v-if="canMove" class="nw-member-section" :aria-label="l('moveTitle')">
+        <div class="nw-member-head">
+          <h3>{{ l('node') }}</h3>
+          <span class="nw-meta nw-ellipsis">{{ member.nodeName }}</span>
+          <span class="nw-spacer" />
+          <Btn v-if="!moving" variant="text" @click="startMove"><Icon name="node" />{{ l('moveAction') }}</Btn>
+        </div>
+        <form v-if="moving" class="nw-member-add nw-member-move" @submit.prevent="reviewMove">
+          <p class="nw-meta">{{ l('moveHint') }}</p>
+          <label class="nw-field">
+            <span>{{ l('moveNode') }}</span>
+            <select v-model="moveForm.nodeId">
+              <option value="" disabled>—</option>
+              <option v-for="n in targets" :key="n.id" :value="n.id">{{ n.name }}</option>
+            </select>
+            <small v-if="nodes.length && !targets.length">{{ l('moveNoNode') }}</small>
+          </label>
+          <label class="nw-field">
+            <span>{{ l('moveStart') }}</span>
+            <select v-model="moveForm.start">
+              <option value="auto">{{ l('moveStartAuto') }}</option>
+              <option value="yes">{{ t('common.Yes') }}</option>
+              <option value="no">{{ t('common.No') }}</option>
+            </select>
+          </label>
+          <label class="nw-check-row">
+            <input v-model="moveForm.keepAddresses" type="checkbox" />
+            <span>{{ l('moveKeepAddresses') }}</span>
+          </label>
+          <label v-if="!moveForm.keepAddresses" class="nw-field">
+            <span>{{ l('restartProxiesLabel') }}</span>
+            <select v-model="moveForm.restart">
+              <option value="none">{{ l('none') }}</option>
+              <option value="when-empty">{{ l('when-empty') }}</option>
+              <option value="restart">{{ l('restart') }}</option>
+            </select>
+          </label>
+          <div class="nw-member-actions">
+            <Btn @click="moving = false">{{ l('cancel') }}</Btn>
+            <Btn color="primary" :disabled="!moveRequest" @click="reviewMove">{{ l('review') }}</Btn>
           </div>
         </form>
       </section>
