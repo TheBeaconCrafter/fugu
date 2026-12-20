@@ -181,10 +181,7 @@ onUnmounted(() => clearTimeout(timer))
 
     <form v-else class="move-form" @submit.prevent="runCheck">
       <dropdown v-model="nodeId" :options="targets" label-prop="label" :label="t('servers.move.TargetNode')" :disabled="!targets.length" />
-      <div class="move-start">
-        <span class="move-label" v-text="t('servers.move.StartAfter')" />
-        <segmented v-model="start" :options="startOptions" />
-      </div>
+      <segmented v-model="start" class="move-start" :options="startOptions" :label="t('servers.move.StartAfter')" />
       <div class="move-buttons">
         <btn :disabled="nodeId === '' || checking" @click="runCheck"><icon :name="checking ? 'loading' : 'check'" :spin="checking" />{{ t('servers.move.Check') }}</btn>
         <btn color="primary" :disabled="!canMove" @click="confirmMove"><icon name="node" />{{ t('servers.move.Move') }}</btn>
@@ -247,16 +244,16 @@ onUnmounted(() => clearTimeout(timer))
     > :first-child {
       flex: 1 1 14rem;
       min-width: 0;
+      margin: 0;
+    }
+    > p {
+      flex-basis: 100%;
+      margin: 0;
     }
   }
+  // the field's own bottom margin would lift it above the select and buttons
   .move-start {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  .move-label {
-    font-size: var(--text-sm);
-    color: var(--fg-subtle);
+    margin: 0;
   }
   .move-buttons {
     display: flex;
