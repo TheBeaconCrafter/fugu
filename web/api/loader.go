@@ -35,6 +35,7 @@ func RegisterRoutes(rg *gin.RouterGroup) {
 	registerStatus(rg.Group("/status"))   // Fugu
 	registerNetwork(rg.Group("/network")) // Fugu
 	registerRestic(rg.Group("/restic"))   // Fugu
+	registerMoves(rg.Group("/moves"))     // Fugu
 
 	rg.GET("/config", panelConfig)
 }

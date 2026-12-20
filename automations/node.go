@@ -47,6 +47,10 @@ func (c *NodeController) call(ctx context.Context, t *Target, method, suffix str
 	if t.Server == nil {
 		return nil, fmt.Errorf("server %s has no panel record", t.ID)
 	}
+	// Fugu: a server being moved to another node must not change meanwhile (docs/features/server-move.md)
+	if method != http.MethodGet && services.MovingBlocks(ctx, t.ID) {
+		return nil, pufferpanel.ErrServerMoving
+	}
 	ns := &services.Node{DB: c.DB}
 	var reader io.ReadCloser
 	if body != nil {

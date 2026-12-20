@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3/models"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 )
 
 // Ticker tears temporary servers down: every minute (while the network screen is enabled) it starts a teardown
@@ -121,6 +122,13 @@ func (t *Ticker) Tick(ctx context.Context) (uint, error) {
 	for _, m := range rows {
 		seen[m.ServerID] = true
 		if busy[m.ServerID] {
+			continue
+		}
+		// a server being moved is checked again once it runs on its new node
+		if services.IsServerMoving(m.ServerID) {
+			t.mu.Lock()
+			delete(t.emptySince, m.ServerID)
+			t.mu.Unlock()
 			continue
 		}
 		if m.TemporaryUntil != nil && !now.Before(*m.TemporaryUntil) {

@@ -161,6 +161,13 @@ func handleTokenRequest(c *gin.Context) {
 				return
 			}
 
+			//Fugu: no file changes while the server is moved to another node (docs/features/server-move.md)
+			if services.IsServerMoving(server.Identifier) {
+				recordSftpLogin(c, user, server, node, false, "server is being moved")
+				c.JSON(http.StatusBadRequest, &oauth2.ErrorResponse{Error: "invalid_request", ErrorDescription: "no access"})
+				return
+			}
+
 			//validate their credentials
 			var token string
 			result, err := us.ValidatePasswordLogin(user.Email, request.Password)

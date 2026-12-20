@@ -9,6 +9,7 @@ import (
 
 	"github.com/pufferpanel/pufferpanel/v3"
 	"github.com/pufferpanel/pufferpanel/v3/models"
+	"github.com/pufferpanel/pufferpanel/v3/services"
 )
 
 // Teardown: unregister servers from every proxy (runtime command, velocity.toml entry, try list, forced hosts,
@@ -197,6 +198,15 @@ func runTeardownStep(ctx context.Context, env *Env, run *StepRun, s teardownStep
 		return nil, err
 	}
 	defer done()
+	// checked after the teardown mark: a move starting now sees the mark (servermove.Busy)
+	if services.IsServerMoving(s.ServerID) {
+		if s.Auto != "" {
+			skip := &SkipStep{Reason: "not torn down: the server is being moved to another node; the next check tears it down"}
+			run.Logf("%s", skip.Reason)
+			return nil, skip
+		}
+		return nil, pufferpanel.ErrServerMoving
+	}
 	for _, p := range s.Proxies {
 		run.Logf("unregistering from %s", p.Name)
 		if err := unregisterFromProxy(ctx, env, run, p.ProxyID, p.Software, s.ProxyName, p.Runtime); err != nil {

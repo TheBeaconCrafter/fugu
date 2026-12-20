@@ -52,6 +52,7 @@ var fuguObjects = []interface{}{
 	&models.ServerAccessExpiry{},
 	&models.ServerUserLimit{},
 	&models.BackupOwner{},
+	&models.ServerMove{},
 }
 
 // networkTables are the tables of the network screen and restic backups, in creation order.
@@ -781,7 +782,24 @@ var migrations = [][]*gormigrate.Migration{
 				return db.Migrator().DropTable(&models.ServerUserLimit{}, &models.BackupOwner{})
 			},
 		},
+		{
+			// Fugu 0.3.x: moving servers between nodes (docs/features/server-move.md)
+			ID:      "fugu-moves-20261220-table",
+			Migrate: createServerMoves,
+			Rollback: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.ServerMove{})
+			},
+		},
 	},
+}
+
+// createServerMoves creates the history of server moves.
+func createServerMoves(db *gorm.DB) error {
+	m := db.Migrator()
+	if m.HasTable(&models.ServerMove{}) {
+		return nil
+	}
+	return m.CreateTable(&models.ServerMove{})
 }
 
 // createBackupLimits creates the tables of per-user backup limits and backup owners.

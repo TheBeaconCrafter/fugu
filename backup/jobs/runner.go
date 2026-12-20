@@ -235,6 +235,17 @@ func (r *Runner) release(key string) {
 	delete(r.active, key)
 }
 
+// LockServer keeps backups and restores of a server from starting while the server is moved to another node
+// (docs/features/server-move.md). ok is false while one of them runs; release ends the lock.
+func (r *Runner) LockServer(serverId string) (release func(), ok bool) {
+	key := serverKey(serverId)
+	if !r.acquire(key) {
+		return func() {}, false
+	}
+	var once sync.Once
+	return func() { once.Do(func() { r.release(key) }) }, true
+}
+
 // IsActive reports whether a job holds the given key ("server:<id>" or "panel").
 func (r *Runner) IsActive(key string) bool {
 	r.mu.Lock()

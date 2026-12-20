@@ -35,6 +35,8 @@ var NetworkRunner = func(db *gorm.DB) *network.Runner {
 var networkActionScopes = map[string][]*scopes.Scope{
 	"spinup":   {scopes.ScopeNetworkServersCreate, scopes.ScopeServerCreate},
 	"teardown": {scopes.ScopeNetworkServersCreate, scopes.ScopeServerDelete},
+	// Fugu: moving a server to another node is for panel admins only (docs/features/server-move.md)
+	"move": {scopes.ScopeAdmin},
 }
 
 func registerNetwork(g *gin.RouterGroup) {

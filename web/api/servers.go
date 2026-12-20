@@ -25,6 +25,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	"github.com/pufferpanel/pufferpanel/v3/response"
 	"github.com/pufferpanel/pufferpanel/v3/scopes"
+	"github.com/pufferpanel/pufferpanel/v3/servermove"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 	"github.com/spf13/cast"
@@ -632,6 +633,10 @@ func deleteServer(c *gin.Context) {
 	}
 
 	removeServerImages(server.Identifier)
+	// Fugu: copies earlier moves left on other nodes go with the server (docs/features/server-move.md)
+	if r := servermove.Started(); r != nil {
+		r.ForgetServer(server.Identifier)
+	}
 
 	es := services.GetEmailService()
 	for _, u := range users {

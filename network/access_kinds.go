@@ -66,6 +66,8 @@ func init() {
 		kindGroups:     typedKind(runGroupsStep, undoGroupsStep),
 		kindTeardown:   typedKind[teardownStep, struct{}](runTeardownStep, nil),
 		kindPower:      typedKind[powerStep, struct{}](runPowerStep, nil),
+		kindMove:       typedKind(runMoveStep, undoMoveStep),
+		kindReaddress:  typedKind(runReaddressStep, undoReaddressStep),
 	}
 }
 

@@ -161,7 +161,22 @@ func ResolveServerPanel(c *gin.Context) {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
+	// Fugu: while a server is moved to another node (docs/features/server-move.md) nothing may change it;
+	// reading (files, console, status) still works
+	if blockedByMove(c.Request.Method, serverId) {
+		response.HandleError(c, pufferpanel.ErrServerMoving, http.StatusConflict)
+		return
+	}
 	c.Set("server", server)
+}
+
+// blockedByMove reports whether a request with this method must wait until the server's move finished.
+func blockedByMove(method, serverId string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	return services.IsServerMoving(serverId)
 }
 
 func ResolveServerNode(c *gin.Context) {

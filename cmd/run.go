@@ -28,6 +28,7 @@ import (
 	"github.com/pufferpanel/pufferpanel/v3/models"
 	"github.com/pufferpanel/pufferpanel/v3/network"
 	resticpanel "github.com/pufferpanel/pufferpanel/v3/restic/panel"
+	"github.com/pufferpanel/pufferpanel/v3/servermove"
 	"github.com/pufferpanel/pufferpanel/v3/servers"
 	"github.com/pufferpanel/pufferpanel/v3/services"
 	"github.com/pufferpanel/pufferpanel/v3/sftp"
@@ -190,6 +191,7 @@ func internalRun() (terminate chan bool, success bool) {
 
 	if config.PanelEnabled.Value() {
 		startAutomations()
+		startMoves()
 	}
 
 	success = true
@@ -223,6 +225,9 @@ func closePanel() {
 			logging.Error.Printf("error stopping server: %s", err.Error())
 		}
 	}
+
+	logging.Debug.Printf("stopping server moves")
+	servermove.StopDefault()
 
 	logging.Debug.Printf("stopping backup jobs")
 	jobs.StopDefault()
@@ -299,6 +304,21 @@ func accessExpired(e services.ExpiredAccess) {
 	}, true)
 	if err != nil {
 		logging.Error.Printf("Error sending email: %s", err)
+	}
+}
+
+// startMoves starts the runner that moves servers between nodes (docs/features/server-move.md). It runs after the
+// web server and the local daemon are up: moves a previous process left running are undone through them.
+func startMoves() {
+	db, err := database.GetConnection()
+	if err != nil {
+		logging.Error.Printf("server moves: error connecting to database: %s", err.Error())
+		return
+	}
+	r := servermove.New(db)
+	servermove.SetDefault(r)
+	if err = r.Start(); err != nil {
+		logging.Error.Printf("server moves: error starting: %s", err.Error())
 	}
 }
 

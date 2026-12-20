@@ -77,6 +77,10 @@ func callServer(ctx context.Context, db *gorm.DB, serverID, method, suffix strin
 	if err != nil {
 		return nil, err
 	}
+	// Fugu: a server being moved to another node must not change meanwhile (docs/features/server-move.md)
+	if method != http.MethodGet && method != http.MethodHead && services.MovingBlocks(ctx, server.Identifier) {
+		return nil, pufferpanel.ErrServerMoving
+	}
 	headers := http.Header{}
 	if contentType != "" {
 		headers.Set("Content-Type", contentType)
@@ -538,6 +542,9 @@ func (s *NodeServers) Delete(ctx context.Context, serverID string) error {
 	if err != nil {
 		return err
 	}
+	if services.IsServerMoving(serverID) {
+		return pufferpanel.ErrServerMoving
+	}
 	ns := &services.Node{DB: s.DB}
 	res, err := ns.CallNodeStream(ctx, streamClient, &server.Node, http.MethodDelete, "/daemon/server/"+url.PathEscape(serverID), nil, -1, nil)
 	if err != nil {
@@ -552,8 +559,18 @@ func (s *NodeServers) Delete(ctx context.Context, serverID string) error {
 		}
 	}
 	utils.CloseResponse(res)
-	return s.DB.Transaction(func(tx *gorm.DB) error { return (&services.Server{DB: tx}).Delete(serverID) })
+	if err = s.DB.Transaction(func(tx *gorm.DB) error { return (&services.Server{DB: tx}).Delete(serverID) }); err != nil {
+		return err
+	}
+	if OnServerDeleted != nil {
+		OnServerDeleted(serverID)
+	}
+	return nil
 }
+
+// OnServerDeleted runs after the network deleted a server (teardown): the copies earlier moves left on other
+// nodes go with it (set by web/api, docs/features/server-move.md).
+var OnServerDeleted func(serverID string)
 
 var (
 	_ Files   = (*NodeFiles)(nil)

@@ -283,3 +283,24 @@ var ErrBackupNotAvailable = CreateError("backup archive is not available", "ErrB
 var ErrBackupFeatureUnsupported = func(feature string) *Error {
 	return CreateError("the node does not support ${feature}", "ErrBackupFeatureUnsupported").Metadata(map[string]interface{}{"feature": feature})
 }
+
+// Fugu: moving servers between nodes (docs/features/server-move.md)
+
+var ErrServerMoving = CreateError("the server is being moved to another node", "ErrServerMoving")
+var ErrMoveRunning = CreateError("a move of this server is already running", "ErrMoveRunning")
+var ErrMoveSameNode = CreateError("the server is already on that node", "ErrMoveSameNode")
+var ErrMoveNotPossible = func(reason string) *Error {
+	return CreateError("the server cannot be moved: ${reason}", "ErrMoveNotPossible").Metadata(map[string]interface{}{"reason": reason})
+}
+var ErrMoveNodeUnsupported = func(node string) *Error {
+	return CreateError("${node} cannot take part in a move; update it to a Fugu version with server moves", "ErrMoveNodeUnsupported").Metadata(map[string]interface{}{"node": node})
+}
+var ErrMoveNodeUnreachable = func(node string) *Error {
+	return CreateError("${node} cannot be reached", "ErrMoveNodeUnreachable").Metadata(map[string]interface{}{"node": node})
+}
+var ErrMoveNotReversible = func(reason string) *Error {
+	return CreateError("this move cannot be undone: ${reason}", "ErrMoveNotReversible").Metadata(map[string]interface{}{"reason": reason})
+}
+var ErrMoveCleanupRefused = func(reason string) *Error {
+	return CreateError("the old copy cannot be removed: ${reason}", "ErrMoveCleanupRefused").Metadata(map[string]interface{}{"reason": reason})
+}
