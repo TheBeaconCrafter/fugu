@@ -22,7 +22,7 @@ func withBackupKey(t *testing.T, key string) {
 
 func TestBackupSecretRoundTrip(t *testing.T) {
 	withBackupKey(t, strings.Repeat("0f", 32))
-	tests := []string{"", "pw", "ünïcode ✓", strings.Repeat("x", 4096)}
+	tests := []string{"", "short-password", "ünïcode ✓", strings.Repeat("x", 4096)}
 	for _, plain := range tests {
 		enc, err := EncryptBackupSecret(plain)
 		if err != nil {
@@ -116,27 +116,27 @@ func TestBackupTargetApply(t *testing.T) {
 			req: models.BackupTargetRequest{Type: "local"}, wantErr: "type",
 		},
 		{
-			name: "changing webdav host without password rejected",
-			start: models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
-			req: models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://attacker.example/dav","username":"u","basePath":"fugu"}`)},
+			name:    "changing webdav host without password rejected",
+			start:   models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
+			req:     models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://attacker.example/dav","username":"u","basePath":"fugu"}`)},
 			wantErr: "password",
 		},
 		{
-			name: "downgrading webdav scheme without password rejected",
-			start: models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
-			req: models.BackupTargetRequest{Config: json.RawMessage(`{"url":"http://dav.example.com/remote.php/dav","username":"u","basePath":"fugu"}`)},
+			name:    "downgrading webdav scheme without password rejected",
+			start:   models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
+			req:     models.BackupTargetRequest{Config: json.RawMessage(`{"url":"http://dav.example.com/remote.php/dav","username":"u","basePath":"fugu"}`)},
 			wantErr: "password",
 		},
 		{
-			name: "enabling insecureSkipVerify without password rejected",
-			start: models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
-			req: models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://dav.example.com/remote.php/dav","username":"u","basePath":"fugu","insecureSkipVerify":true}`)},
+			name:    "enabling insecureSkipVerify without password rejected",
+			start:   models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
+			req:     models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://dav.example.com/remote.php/dav","username":"u","basePath":"fugu","insecureSkipVerify":true}`)},
 			wantErr: "password",
 		},
 		{
-			name: "changing webdav basePath on same host keeps password",
+			name:  "changing webdav basePath on same host keeps password",
 			start: models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
-			req: models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://dav.example.com/remote.php/dav","username":"u","basePath":"other"}`)},
+			req:   models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://dav.example.com/remote.php/dav","username":"u","basePath":"other"}`)},
 			check: func(t *testing.T, m *models.BackupTarget) {
 				if m.Secret != "v1:keep" {
 					t.Fatalf("password should be kept on same endpoint")
@@ -144,9 +144,9 @@ func TestBackupTargetApply(t *testing.T) {
 			},
 		},
 		{
-			name: "changing webdav host WITH new password succeeds",
+			name:  "changing webdav host WITH new password succeeds",
 			start: models.BackupTarget{ID: 1, Name: "dav", Type: "webdav", Config: string(davCfg), Secret: "v1:keep"},
-			req: models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://new.example/dav","username":"u","basePath":"fugu"}`), Password: &pw},
+			req:   models.BackupTargetRequest{Config: json.RawMessage(`{"url":"https://new.example/dav","username":"u","basePath":"fugu"}`), Password: &pw},
 			check: func(t *testing.T, m *models.BackupTarget) {
 				if m.Secret == "" || m.Secret == "v1:keep" {
 					t.Fatalf("expected re-encrypted secret, got %q", m.Secret)
