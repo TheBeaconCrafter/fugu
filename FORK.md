@@ -396,6 +396,27 @@ add a note saying so.
   for a member selection, `network/action_backup.go`). No new `/api/network`
   route. The JS API client gains `cancelRun` in `client/api/src/restic.js`.
 
+### Moving servers between nodes
+
+- Panel admins (global `admin` scope only) can move a server to another node
+  from the server's Admin tab or the Minecraft network screen
+  (`docs/features/server-move.md`): files, tasks and backups are copied with
+  SHA-256 checks, the panel switches the server's node, and the old copy stays
+  parked on the old node for a rollback until it is removed. Failures before
+  the switch are undone, also after a panel restart. New `/api/moves` routes,
+  the `fugu_server_moves` table, network action `move`, package `servermove`.
+- Nodes report a new `fugu-move` feature and gain
+  `GET/PUT /daemon/server/:id/scheduler` (export and replace a server's tasks
+  and scheduler settings).
+- Every move and rollback re-addresses the server in the network screen's
+  proxy configs and, with BeaconLabsVelocity 1.9.0+, at runtime. Temporary
+  network servers can be moved; their teardown waits for the move.
+- While a server moves, the panel answers `409 ErrServerMoving` to requests
+  that change it, refuses SFTP logins and skips its scheduled backups and
+  automations; SFTP logins to an old copy on a local node are refused.
+- `GET /daemon/server/:id/tasks/:taskId` returns the requested task; upstream
+  returned an arbitrary one of the server's tasks.
+
 ### Compatibility tests
 
 - Golden files pin the route table with required scopes
@@ -405,6 +426,8 @@ add a note saying so.
 - `make test-upstream-compat` (`scripts/test/run-upstream-compat.sh`) mixes
   Fugu with upstream PufferPanel binaries in Docker: shared database upgrades
   and rollbacks, panel and node of different kinds.
+- `make test-server-move` (`scripts/test/run-server-move-e2e.sh`,
+  `tools/movecheck`) moves a server between two real Fugu nodes and back.
 
 ### Packaging
 

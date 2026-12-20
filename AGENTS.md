@@ -46,6 +46,7 @@ as `github.com/pufferpanel/pufferpanel/v3`.
 | `files/` | Sandboxed file system access for server folders (Linux `openat2`), compression, merged/shared FS. |
 | `sftp/` | Built-in SFTP server (default `0.0.0.0:5657`). |
 | `oauth2/` | OAuth2 helper/client code used by the daemon to validate tokens against the panel. |
+| `servermove/` | Moving servers between nodes (panel side, admins only): checks, copy through the nodes' backup endpoints, switch, undo, rollback, cleanup, crash recovery. API in `web/api/moves.go`, network action in `network/action_move.go`; see `docs/features/server-move.md`. |
 | `automations/` | Fugu's global automation engine (panel side): triggers, steps, run records, built-in templates. Talks to daemons only through existing daemon endpoints. API in `web/api/automations.go`; see `docs/features/automations.md`. |
 | `scopes/` | Permission scope definitions (also listed in the Swagger header in `web/loader.go`). |
 | `conditions/` | Expression evaluator used by conditional template steps. |
@@ -116,6 +117,8 @@ regenerates Swagger docs with `swag` and injects the version through
   `scripts/test/run-migration-test.sh` is the example. Changes to the
   migration scripts, the fugu unit or the package scripts must also pass
   `make test-migration` (about five minutes, one heavy container at a time).
+  Changes to `servermove/`, the daemon backup or scheduler endpoints must pass
+  `make test-server-move` (two real nodes, about two minutes).
   Changes to `scripts/install.sh`, `packaging/repo/` or `updatecheck/` must
   pass `make test-install` (debian, ubuntu, fedora, rocky; see `docs/install.md`).
 - `web/tests` takes several minutes; while iterating, run only the packages
@@ -217,7 +220,7 @@ path, config keys, `PUFFER_*` env vars, `/etc/pufferpanel` and
 - `README.md`: what Fugu is, quick start.
 - `docs/migration.md`: moving from PufferPanel to Fugu, backups.
 - `docs/demo.md`: local demo instance and `make demo*` targets.
-- `docs/features/`: API and UI notes per Fugu feature (e.g. `identity.md`, `automations.md`, `beaconlabs.md`, `backups.md`, `profile-settings.md`, `server-software.md`).
+- `docs/features/`: API and UI notes per Fugu feature (e.g. `identity.md`, `automations.md`, `beaconlabs.md`, `backups.md`, `server-move.md`, `profile-settings.md`, `server-software.md`).
 - `scripts/README.md`: backup archive format and the Debian migration scripts.
 - `Makefile`: developer shortcuts (`make help`).
 - `FORK.md`: modification log versus upstream.
