@@ -88,6 +88,10 @@ test-network-e2e: client/frontend/dist/index.html ## Network spin-up end-to-end 
 	docker run --rm -v "$(CURDIR)":/mnt:ro -w /mnt koalaman/shellcheck:stable -x test/e2e/network/*.sh
 	test/e2e/network/run.sh
 
+.PHONY: test-server-move
+test-server-move: client/frontend/dist/index.html ## Move a server between two real fugu nodes and back inside Docker
+	scripts/test/run-server-move-e2e.sh
+
 .PHONY: test-upstream-compat
 test-upstream-compat: client/frontend/dist/index.html ## Mix fugu with upstream PufferPanel (UPSTREAM_REF, WITH_POSTGRES=1) inside Docker
 	scripts/test/run-upstream-compat.sh
