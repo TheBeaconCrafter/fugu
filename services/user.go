@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -391,6 +392,9 @@ func (us *User) webAuthn() (*webauthn.WebAuthn, error) {
 	if err != nil {
 		return nil, err
 	}
+	if u.Hostname() == "" {
+		return nil, fmt.Errorf("%s must be a full URL to use passkeys, got %q", config.MasterUrl.Key(), config.MasterUrl.Value())
+	}
 
 	rpConfig := &webauthn.Config{
 		RPDisplayName: config.CompanyName.Value(),
@@ -581,20 +585,12 @@ func (us *User) DeletePasskey(userId uint, id string) error {
 		return err
 	}
 
-	model := &models.WebauthnCredential{
-		ID: data,
-	}
-	err = us.DB.Where(model).First(model).Error
-
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+	if len(data) == 0 {
 		return nil
 	}
 
-	if model.UserId != userId {
-		return nil
-	}
-
-	return us.DB.Delete(model).Error
+	//the user has to be part of the condition: gorm only uses the primary key of the model
+	return us.DB.Where("user_id = ?", userId).Delete(&models.WebauthnCredential{ID: data}).Error
 }
 
 func (us *User) SetPasswordlessLogin(userId uint, value bool) error {

@@ -806,3 +806,8 @@ add a note saying so.
   to the newest stable build instead of the newest alpha or beta build.
 - The panel serves `/sw.js` (registered by the frontend) as JavaScript instead
   of answering with `index.html`, which logged a script error on every page.
+- Deleting a passkey (`services/user.go`) only works for its owner, as upstream
+  since commit `528ce67b`; database errors are reported instead of answering
+  as if the passkey were gone. Passkeys also work when `panel.settings.masterUrl`
+  has a port or a path or is `http://localhost` (upstream commit `d6a02715`); a value
+  without a scheme gives a clear error.
