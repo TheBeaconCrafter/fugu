@@ -5,37 +5,54 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"mime"
+	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/pufferpanel/pufferpanel/v3/files"
 	"github.com/pufferpanel/pufferpanel/v3/logging"
 	"github.com/pufferpanel/pufferpanel/v3/utils"
 )
 
-func DownloadFile(downloadUrl string, fs files.FileServer, fileName string, env *Environment) error {
-	env.DisplayToConsole(true, "Downloading: "+downloadUrl+"\n")
+// fileClient downloads whole files. Unlike httpClient it has no limit on the total time,
+// which would cut off large or slow downloads; only waiting for the response is limited.
+var fileClient = &http.Client{Transport: fileTransport()}
 
-	response, err := HttpGet(downloadUrl)
+func fileTransport() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = time.Second * 30
+	return t
+}
+
+// DownloadFile downloads a file into fs. Without a fileName, the name comes from the
+// response (see responseFilename) and the file is placed in the root of fs.
+// The target is only touched once the server answered with a success status.
+func DownloadFile(downloadUrl string, fs files.FileServer, fileName string, env *Environment) error {
+	env.DisplayToConsole(true, "Downloading: %s\n", downloadUrl)
+
+	request, err := http.NewRequest(http.MethodGet, downloadUrl, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", "fugu/"+Version)
+
+	response, err := fileClient.Do(request)
 	defer utils.CloseResponse(response)
 	if err != nil {
 		return err
 	}
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return fmt.Errorf("downloading %s: server answered %s", downloadUrl, response.Status)
+	}
 
 	if fileName == "" {
-		//if we didn't get a filename, use the http response to figure it out instead
-		//this comes from the header "Content-Disposition", but worse case is it's just the end of the URL
-		fileName = parseDispositionHeader(response.Header.Get("Content-Disposition"))
-
-		if fileName == "" {
-			u, _ := url.Parse(downloadUrl)
-			fileName = filepath.Base(u.Path)
-
-			if fileName == "" {
-				return errors.New("could not determine filename to write to")
-			}
+		fileName, err = responseFilename(response)
+		if err != nil {
+			return err
 		}
 	}
 
@@ -199,18 +216,32 @@ func DownloadViaMaven(downloadUrl string, env *Environment) (io.ReadCloser, erro
 	return Download(downloadUrl, expectedHash, crypto.SHA1, true, env)
 }
 
-func parseDispositionHeader(header string) string {
-	for v := range strings.SplitSeq(header, ";") {
-		v = strings.TrimSpace(v)
-
-		parts := strings.SplitN(v, "=", 2)
-		switch parts[0] {
-		case "filename":
-			{
-				return strings.Trim(parts[1], "\" ")
-			}
-		}
+// responseFilename returns the plain file name for a response: the one from the
+// Content-Disposition header, or else the end of the URL (after redirects).
+func responseFilename(response *http.Response) (string, error) {
+	name := parseDispositionHeader(response.Header.Get("Content-Disposition"))
+	if name == "" {
+		name = response.Request.URL.Path
 	}
 
-	return ""
+	//the server picks this name, so never let it choose a folder
+	if !strings.HasSuffix(name, "/") && !strings.Contains(name, "\x00") {
+		name = path.Base(path.Clean("/" + name))
+		if name != "/" {
+			return name, nil
+		}
+	}
+	return "", errors.New("could not determine filename to write to")
+}
+
+func parseDispositionHeader(header string) string {
+	//some servers leave out the disposition type, which mime requires
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(header)), "filename") {
+		header = "attachment; " + header
+	}
+	_, params, err := mime.ParseMediaType(header)
+	if err != nil {
+		return ""
+	}
+	return params["filename"]
 }

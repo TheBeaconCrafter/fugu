@@ -589,6 +589,12 @@ add a note saying so.
   starts it again. Upstream started once as soon as the process was gone and
   could lose the restart with "server running" while those steps still held
   the run lock (`startWhenStopped` in `web/daemon/server.go`).
+- The template `download` operation writes through the sandboxed file server
+  (upstream commit `528ce67b`), with changes: no 30-second limit on the whole
+  download, an error status fails the operation instead of saving the error page
+  as the file, the file name comes from the final URL after redirects, and a
+  malformed `Content-Disposition` header can't crash the daemon
+  (`DownloadFile` in `download.go`). Mojang server jars use the same function.
 
 ### Server and node identity
 
